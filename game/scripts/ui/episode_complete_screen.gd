@@ -1,0 +1,253 @@
+extends Control
+
+const SKY_BLUE := Color(0.35, 0.77, 0.95)
+const SKY_GLOW := Color(0.56, 0.87, 0.99)
+const NAVY := Color(0.11, 0.24, 0.42)
+
+var _ep_id: String = "ep1_holidays"
+var _minigame_id: String = "keepy_uppy"
+var _anim_time: float = 0.0
+
+var _headline_label: Label
+var _reward_label: Label
+var _subtitle_label: Label
+var _play_minigame_btn: Button
+var _sticker_btn: Button
+var _menu_btn: Button
+var _dance_stage: Control
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	var data: Dictionary = SceneRouter.pending_episode_complete
+	if not data.is_empty():
+		_ep_id = str(data.get("ep_id", _ep_id))
+		_minigame_id = str(data.get("minigame_id", _minigame_id))
+
+	_build_ui()
+	_refresh_texts()
+	GameState.language_changed.connect(_on_language_changed)
+	AudioManager.play_sfx("fanfare")
+
+
+func _exit_tree() -> void:
+	if GameState.language_changed.is_connected(_on_language_changed):
+		GameState.language_changed.disconnect(_on_language_changed)
+
+
+func _on_language_changed(_lang: String) -> void:
+	_refresh_texts()
+
+
+func _process(delta: float) -> void:
+	_anim_time += delta
+	queue_redraw()
+	if is_instance_valid(_dance_stage):
+		_dance_stage.queue_redraw()
+
+
+func _draw() -> void:
+	var sz := size
+	draw_rect(Rect2(Vector2.ZERO, sz), SKY_BLUE)
+	draw_circle(Vector2(sz.x * 0.5, sz.y * 0.36), sz.y * 0.46, SKY_GLOW)
+
+	# Confetti bursts
+	var confetti_colors := [
+		Color(0.95, 0.32, 0.32),
+		Color(0.98, 0.84, 0.26),
+		Color(0.42, 0.82, 0.44),
+		Color(0.96, 0.56, 0.76),
+		Color(1.0, 1.0, 1.0),
+	]
+	for i in 24:
+		var x := fmod(float(i * 173 + 60) + sin(_anim_time * 1.4 + float(i)) * 32.0, sz.x)
+		var y := fmod(float(i * 97) + _anim_time * (55.0 + float(i % 4) * 18.0), sz.y)
+		var col: Color = confetti_colors[i % confetti_colors.size()]
+		draw_rect(Rect2(x, y, 12.0, 7.0), col)
+
+
+func _build_ui() -> void:
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 56)
+	margin.add_theme_constant_override("margin_right", 56)
+	margin.add_theme_constant_override("margin_top", 30)
+	margin.add_theme_constant_override("margin_bottom", 28)
+	add_child(margin)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 16)
+	margin.add_child(vbox)
+
+	# Dancing family characters stage
+	_dance_stage = Control.new()
+	_dance_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_dance_stage.custom_minimum_size = Vector2(0, 290)
+	_dance_stage.draw.connect(_on_draw_dancing_family)
+	vbox.add_child(_dance_stage)
+
+	# Bold rounded celebration headline matching video ("EPISÓDIO TERMINADO E JOGO DESBLOQUEADO!")
+	_headline_label = Label.new()
+	_headline_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_headline_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_headline_label.add_theme_font_size_override("font_size", 46)
+	_headline_label.add_theme_color_override("font_color", Color.WHITE)
+	_headline_label.add_theme_color_override("font_outline_color", NAVY)
+	_headline_label.add_theme_constant_override("outline_size", 8)
+	vbox.add_child(_headline_label)
+
+	_reward_label = Label.new()
+	_reward_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_reward_label.add_theme_font_size_override("font_size", 24)
+	_reward_label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.72))
+	_reward_label.add_theme_color_override("font_outline_color", NAVY)
+	_reward_label.add_theme_constant_override("outline_size", 5)
+	vbox.add_child(_reward_label)
+
+	# Action buttons row
+	var btn_row := HBoxContainer.new()
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_row.add_theme_constant_override("separation", 20)
+	vbox.add_child(btn_row)
+
+	_play_minigame_btn = Button.new()
+	_play_minigame_btn.custom_minimum_size = Vector2(290, 74)
+	_play_minigame_btn.add_theme_font_size_override("font_size", 22)
+	_style_btn(_play_minigame_btn, Color(0.95, 0.36, 0.28), Color(0.72, 0.18, 0.12))
+	btn_row.add_child(_play_minigame_btn)
+
+	_sticker_btn = Button.new()
+	_sticker_btn.custom_minimum_size = Vector2(300, 74)
+	_sticker_btn.add_theme_font_size_override("font_size", 22)
+	_style_btn(_sticker_btn, Color(0.42, 0.77, 0.36), Color(0.24, 0.54, 0.20))
+	btn_row.add_child(_sticker_btn)
+
+	_menu_btn = Button.new()
+	_menu_btn.custom_minimum_size = Vector2(260, 74)
+	_menu_btn.add_theme_font_size_override("font_size", 22)
+	_style_btn(_menu_btn, Color(0.22, 0.52, 0.82), Color(0.13, 0.34, 0.58))
+	btn_row.add_child(_menu_btn)
+
+	# Dark translucent Chilli subtitle bar at bottom
+	var sub_panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.12, 0.18, 0.72)
+	sb.set_corner_radius_all(14)
+	sb.content_margin_left = 24
+	sb.content_margin_right = 24
+	sb.content_margin_top = 12
+	sb.content_margin_bottom = 12
+	sub_panel.add_theme_stylebox_override("panel", sb)
+	vbox.add_child(sub_panel)
+
+	_subtitle_label = Label.new()
+	_subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_subtitle_label.add_theme_font_size_override("font_size", 24)
+	_subtitle_label.add_theme_color_override("font_color", Color.WHITE)
+	sub_panel.add_child(_subtitle_label)
+
+	_play_minigame_btn.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		SceneRouter.goto_minigame(_minigame_id, "menu")
+	)
+	_sticker_btn.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		SceneRouter.open_sticker_book()
+	)
+	_menu_btn.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		SceneRouter.goto_main_menu()
+	)
+
+
+func _on_draw_dancing_family() -> void:
+	if not is_instance_valid(_dance_stage):
+		return
+	var c := _dance_stage
+	var sz := c.size
+	if sz.x < 10.0 or sz.y < 10.0:
+		return
+
+	var dancers := [
+		{"x": 0.22, "sc": 1.32, "body": Color(0.42, 0.68, 0.84), "dark": Color(0.15, 0.22, 0.32), "muzzle": Color(0.91, 0.75, 0.47), "phase": 0.0},
+		{"x": 0.42, "sc": 0.96, "body": Color(0.45, 0.75, 0.92), "dark": Color(0.22, 0.33, 0.48), "muzzle": Color(0.94, 0.77, 0.49), "phase": 1.2},
+		{"x": 0.56, "sc": 0.88, "body": Color(0.90, 0.58, 0.27), "dark": Color(0.61, 0.31, 0.12), "muzzle": Color(0.96, 0.85, 0.65), "phase": 2.4},
+		{"x": 0.76, "sc": 1.28, "body": Color(0.83, 0.52, 0.29), "dark": Color(0.49, 0.25, 0.11), "muzzle": Color(0.94, 0.81, 0.63), "phase": 3.5},
+	]
+	for d in dancers:
+		var phase := float(d["phase"])
+		var bounce := absf(sin(_anim_time * 5.2 + phase)) * 24.0
+		var tilt := sin(_anim_time * 4.0 + phase) * 10.0
+		var pos := Vector2(sz.x * float(d["x"]) + tilt, sz.y * 0.64 - bounce)
+		var sc := float(d["sc"])
+		var b_col: Color = d["body"]
+		var d_col: Color = d["dark"]
+		var m_col: Color = d["muzzle"]
+
+		# Ground shadow
+		c.draw_circle(Vector2(pos.x, sz.y * 0.88), 28.0 * sc, Color(0.08, 0.28, 0.45, 0.18))
+		# Ears
+		c.draw_colored_polygon(PackedVector2Array([
+			pos + Vector2(-24 * sc, -30 * sc),
+			pos + Vector2(-13 * sc, -66 * sc),
+			pos + Vector2(-2 * sc, -34 * sc),
+		]), d_col)
+		c.draw_colored_polygon(PackedVector2Array([
+			pos + Vector2(2 * sc, -34 * sc),
+			pos + Vector2(13 * sc, -66 * sc),
+			pos + Vector2(24 * sc, -30 * sc),
+		]), d_col)
+		# Arms raised dancing
+		var wave := sin(_anim_time * 7.0 + phase) * 14.0
+		c.draw_line(pos + Vector2(-24 * sc, 2 * sc), pos + Vector2(-42 * sc, -16 * sc + wave), b_col, 9.0 * sc)
+		c.draw_line(pos + Vector2(24 * sc, 2 * sc), pos + Vector2(42 * sc, -16 * sc - wave), b_col, 9.0 * sc)
+		# Body/Head
+		c.draw_rect(Rect2(pos.x - 26 * sc, pos.y - 38 * sc, 52 * sc, 72 * sc), b_col)
+		c.draw_rect(Rect2(pos.x - 26 * sc, pos.y - 38 * sc, 52 * sc, 22 * sc), d_col)
+		# Muzzle & happy eyes
+		c.draw_rect(Rect2(pos.x - 17 * sc, pos.y - 10 * sc, 34 * sc, 20 * sc), m_col)
+		c.draw_circle(pos + Vector2(0, -8 * sc), 5.0 * sc, Color(0.15, 0.15, 0.2))
+		c.draw_circle(pos + Vector2(-10 * sc, -21 * sc), 6.0 * sc, Color.WHITE)
+		c.draw_circle(pos + Vector2(10 * sc, -21 * sc), 6.0 * sc, Color.WHITE)
+		c.draw_circle(pos + Vector2(-9 * sc, -21 * sc), 3.0 * sc, Color.BLACK)
+		c.draw_circle(pos + Vector2(9 * sc, -21 * sc), 3.0 * sc, Color.BLACK)
+
+
+func _refresh_texts() -> void:
+	_headline_label.text = GameState.tr_text(
+		"EPISÓDIO TERMINADO E JOGO DESBLOQUEADO!",
+		"EPISODE COMPLETE AND GAME UNLOCKED!"
+	)
+	_reward_label.text = GameState.tr_text(
+		"🎈 Minigame Keepy Uppy + 🗺️ Pedaço do Mapa do Bandit desbloqueados!",
+		"🎈 Keepy Uppy Minigame + 🗺️ Bandit's Map Piece unlocked!"
+	)
+	_subtitle_label.text = GameState.tr_text(
+		"Chilli: Muito bem, você terminou o episódio!",
+		"Chilli: Well done, you finished the episode!"
+	)
+	_play_minigame_btn.text = GameState.tr_text("🎈 Jogar Keepy Uppy", "🎈 Play Keepy Uppy")
+	_sticker_btn.text = GameState.tr_text("📒 Abrir Livro de Adesivos", "📒 Open Sticker Book")
+	_menu_btn.text = GameState.tr_text("🏠 Voltar ao Menu", "🏠 Back to Menu")
+
+
+func _style_btn(btn: Button, bg: Color, border: Color) -> void:
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = bg
+	normal.border_color = border
+	normal.set_border_width_all(4)
+	normal.border_width_bottom = 7
+	normal.set_corner_radius_all(20)
+	normal.content_margin_left = 18
+	normal.content_margin_right = 18
+	normal.content_margin_top = 10
+	normal.content_margin_bottom = 10
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = bg.lightened(0.08)
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = bg.darkened(0.08)
+	pressed.border_width_bottom = 4
+	btn.add_theme_stylebox_override("normal", normal)
+	btn.add_theme_stylebox_override("hover", hover)
+	btn.add_theme_stylebox_override("pressed", pressed)
+	btn.add_theme_color_override("font_color", Color.WHITE)

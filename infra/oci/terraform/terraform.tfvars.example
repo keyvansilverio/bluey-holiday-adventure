@@ -1,0 +1,21 @@
+# Copy to terraform.tfvars and replace compartment_ocid (tenancy OCID in ~/.oci/config [compara-food])
+compartment_ocid          = "ocid1.tenancy.oc1..replace_with_your_compartment_or_tenancy_ocid"
+region                    = "us-ashburn-1"
+config_file_profile       = "compara-food"
+auth_type                 = "SecurityToken"
+project_name              = "bluey-adventure"
+deployment_mode           = "micro_dual"
+availability_domain_index = 1
+
+# Under micro_dual (2 volumes total <= 200 GB Always Free): 100 GB (Data) + 50 GB (App) = 150 GB
+boot_volume_size_in_gbs      = 50
+data_boot_volume_size_in_gbs = 100
+
+# Used when deployment_mode = "ampere_single":
+instance_ocpus          = 2
+instance_memory_in_gbs  = 12
+data_volume_size_in_gbs = 100
+
+ssh_public_key_path = "~/.ssh/id_ed25519.pub"
+# Restrict SSH to your current public IP (/32), e.g. curl -s ifconfig.me
+ssh_allowed_cidr    = "203.0.113.10/32"

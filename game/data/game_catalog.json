@@ -1,0 +1,300 @@
+{
+  "version": 1,
+  "characters": [
+    {
+      "id": "bluey",
+      "name": "Bluey",
+      "primary_color": "#74BEEB",
+      "secondary_color": "#37557B",
+      "belly_color": "#BDE4F7",
+      "muzzle_color": "#EFC57E"
+    },
+    {
+      "id": "bingo",
+      "name": "Bingo",
+      "primary_color": "#E69546",
+      "secondary_color": "#9B4F1F",
+      "belly_color": "#FAD79D",
+      "muzzle_color": "#F5D9A6"
+    },
+    {
+      "id": "bandit",
+      "name": "Bandit",
+      "primary_color": "#6BAED6",
+      "secondary_color": "#263751",
+      "belly_color": "#C7E4F5",
+      "muzzle_color": "#E9BF78"
+    },
+    {
+      "id": "chilli",
+      "name": "Chilli",
+      "primary_color": "#D4844A",
+      "secondary_color": "#7C411D",
+      "belly_color": "#F4D1A6",
+      "muzzle_color": "#F0CFA0"
+    }
+  ],
+  "locations": [
+    {
+      "id": "heeler_house",
+      "name_pt": "Casa dos Heeler",
+      "name_en": "Heeler House",
+      "playable": true,
+      "unlocked_by_default": true,
+      "episode_id": "ep1_holidays",
+      "color": "#55B7E8",
+      "tab_bg": "#AEE3FA",
+      "icon": "house"
+    },
+    {
+      "id": "playground",
+      "name_pt": "Parquinho",
+      "name_en": "Playground",
+      "playable": false,
+      "unlocked_by_default": false,
+      "episode_id": "ep2_rescue",
+      "milestone_pt": "Em breve — Marco 2",
+      "milestone_en": "Coming soon — Milestone 2",
+      "color": "#F5D142",
+      "tab_bg": "#FFF2AE",
+      "icon": "playground"
+    },
+    {
+      "id": "backyard",
+      "name_pt": "Quintal",
+      "name_en": "Backyard",
+      "playable": true,
+      "unlocked_by_default": true,
+      "episode_id": "ep1_holidays",
+      "color": "#78C964",
+      "tab_bg": "#C5F0B8",
+      "icon": "tree"
+    },
+    {
+      "id": "creek",
+      "name_pt": "Riacho",
+      "name_en": "The Creek",
+      "playable": false,
+      "unlocked_by_default": false,
+      "episode_id": "ep3_chattermax",
+      "milestone_pt": "Em breve — Marco 3",
+      "milestone_en": "Coming soon — Milestone 3",
+      "color": "#56B9A6",
+      "tab_bg": "#B8EDE2",
+      "icon": "creek"
+    },
+    {
+      "id": "beach",
+      "name_pt": "Praia",
+      "name_en": "The Beach",
+      "playable": false,
+      "unlocked_by_default": false,
+      "episode_id": "ep4_treasure",
+      "milestone_pt": "Em breve — Marco 4",
+      "milestone_en": "Coming soon — Milestone 4",
+      "color": "#F39252",
+      "tab_bg": "#FAD3B6",
+      "icon": "beach"
+    }
+  ],
+  "episodes": [
+    {
+      "id": "ep1_holidays",
+      "number": 1,
+      "title_pt": "Férias!",
+      "title_en": "Holidays!",
+      "card_title_pt": "FÉRIAS!",
+      "card_title_en": "HOLIDAYS!",
+      "playable": true,
+      "location_id": "heeler_house",
+      "next_scene": "res://scenes/episodes/heeler_house.tscn",
+      "unlocked_minigame": "keepy_uppy",
+      "map_piece": "bandit",
+      "icon_type": "balloon",
+      "description_pt": "Arrume os bichinhos do Zoológico e resgate o balão vermelho!",
+      "description_en": "Tidy up the Zoo critters and rescue the red balloon!"
+    },
+    {
+      "id": "ep2_rescue",
+      "number": 2,
+      "title_pt": "Resgate",
+      "title_en": "Rescue",
+      "card_title_pt": "RESGATE!",
+      "card_title_en": "RESCUE!",
+      "playable": false,
+      "location_id": "playground",
+      "unlocked_minigame": "ground_is_lava",
+      "map_piece": "stripe",
+      "icon_type": "playground",
+      "milestone_pt": "Em breve — Marcos 2–4",
+      "milestone_en": "Coming soon — Milestones 2–4",
+      "description_pt": "Aventuras no Parquinho com o Tio Stripe!",
+      "description_en": "Playground adventures with Uncle Stripe!"
+    },
+    {
+      "id": "ep3_chattermax",
+      "number": 3,
+      "title_pt": "Chattermax!",
+      "title_en": "Chattermax!",
+      "card_title_pt": "CHATTERMAX!",
+      "card_title_en": "CHATTERMAX!",
+      "playable": false,
+      "location_id": "creek",
+      "unlocked_minigame": "chattermax_chase",
+      "map_piece": "rad",
+      "icon_type": "creek",
+      "milestone_pt": "Em breve — Marcos 2–4",
+      "milestone_en": "Coming soon — Milestones 2–4",
+      "description_pt": "Explore o Riacho para achar o último pedaço do mapa!",
+      "description_en": "Explore the Creek to find the last map piece!"
+    },
+    {
+      "id": "ep4_treasure",
+      "number": 4,
+      "title_pt": "Tesouro",
+      "title_en": "Treasure",
+      "card_title_pt": "TESOURO!",
+      "card_title_en": "TREASURE!",
+      "playable": false,
+      "location_id": "beach",
+      "unlocked_minigame": "magic_xylophone",
+      "map_piece": "treasure",
+      "icon_type": "beach",
+      "milestone_pt": "Em breve — Marcos 2–4",
+      "milestone_en": "Coming soon — Milestones 2–4",
+      "description_pt": "Siga o mapa completo até o tesouro secreto na Praia!",
+      "description_en": "Follow the complete map to the secret treasure at the Beach!"
+    }
+  ],
+  "minigames": [
+    {
+      "id": "keepy_uppy",
+      "name_pt": "Keepy Uppy",
+      "name_en": "Keepy Uppy",
+      "playable": true,
+      "unlocked_by_episode": "ep1_holidays",
+      "scene_path": "res://scenes/minigames/keepy_uppy.tscn",
+      "color": "#EE5D52"
+    },
+    {
+      "id": "ground_is_lava",
+      "name_pt": "O Chão é Lava",
+      "name_en": "The Ground is Lava",
+      "playable": false,
+      "unlocked_by_episode": "ep2_rescue",
+      "color": "#F39252"
+    },
+    {
+      "id": "chattermax_chase",
+      "name_pt": "Caça ao Chattermax",
+      "name_en": "Chattermax Chase",
+      "playable": false,
+      "unlocked_by_episode": "ep3_chattermax",
+      "color": "#9B6CE8"
+    },
+    {
+      "id": "magic_xylophone",
+      "name_pt": "Xilofone Mágico",
+      "name_en": "Magic Xylophone",
+      "playable": false,
+      "unlocked_by_episode": "ep4_treasure",
+      "color": "#55B7E8"
+    }
+  ],
+  "collectible_types": [
+    {
+      "id": "books",
+      "name_pt": "Livros",
+      "name_en": "Books",
+      "max_per_location": 3,
+      "color": "#589BE5",
+      "icon": "book"
+    },
+    {
+      "id": "toys",
+      "name_pt": "Brinquedos",
+      "name_en": "Toys",
+      "max_per_location": 3,
+      "color": "#EF8E4B",
+      "icon": "toy"
+    },
+    {
+      "id": "nature",
+      "name_pt": "Natureza",
+      "name_en": "Nature",
+      "max_per_location": 3,
+      "color": "#6BC064",
+      "icon": "leaf"
+    },
+    {
+      "id": "popsicles",
+      "name_pt": "Picolés",
+      "name_en": "Popsicles",
+      "max_per_location": 3,
+      "color": "#EC6C8D",
+      "icon": "popsicle"
+    }
+  ],
+  "stickers": [
+    {"id": "balloon_red", "name_pt": "Balão Vermelho", "name_en": "Red Balloon", "color": "#EE4C45", "category": "ep1"},
+    {"id": "unicorn", "name_pt": "Unicórnio", "name_en": "Unicorn", "color": "#B68CE8", "category": "top_border"},
+    {"id": "duck_rubber", "name_pt": "Patinho de Borracha", "name_en": "Rubber Ducky", "color": "#F5D042", "category": "ep1"},
+    {"id": "lion_zoo", "name_pt": "Leão de Pelúcia", "name_en": "Plush Lion", "color": "#E5923A", "category": "ep1"},
+    {"id": "penguin_zoo", "name_pt": "Pinguim", "name_en": "Penguin", "color": "#2E5475", "category": "ep1"},
+    {"id": "monkey_zoo", "name_pt": "Macaquinho", "name_en": "Monkey", "color": "#A66A3C", "category": "ep1"},
+    {"id": "spider_zoo", "name_pt": "Aranha Peluda", "name_en": "Fuzzy Spider", "color": "#5C4E78", "category": "ep1"},
+    {"id": "bandit_80s", "name_pt": "Bandit Anos 80", "name_en": "80s Bandit", "color": "#5CAEE2", "category": "ep1"},
+    {"id": "watermelon_rug", "name_pt": "Tapete Melancia", "name_en": "Watermelon Rug", "color": "#E85E6B", "category": "house"},
+    {"id": "poinciana_tree", "name_pt": "Árvore Poinciana", "name_en": "Poinciana Tree", "color": "#E96557", "category": "backyard"},
+    {"id": "fluffy_bunny", "name_pt": "Coelhinho Floppy", "name_en": "Floppy Bunny", "color": "#EFA6C4", "category": "top_border"},
+    {"id": "chattermax", "name_pt": "Chattermax", "name_en": "Chattermax", "color": "#D45AC2", "category": "ep3"},
+    {"id": "magic_xylophone", "name_pt": "Xilofone Mágico", "name_en": "Magic Xylophone", "color": "#5BC2E7", "category": "ep4"},
+    {"id": "sand_castle", "name_pt": "Castelo de Areia", "name_en": "Sand Castle", "color": "#E8BE6E", "category": "beach"},
+    {"id": "bluey_happy", "name_pt": "Bluey Feliz", "name_en": "Happy Bluey", "color": "#74BEEB", "category": "family"},
+    {"id": "bingo_happy", "name_pt": "Bingo Feliz", "name_en": "Happy Bingo", "color": "#E69546", "category": "family"}
+  ],
+  "hats": [
+    {
+      "id": "none",
+      "name_pt": "Sem Chapéu",
+      "name_en": "No Hat",
+      "color": "#B8C7D6",
+      "accent": "#8AA0B5"
+    },
+    {
+      "id": "princess_tiara",
+      "name_pt": "Coroa de Princesa",
+      "name_en": "Princess Tiara",
+      "color": "#F7D046",
+      "accent": "#EC6C99"
+    },
+    {
+      "id": "floral_hat",
+      "name_pt": "Chapéu Floral",
+      "name_en": "Floral Hat",
+      "color": "#F28CB3",
+      "accent": "#FFE066"
+    },
+    {
+      "id": "wizard_cone",
+      "name_pt": "Chapéu de Mago",
+      "name_en": "Wizard Cone",
+      "color": "#7A63D9",
+      "accent": "#F8D857"
+    },
+    {
+      "id": "camo_hat",
+      "name_pt": "Chapéu Camuflado",
+      "name_en": "Camo Hat",
+      "color": "#5D9E60",
+      "accent": "#3C6E40"
+    },
+    {
+      "id": "bonnet",
+      "name_pt": "Touca de Bebê",
+      "name_en": "Bonnet",
+      "color": "#9ED8F5",
+      "accent": "#FFFFFF"
+    }
+  ]
+}

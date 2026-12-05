@@ -1,0 +1,60 @@
+# Local development stack for Bluey: Holiday Adventure
+services:
+  postgres:
+    image: postgres:16-alpine
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-bluey_adventure}
+      POSTGRES_USER: ${POSTGRES_USER:-bluey}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bluey_dev_pass}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bluey} -d ${POSTGRES_DB:-bluey_adventure}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ../../services/api
+      dockerfile: Dockerfile
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,mode=1777,size=64m
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-bluey}:${POSTGRES_PASSWORD:-bluey_dev_pass}@postgres:5432/${POSTGRES_DB:-bluey_adventure}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-bluey-local-dev-secret-key-change-me}
+      AUTO_CREATE_TABLES: "false"
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    command: >
+      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+volumes:
+  pg_data:

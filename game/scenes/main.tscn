@@ -1,0 +1,11 @@
+[gd_scene load_steps=2 format=3]
+
+[sub_resource type="GDScript" id="GDScript_main"]
+script/source = "extends Node
+
+func _ready() -> void:
+	SceneRouter.call_deferred(\"goto_main_menu\")
+"
+
+[node name="Main" type="Node"]
+script = SubResource("GDScript_main")

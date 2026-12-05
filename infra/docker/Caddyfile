@@ -1,0 +1,29 @@
+{$DOMAIN_NAME:localhost} {
+    encode zstd gzip
+
+    request_body {
+        max_size 2MB
+    }
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+        X-Permitted-Cross-Domain-Policies "none"
+        -Server
+        -X-Powered-By
+    }
+
+    reverse_proxy api:8000 {
+        header_up X-Real-IP {remote_host}
+        health_uri /health/ready
+        health_interval 15s
+        health_timeout 5s
+        transport http {
+            dial_timeout 5s
+            response_header_timeout 30s
+        }
+    }
+}

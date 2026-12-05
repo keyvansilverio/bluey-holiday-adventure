@@ -1,0 +1,665 @@
+extends Node3D
+
+const BalloonActorScript := preload("res://scripts/minigames/balloon_actor.gd")
+const ARENA_MIN := Vector3(-6.0, 0.48, -3.0)
+const ARENA_MAX := Vector3(6.0, 5.8, 3.0)
+const BACKYARD_STREAK_THRESHOLD := 5
+const RESET_DELAY := 1.55
+
+var streak: int = 0
+var best_score: int = 0
+var current_arena: String = "playroom" # "playroom" | "backyard"
+var manual_arena_locked: bool = false
+
+var _round_ending: bool = false
+var _reset_timer: float = 0.0
+var _companion_save_cooldown: float = 0.0
+var _milestone_backyard_done: bool = false
+var _milestone_ten_done: bool = false
+
+var _balloon: BalloonActorScript
+var _player: Node3D
+var _companion: Node3D
+var _camera: Camera3D
+var _env: WorldEnvironment
+var _sun_light: DirectionalLight3D
+
+var _playroom_root: Node3D
+var _backyard_root: Node3D
+
+var _hud_layer: CanvasLayer
+var _streak_label: Label
+var _best_label: Label
+var _arena_btn: Button
+var _stickers_btn: Button
+var _menu_btn: Button
+var _hint_label: Label
+
+
+func _ready() -> void:
+	process_physics_priority = 10
+	_setup_lighting_and_camera()
+	_build_arenas()
+	_build_arena_walls()
+	_spawn_characters()
+	_spawn_balloon()
+	_load_shared_hud()
+	_build_minigame_hud()
+	_connect_signals()
+
+	best_score = int(GameState.minigame_high_scores.get("keepy_uppy", 0))
+	_set_arena("playroom", false)
+	_refresh_objective()
+	_refresh_hud_texts()
+
+	GameState.emit_subtitle(
+		"Bluey",
+		"Não deixe o balão vermelho tocar o chão!",
+		"Don't let the red balloon touch the ground!",
+		3.5
+	)
+
+
+func _setup_lighting_and_camera() -> void:
+	_env = WorldEnvironment.new()
+	_env.name = "WorldEnvironment"
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.55, 0.83, 0.98)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.95, 0.96, 1.0)
+	env.ambient_light_energy = 0.72
+	_env.environment = env
+	add_child(_env)
+
+	_sun_light = DirectionalLight3D.new()
+	_sun_light.name = "SunLight"
+	_sun_light.rotation_degrees = Vector3(-46.0, 26.0, 0.0)
+	_sun_light.light_color = Color(1.0, 0.97, 0.90)
+	_sun_light.light_energy = 1.05
+	_sun_light.shadow_enabled = true
+	add_child(_sun_light)
+
+	var cam_script_path := "res://scripts/core/camera_diorama.gd"
+	if ResourceLoader.exists(cam_script_path):
+		var cam_script := load(cam_script_path)
+		if cam_script != null:
+			_camera = Camera3D.new()
+			_camera.set_script(cam_script)
+	if _camera == null:
+		_camera = Camera3D.new()
+
+	_camera.name = "DioramaCamera"
+	_camera.position = Vector3(0.0, 4.8, 10.6)
+	_camera.current = true
+	if _camera.has_method("set_room_bounds"):
+		_camera.set("offset", Vector3(0.0, 4.7, 10.6))
+		_camera.set("pitch_degrees", -17.5)
+		_camera.call("set_room_bounds", Vector3(-1.8, 4.3, 9.8), Vector3(1.8, 5.8, 11.4))
+	add_child(_camera)
+	if _camera.has_method("snap_to_target"):
+		_camera.call("snap_to_target")
+
+
+func _build_arenas() -> void:
+	_playroom_root = Node3D.new()
+	_playroom_root.name = "PlayroomArena"
+	add_child(_playroom_root)
+	_populate_playroom(_playroom_root)
+
+	_backyard_root = Node3D.new()
+	_backyard_root.name = "BackyardArena"
+	_backyard_root.visible = false
+	add_child(_backyard_root)
+	_populate_backyard(_backyard_root)
+
+
+func _populate_playroom(root: Node3D) -> void:
+	# Warm timber playroom floor
+	_add_box(root, "Floor", Vector3(14.5, 0.4, 8.5), Vector3(0.0, -0.2, 0.0), Color(0.86, 0.72, 0.52), 0.72)
+
+	# Back & side pastel walls
+	_add_box(root, "BackWall", Vector3(14.5, 6.2, 0.35), Vector3(0.0, 3.1, -3.7), Color(0.95, 0.93, 0.84), 0.88)
+	_add_box(root, "LeftWall", Vector3(0.35, 6.2, 8.2), Vector3(-6.75, 3.1, 0.0), Color(0.92, 0.90, 0.80), 0.88)
+	_add_box(root, "RightWall", Vector3(0.35, 6.2, 8.2), Vector3(6.75, 3.1, 0.0), Color(0.92, 0.90, 0.80), 0.88)
+
+	# Sunny playroom window on back wall
+	_add_box(root, "WindowFrame", Vector3(3.4, 2.2, 0.14), Vector3(0.6, 3.3, -3.52), Color(0.99, 0.98, 0.95), 0.6)
+	_add_box(root, "WindowGlass", Vector3(3.0, 1.8, 0.16), Vector3(0.6, 3.3, -3.49), Color(0.62, 0.88, 1.0), 0.15)
+
+	# Signature circular Watermelon Rug in center of playroom
+	_add_cylinder(root, "RugRind", 2.35, 0.03, Vector3(0.0, 0.015, 0.25), Color(0.24, 0.67, 0.34), 0.9)
+	_add_cylinder(root, "RugCream", 2.08, 0.035, Vector3(0.0, 0.018, 0.25), Color(0.96, 0.95, 0.86), 0.9)
+	_add_cylinder(root, "RugPink", 1.88, 0.04, Vector3(0.0, 0.022, 0.25), Color(0.96, 0.45, 0.54), 0.9)
+	var seed_offsets := [
+		Vector3(-0.75, 0.045, -0.3),
+		Vector3(0.75, 0.045, -0.35),
+		Vector3(-0.4, 0.045, 0.85),
+		Vector3(0.55, 0.045, 0.78),
+		Vector3(0.0, 0.045, -0.75),
+	]
+	for i in seed_offsets.size():
+		_add_cylinder(root, "Seed_%d" % i, 0.08, 0.012, seed_offsets[i] + Vector3(0.0, 0.0, 0.25), Color(0.18, 0.18, 0.22), 0.7)
+
+	# Cozy blue play-tent in back-left
+	var tent_mat := StandardMaterial3D.new()
+	tent_mat.albedo_color = Color(0.26, 0.56, 0.88)
+	tent_mat.roughness = 0.82
+	var tent_mesh := CylinderMesh.new()
+	tent_mesh.top_radius = 0.05
+	tent_mesh.bottom_radius = 1.25
+	tent_mesh.height = 2.1
+	tent_mesh.radial_segments = 6
+	var tent := MeshInstance3D.new()
+	tent.name = "BlueTent"
+	tent.mesh = tent_mesh
+	tent.material_override = tent_mat
+	tent.position = Vector3(-4.5, 1.05, -2.0)
+	root.add_child(tent)
+
+	# Low wooden toy shelf + colorful blocks in back-right
+	_add_box(root, "ToyShelf", Vector3(2.4, 1.05, 0.75), Vector3(4.2, 0.52, -2.85), Color(0.84, 0.64, 0.40), 0.75)
+	_add_box(root, "BlockRed", Vector3(0.35, 0.35, 0.35), Vector3(3.6, 1.22, -2.85), Color(0.92, 0.28, 0.28), 0.55)
+	_add_box(root, "BlockYellow", Vector3(0.35, 0.35, 0.35), Vector3(4.1, 1.22, -2.85), Color(0.98, 0.82, 0.20), 0.55)
+	_add_box(root, "BlockBlue", Vector3(0.35, 0.35, 0.35), Vector3(4.6, 1.22, -2.85), Color(0.26, 0.62, 0.94), 0.55)
+
+
+func _populate_backyard(root: Node3D) -> void:
+	# Lush sunny grass lawn
+	_add_box(root, "GrassLawn", Vector3(16.5, 0.4, 10.5), Vector3(0.0, -0.2, 0.0), Color(0.36, 0.74, 0.34), 0.92)
+
+	# Warm timber veranda deck & steps on back-left
+	_add_box(root, "VerandaDeck", Vector3(5.0, 0.5, 1.8), Vector3(-4.1, 0.25, -3.2), Color(0.74, 0.52, 0.32), 0.78)
+	_add_box(root, "VerandaStep", Vector3(2.4, 0.22, 0.65), Vector3(-3.6, 0.11, -2.1), Color(0.78, 0.56, 0.36), 0.78)
+
+	# White/cream backyard picket fence along back & sides
+	for i in range(-6, 7):
+		_add_box(root, "FencePost_%d" % i, Vector3(0.22, 1.15, 0.14), Vector3(float(i) * 1.05, 0.57, -3.75), Color(0.96, 0.95, 0.90), 0.75)
+	_add_box(root, "FenceRail", Vector3(13.6, 0.18, 0.12), Vector3(0.0, 0.78, -3.75), Color(0.94, 0.93, 0.88), 0.75)
+
+	# Iconic Poinciana Tree in back-right with pink-red blossoms!
+	_add_cylinder(root, "TreeTrunk", 0.36, 2.7, Vector3(4.6, 1.35, -2.4), Color(0.52, 0.34, 0.20), 0.88)
+	_add_sphere(root, "CanopyMain", 1.75, Vector3(4.5, 3.1, -2.4), Color(0.24, 0.62, 0.26), 0.85)
+	_add_sphere(root, "CanopyLeft", 1.25, Vector3(3.3, 2.85, -2.2), Color(0.28, 0.66, 0.28), 0.85)
+	_add_sphere(root, "CanopyRight", 1.15, Vector3(5.6, 2.75, -2.3), Color(0.22, 0.58, 0.25), 0.85)
+
+	var blossom_positions := [
+		Vector3(3.6, 3.5, -1.6),
+		Vector3(4.4, 3.8, -1.5),
+		Vector3(5.2, 3.4, -1.7),
+		Vector3(4.0, 3.2, -1.3),
+		Vector3(4.9, 3.1, -1.4),
+	]
+	for i in blossom_positions.size():
+		_add_sphere(root, "Blossom_%d" % i, 0.42, blossom_positions[i], Color(0.95, 0.26, 0.40), 0.6)
+
+	# Cozy sandbox in front-left corner
+	_add_box(root, "SandboxFrame", Vector3(2.4, 0.24, 1.8), Vector3(-4.4, 0.12, 1.6), Color(0.76, 0.52, 0.30), 0.82)
+	_add_box(root, "SandboxSand", Vector3(2.1, 0.26, 1.5), Vector3(-4.4, 0.13, 1.6), Color(0.95, 0.86, 0.60), 0.95)
+
+
+func _build_arena_walls() -> void:
+	var static_body := StaticBody3D.new()
+	static_body.name = "ArenaCollider"
+	add_child(static_body)
+
+	# Solid ground plane
+	_add_collision_box(static_body, Vector3(18.0, 1.0, 12.0), Vector3(0.0, -0.5, 0.0))
+	# Perimeter walls keeping players inside the camera diorama
+	_add_collision_box(static_body, Vector3(18.0, 5.0, 0.6), Vector3(0.0, 2.5, -3.55))
+	_add_collision_box(static_body, Vector3(18.0, 5.0, 0.6), Vector3(0.0, 2.5, 3.55))
+	_add_collision_box(static_body, Vector3(0.6, 5.0, 12.0), Vector3(-6.45, 2.5, 0.0))
+	_add_collision_box(static_body, Vector3(0.6, 5.0, 12.0), Vector3(6.45, 2.5, 0.0))
+
+
+func _spawn_characters() -> void:
+	var active_id := String(GameState.active_character)
+	if active_id.is_empty():
+		active_id = "bluey"
+
+	var player_script_path := "res://scripts/core/player_controller.gd"
+	if ResourceLoader.exists(player_script_path):
+		var ps := load(player_script_path)
+		if ps != null:
+			_player = CharacterBody3D.new()
+			_player.set_script(ps)
+	if _player == null:
+		_player = CharacterBody3D.new()
+
+	_player.name = "Player"
+	_player.position = Vector3(-1.3, 0.1, 0.4)
+	_player.set("character_id", active_id)
+	_player.set("bounds_min", Vector3(-6.0, -1.0, -3.1))
+	_player.set("bounds_max", Vector3(6.0, 10.0, 3.1))
+	add_child(_player)
+
+	if _camera != null and _camera.has_method("snap_to_target"):
+		_camera.set("target_path", _player.get_path())
+		_camera.call("snap_to_target")
+
+	var companion_id := "bingo" if active_id != "bingo" else "bluey"
+	var comp_script_path := "res://scripts/core/companion_ai.gd"
+	if ResourceLoader.exists(comp_script_path):
+		var cs := load(comp_script_path)
+		if cs != null:
+			_companion = CharacterBody3D.new()
+			_companion.set_script(cs)
+	if _companion == null:
+		_companion = CharacterBody3D.new()
+
+	_companion.name = "Companion"
+	_companion.position = Vector3(1.6, 0.1, -0.3)
+	_companion.set("character_id", companion_id)
+	_companion.set("target_player_path", _player.get_path())
+	add_child(_companion)
+
+
+func _spawn_balloon() -> void:
+	_balloon = BalloonActorScript.new()
+	_balloon.name = "RedBalloon"
+	add_child(_balloon)
+	_balloon.set_arena_bounds(ARENA_MIN, ARENA_MAX)
+	_balloon.reset_balloon(Vector3(0.0, 2.05, 0.2), false)
+
+
+func _load_shared_hud() -> void:
+	var hud_path := "res://scenes/ui/hud_overlay.tscn"
+	if ResourceLoader.exists(hud_path):
+		var packed := load(hud_path) as PackedScene
+		if packed != null:
+			var hud_inst := packed.instantiate()
+			add_child(hud_inst)
+
+
+func _build_minigame_hud() -> void:
+	_hud_layer = CanvasLayer.new()
+	_hud_layer.name = "KeepyUppyHUD"
+	_hud_layer.layer = 15
+	add_child(_hud_layer)
+
+	var top_bar := HBoxContainer.new()
+	top_bar.anchor_left = 0.5
+	top_bar.anchor_right = 0.5
+	top_bar.anchor_top = 0.0
+	top_bar.anchor_bottom = 0.0
+	top_bar.offset_left = -360.0
+	top_bar.offset_right = 360.0
+	top_bar.offset_top = 16.0
+	top_bar.offset_bottom = 78.0
+	top_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_bar.add_theme_constant_override("separation", 14)
+	_hud_layer.add_child(top_bar)
+
+	var pill := PanelContainer.new()
+	var pill_style := StyleBoxFlat.new()
+	pill_style.bg_color = Color(0.11, 0.25, 0.48, 0.90)
+	pill_style.corner_radius_top_left = 22
+	pill_style.corner_radius_top_right = 22
+	pill_style.corner_radius_bottom_left = 22
+	pill_style.corner_radius_bottom_right = 22
+	pill_style.content_margin_left = 20
+	pill_style.content_margin_right = 20
+	pill_style.content_margin_top = 8
+	pill_style.content_margin_bottom = 8
+	pill_style.border_width_left = 2
+	pill_style.border_width_right = 2
+	pill_style.border_width_top = 2
+	pill_style.border_width_bottom = 2
+	pill_style.border_color = Color(0.98, 0.85, 0.25, 0.95)
+	pill.add_theme_stylebox_override("panel", pill_style)
+	top_bar.add_child(pill)
+
+	var pill_row := HBoxContainer.new()
+	pill_row.add_theme_constant_override("separation", 18)
+	pill.add_child(pill_row)
+
+	_streak_label = Label.new()
+	_streak_label.add_theme_font_size_override("font_size", 24)
+	_streak_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.28))
+	pill_row.add_child(_streak_label)
+
+	_best_label = Label.new()
+	_best_label.add_theme_font_size_override("font_size", 20)
+	_best_label.add_theme_color_override("font_color", Color(0.92, 0.97, 1.0))
+	pill_row.add_child(_best_label)
+
+	_arena_btn = _make_hud_button(Color(0.24, 0.65, 0.42))
+	_arena_btn.pressed.connect(_on_toggle_arena_pressed)
+	top_bar.add_child(_arena_btn)
+
+	_stickers_btn = _make_hud_button(Color(0.20, 0.46, 0.82))
+	_stickers_btn.pressed.connect(_on_stickers_pressed)
+	top_bar.add_child(_stickers_btn)
+
+	_menu_btn = _make_hud_button(Color(0.86, 0.36, 0.28))
+	_menu_btn.pressed.connect(_on_menu_pressed)
+	top_bar.add_child(_menu_btn)
+
+	_hint_label = Label.new()
+	_hint_label.anchor_left = 0.5
+	_hint_label.anchor_right = 0.5
+	_hint_label.anchor_top = 0.0
+	_hint_label.offset_left = -300.0
+	_hint_label.offset_right = 300.0
+	_hint_label.offset_top = 84.0
+	_hint_label.offset_bottom = 114.0
+	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint_label.add_theme_font_size_override("font_size", 17)
+	_hint_label.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
+	_hint_label.add_theme_color_override("font_shadow_color", Color(0.08, 0.14, 0.26, 0.85))
+	_hint_label.add_theme_constant_override("shadow_offset_x", 2)
+	_hint_label.add_theme_constant_override("shadow_offset_y", 2)
+	_hud_layer.add_child(_hint_label)
+
+
+func _make_hud_button(bg: Color) -> Button:
+	var btn := Button.new()
+	btn.add_theme_font_size_override("font_size", 18)
+	btn.add_theme_color_override("font_color", Color.WHITE)
+	var st := StyleBoxFlat.new()
+	st.bg_color = bg
+	st.corner_radius_top_left = 16
+	st.corner_radius_top_right = 16
+	st.corner_radius_bottom_left = 16
+	st.corner_radius_bottom_right = 16
+	st.content_margin_left = 14
+	st.content_margin_right = 14
+	st.content_margin_top = 8
+	st.content_margin_bottom = 8
+	btn.add_theme_stylebox_override("normal", st)
+	var st_hover := st.duplicate() as StyleBoxFlat
+	st_hover.bg_color = bg.lightened(0.12)
+	btn.add_theme_stylebox_override("hover", st_hover)
+	return btn
+
+
+func _connect_signals() -> void:
+	if _balloon != null:
+		_balloon.touched_ground.connect(_on_balloon_touched_ground)
+		_balloon.bopped.connect(_on_balloon_bopped)
+	GameState.language_changed.connect(_on_language_changed)
+
+
+func _physics_process(delta: float) -> void:
+	if _companion_save_cooldown > 0.0:
+		_companion_save_cooldown = maxf(_companion_save_cooldown - delta, 0.0)
+
+	if _round_ending:
+		_reset_timer -= delta
+		if _reset_timer <= 0.0:
+			_reset_round()
+		return
+
+	if _balloon == null or _player == null:
+		return
+
+	_check_player_bop()
+	_update_companion_assist(delta)
+
+
+func _check_player_bop() -> void:
+	if not _balloon.can_be_bopped():
+		return
+
+	var p_pos := _player.global_position
+	var b_pos := _balloon.global_position
+	var horiz_dist := Vector2(b_pos.x - p_pos.x, b_pos.z - p_pos.z).length()
+	var vert_diff := b_pos.y - p_pos.y
+
+	var body_overlap := false
+	for body in _balloon.get_overlapping_bodies():
+		if body == _player:
+			body_overlap = true
+			break
+
+	var player_airborne := p_pos.y > 0.22
+	if _player is CharacterBody3D:
+		player_airborne = player_airborne or (_player as CharacterBody3D).velocity.y > 0.25
+
+	var interact_pressed := Input.is_action_just_pressed("interact")
+	var close_jump_hit := (body_overlap or (horiz_dist < 1.15 and vert_diff > 0.0 and vert_diff < 1.65)) and player_airborne
+	var close_interact_hit := interact_pressed and horiz_dist < 2.1 and vert_diff > -0.2 and vert_diff < 2.65
+	var first_serve_bump := (not _balloon.active) and horiz_dist < 1.15 and vert_diff < 2.25 and (player_airborne or interact_pressed)
+
+	if close_jump_hit or close_interact_hit or first_serve_bump:
+		var dir := Vector3(b_pos.x - p_pos.x, 1.35, b_pos.z - p_pos.z)
+		if _player is CharacterBody3D:
+			var p_vel := (_player as CharacterBody3D).velocity
+			dir.x += p_vel.x * 0.16
+			dir.z += p_vel.z * 0.16
+		var power := 6.35 if close_interact_hit else 6.05
+		_balloon.bop(dir, power, "player")
+
+
+func _update_companion_assist(_delta: float) -> void:
+	if _companion == null or not _balloon.active:
+		return
+
+	var b_pos := _balloon.global_position
+	var c_pos := _companion.global_position
+	var c_horiz := Vector2(b_pos.x - c_pos.x, b_pos.z - c_pos.z).length()
+	var p_horiz := Vector2(b_pos.x - _player.global_position.x, b_pos.z - _player.global_position.z).length()
+
+	# Companion helps rescue-bop only if the balloon is getting low and player is far away
+	if b_pos.y < 1.48 and _balloon.velocity.y < 0.0 and p_horiz > 2.25 and _companion_save_cooldown <= 0.0:
+		if c_horiz < 1.35 and _balloon.can_be_bopped():
+			_companion_save_cooldown = 4.0
+			var rescue_dir := Vector3(_player.global_position.x - b_pos.x, 2.2, _player.global_position.z - b_pos.z)
+			_balloon.bop(rescue_dir, 6.4, "companion")
+			GameState.emit_subtitle(
+				"Bingo",
+				"Peguei! Vai, Bluey!",
+				"Got it! Go, Bluey!",
+				2.0
+			)
+
+
+func _on_balloon_bopped(_by_who: String) -> void:
+	streak += 1
+	_balloon.set_streak_difficulty(streak)
+	AudioManager.play_sfx("bop")
+
+	if streak > best_score:
+		best_score = streak
+		GameState.record_minigame_score("keepy_uppy", best_score)
+
+	if streak == BACKYARD_STREAK_THRESHOLD:
+		if not _milestone_backyard_done:
+			_milestone_backyard_done = true
+			GameState.mark_objective_item("streak_5")
+		AudioManager.play_sfx("sparkle")
+		if not manual_arena_locked and current_arena != "backyard":
+			_set_arena("backyard", true)
+
+	if streak == 10 and not _milestone_ten_done:
+		_milestone_ten_done = true
+		GameState.mark_objective_item("streak_10")
+		AudioManager.play_sfx("fanfare")
+		GameState.emit_subtitle(
+			"Bandit",
+			"Dez toques seguidos! Vocês são demais!",
+			"Ten hits in a row! You kids are awesome!",
+			2.8
+		)
+
+	_refresh_hud_texts()
+
+
+func _on_balloon_touched_ground() -> void:
+	if _round_ending:
+		return
+	_round_ending = true
+	_reset_timer = RESET_DELAY
+
+	AudioManager.play_sfx("oops")
+	GameState.emit_subtitle(
+		"Bluey",
+		"Ops! O balão tocou o chão!",
+		"Oh no! It touched the ground!",
+		3.2
+	)
+
+	if streak > 0:
+		GameState.record_minigame_score("keepy_uppy", streak)
+		best_score = maxi(best_score, int(GameState.minigame_high_scores.get("keepy_uppy", 0)))
+		SaveSync.sync_with_cloud()
+
+	_refresh_hud_texts()
+
+
+func _reset_round() -> void:
+	_round_ending = false
+	streak = 0
+	if not manual_arena_locked and current_arena != "playroom":
+		_set_arena("playroom", false)
+	if _balloon != null:
+		_balloon.reset_balloon(Vector3(0.0, 2.05, 0.2), false)
+	_refresh_hud_texts()
+
+
+func _set_arena(arena_id: String, announce: bool) -> void:
+	current_arena = arena_id
+	var is_backyard := (arena_id == "backyard")
+	if _playroom_root != null:
+		_playroom_root.visible = not is_backyard
+	if _backyard_root != null:
+		_backyard_root.visible = is_backyard
+
+	if _env != null and _env.environment != null:
+		_env.environment.background_color = Color(0.46, 0.80, 0.99) if is_backyard else Color(0.68, 0.88, 0.98)
+
+	if announce:
+		if is_backyard:
+			GameState.emit_subtitle(
+				"Bluey",
+				"Oba! O balão voou para o quintal!",
+				"Hooray! The balloon floated to the backyard!",
+				3.0
+			)
+		else:
+			GameState.emit_subtitle(
+				"Bluey",
+				"De volta à sala de brinquedos!",
+				"Back inside the playroom!",
+				2.5
+			)
+	_refresh_hud_texts()
+
+
+func _on_toggle_arena_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
+	manual_arena_locked = true
+	var next_arena := "backyard" if current_arena == "playroom" else "playroom"
+	_set_arena(next_arena, true)
+
+
+func _on_stickers_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
+	SceneRouter.open_sticker_book()
+
+
+func _on_menu_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
+	if streak > 0:
+		GameState.record_minigame_score("keepy_uppy", streak)
+		SaveSync.sync_with_cloud()
+	SceneRouter.goto_main_menu()
+
+
+func _on_language_changed(_lang: String) -> void:
+	_refresh_objective()
+	_refresh_hud_texts()
+
+
+func _refresh_objective() -> void:
+	var items := [
+		{"id": "streak_5", "icon": "balloon", "done": _milestone_backyard_done},
+		{"id": "streak_10", "icon": "star", "done": _milestone_ten_done},
+	]
+	GameState.set_objective(
+		"Keepy Uppy — Não deixe cair!",
+		"Keepy Uppy — Keep it up!",
+		items
+	)
+
+
+func _refresh_hud_texts() -> void:
+	if _streak_label != null:
+		_streak_label.text = GameState.tr_text("Sequência: %d" % streak, "Streak: %d" % streak)
+	if _best_label != null:
+		_best_label.text = GameState.tr_text("Recorde: %d" % best_score, "Best: %d" % best_score)
+	if _arena_btn != null:
+		if current_arena == "playroom":
+			_arena_btn.text = GameState.tr_text("Arena: Sala", "Arena: Playroom")
+		else:
+			_arena_btn.text = GameState.tr_text("Arena: Quintal", "Arena: Backyard")
+	if _stickers_btn != null:
+		_stickers_btn.text = GameState.tr_text("Adesivos", "Stickers")
+	if _menu_btn != null:
+		_menu_btn.text = GameState.tr_text("Menu", "Menu")
+	if _hint_label != null:
+		if streak == 0 and not _round_ending:
+			_hint_label.text = GameState.tr_text(
+				"Pule ou aperte Interagir (E / Y) perto do balão!",
+				"Jump or press Interact (E / Y) near the balloon!"
+			)
+		else:
+			_hint_label.text = ""
+
+
+func _add_box(parent: Node3D, node_name: String, size: Vector3, pos: Vector3, color: Color, roughness: float) -> MeshInstance3D:
+	var box := BoxMesh.new()
+	box.size = size
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = roughness
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = box
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+func _add_cylinder(parent: Node3D, node_name: String, radius: float, height: float, pos: Vector3, color: Color, roughness: float) -> MeshInstance3D:
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = radius
+	cyl.bottom_radius = radius
+	cyl.height = height
+	cyl.radial_segments = 24
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = roughness
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = cyl
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+func _add_sphere(parent: Node3D, node_name: String, radius: float, pos: Vector3, color: Color, roughness: float) -> MeshInstance3D:
+	var sph := SphereMesh.new()
+	sph.radius = radius
+	sph.height = radius * 2.0
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = roughness
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = sph
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+func _add_collision_box(parent: StaticBody3D, size: Vector3, pos: Vector3) -> void:
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	col.shape = shape
+	col.position = pos
+	parent.add_child(col)

@@ -1,0 +1,243 @@
+{
+  "episode_1": {
+    "meta": {
+      "id": "ep1_holidays",
+      "title_pt": "FÉRIAS!",
+      "title_en": "HOLIDAYS!",
+      "unlocked_minigame": "keepy_uppy",
+      "map_piece": "bandit"
+    },
+    "bedroom_intro": [
+      {
+        "speaker": "Bluey",
+        "pt": "Acorda, Pai! Acorda, Mãe! É dia de Férias!",
+        "en": "Wake up, Dad! Wake up, Mum! It's the Holidays!",
+        "duration": 3.5
+      },
+      {
+        "speaker": "Bingo",
+        "pt": "Olha o nosso Livro de Adesivos novo! Vamos preencher tudo!",
+        "en": "Look at our new Sticker Book! Let's fill it all up!",
+        "duration": 3.5
+      },
+      {
+        "speaker": "Bandit",
+        "pt": "Uaaau... só mais cinco minutinhos na cama, crianças...",
+        "en": "Yaaawn... just five more minutes in bed, kids...",
+        "duration": 3.5
+      },
+      {
+        "speaker": "Chilli",
+        "pt": "Antes de brincar, precisamos arrumar os bichinhos do Zoológico que escaparam pela casa!",
+        "en": "Before we play games, we need to tidy up the Zoo critters that escaped around the house!",
+        "duration": 4.2
+      },
+      {
+        "speaker": "Bluey",
+        "pt": "Oba! Uma missão do Zoológico! Vamos pegar todos os 5 bichinhos, Bingo!",
+        "en": "Hooray! A Zoo mission! Let's catch all 5 critters, Bingo!",
+        "duration": 3.8
+      }
+    ],
+    "critter_pickups": {
+      "lion": [
+        {
+          "speaker": "Bluey",
+          "pt": "Achei o Leão rugindo na Sala de Brincar!",
+          "en": "Found the roaring Lion in the Playroom!",
+          "duration": 3.2
+        }
+      ],
+      "penguin": [
+        {
+          "speaker": "Bingo",
+          "pt": "Olha o Pinguim escorregando na Sala de Estar!",
+          "en": "Look at the Penguin sliding in the Living Room!",
+          "duration": 3.2
+        }
+      ],
+      "monkey": [
+        {
+          "speaker": "Bluey",
+          "pt": "O Macaquinho estava escondido perto da barraca azul!",
+          "en": "The little Monkey was hiding near the blue tent!",
+          "duration": 3.2
+        }
+      ],
+      "spider": [
+        {
+          "speaker": "Bingo",
+          "pt": "Eita! Uma Aranha peluda! Peguei você!",
+          "en": "Ooh! A fuzzy Spider! Gotcha!",
+          "duration": 3.2
+        }
+      ],
+      "duck": [
+        {
+          "speaker": "Bluey",
+          "pt": "O Patinho de Borracha! Quase pronto para o Zoológico!",
+          "en": "The Rubber Ducky! Almost ready for the Zoo!",
+          "duration": 3.2
+        }
+      ]
+    },
+    "critters_complete": [
+      {
+        "speaker": "Chilli",
+        "pt": "Muito bem, meninas! Todos os bichinhos estão guardados!",
+        "en": "Well done, girls! All the critters are put away!",
+        "duration": 3.5
+      },
+      {
+        "speaker": "Bandit",
+        "pt": "Agora sim... hora de Keepy Uppy! Não deixem o balão cair no chão!",
+        "en": "Now then... time for Keepy Uppy! Don't let the balloon touch the ground!",
+        "duration": 4.0
+      }
+    ],
+    "keepy_uppy_intro": [
+      {
+        "speaker": "Bluey",
+        "pt": "Não deixa o balão vermelho cair! Pula ou interage perto dele para rebater!",
+        "en": "Don't let the red balloon drop! Jump or interact near it to bop it up!",
+        "duration": 4.0
+      }
+    ],
+    "keepy_uppy_backyard": [
+      {
+        "speaker": "Bandit",
+        "pt": "Isso aí! Vamos levar o Keepy Uppy lá para o Quintal! Outro 3 toques!",
+        "en": "That's it! Let's take Keepy Uppy out to the Backyard! 3 more taps!",
+        "duration": 4.0
+      }
+    ],
+    "keepy_uppy_window_escape": [
+      {
+        "speaker": "Bingo",
+        "pt": "Ahhh! O vento levou o balão pela janela do Quarto do Bebê lá em cima!",
+        "en": "Ahhh! The wind blew the balloon through the upstairs Nursery window!",
+        "duration": 4.2
+      },
+      {
+        "speaker": "Bluey",
+        "pt": "Vamos subir até o Quarto do Bebê para resgatar o balão!",
+        "en": "Let's head up to the Upstairs Nursery to rescue the balloon!",
+        "duration": 3.8
+      }
+    ],
+    "nursery_intro": [
+      {
+        "speaker": "Bluey",
+        "pt": "Olha! O balão está preso atrás do carrinho de bebê e da caixa listrada!",
+        "en": "Look! The balloon is stuck behind the baby pram and the stripey box!",
+        "duration": 4.0
+      },
+      {
+        "speaker": "Bingo",
+        "pt": "Vamos empurrar a caixa listrada primeiro!",
+        "en": "Let's push the stripey box first!",
+        "duration": 3.2
+      }
+    ],
+    "nursery_stripey_box_cleared": [
+      {
+        "speaker": "Bluey",
+        "pt": "Boa! A caixa listrada saiu do caminho! Agora falta o carrinho de bebê...",
+        "en": "Nice! The stripey box is out of the way! Now for the baby pram...",
+        "duration": 3.8
+      }
+    ],
+    "nursery_pram_too_heavy": [
+      {
+        "speaker": "Bluey",
+        "pt": "O carrinho de bebê é muito pesado sozinha! Precisamos de Trabalho em equipe!",
+        "en": "The baby pram is too heavy alone! We need Teamwork!",
+        "duration": 4.0
+      }
+    ],
+    "nursery_teamwork_push": [
+      {
+        "speaker": "Bingo",
+        "pt": "Estou empurrando com você! Trabalho em equipe!",
+        "en": "I'm pushing with you! Teamwork!",
+        "duration": 3.2
+      }
+    ],
+    "nursery_pram_cleared": [
+      {
+        "speaker": "Bluey",
+        "pt": "Conseguimos! Olha o balão... e o que é aquela foto ali?",
+        "en": "We did it! Look at the balloon... and what's that photo over there?",
+        "duration": 3.8
+      }
+    ],
+    "treasure_reveal": [
+      {
+        "speaker": "Bandit",
+        "pt": "Ei! Essa é minha foto dos anos 80! E atrás dela...",
+        "en": "Hey! That's my 80s photo! And on the back of it...",
+        "duration": 3.8
+      },
+      {
+        "speaker": "Bluey",
+        "pt": "É um mapa do tesouro! Encontramos o primeiro pedaço!",
+        "en": "It's a treasure map! We found the first piece!",
+        "duration": 3.8
+      },
+      {
+        "speaker": "Bandit",
+        "pt": "Os outros dois pedaços estão com o Tio Stripe e o Tio Rad!",
+        "en": "Uncle Stripe and Uncle Rad have the other 2 pieces!",
+        "duration": 4.0
+      },
+      {
+        "speaker": "Chilli",
+        "pt": "E você ganhou o adesivo do Balão Vermelho e desbloqueou o Keepy Uppy!",
+        "en": "And you earned the Red Balloon sticker and unlocked Keepy Uppy!",
+        "duration": 4.2
+      }
+    ],
+    "sticker_book_tutorial": [
+      {
+        "speaker": "Chilli",
+        "pt": "Dica: toque no Livro de Adesivos no canto inferior esquerdo para colar adesivos, trocar chapéus ou viajar rápido!",
+        "en": "Tip: tap the Sticker Book in the bottom-left to place stickers, swap hats, or fast-travel!",
+        "duration": 4.5
+      }
+    ],
+    "free_roam_intro": [
+      {
+        "speaker": "Bluey",
+        "pt": "Modo Livre! Vamos explorar a Casa dos Heeler e o Quintal para achar livros, brinquedos, natureza e picolés!",
+        "en": "Free Roam! Let's explore the Heeler House and Backyard to find books, toys, nature, and popsicles!",
+        "duration": 4.2
+      }
+    ],
+    "collectible_lines": {
+      "books": {
+        "speaker": "Bluey",
+        "pt": "Oba! Achei um Livro escondido para o Livro de Adesivos!",
+        "en": "Hooray! Found a hidden Book for the Sticker Book!",
+        "duration": 3.0
+      },
+      "toys": {
+        "speaker": "Bingo",
+        "pt": "Que legal! Mais um Brinquedo encontrado!",
+        "en": "Awesome! Another Toy found!",
+        "duration": 3.0
+      },
+      "nature": {
+        "speaker": "Bingo",
+        "pt": "Olha que folha especial da Natureza!",
+        "en": "Look at this special Nature find!",
+        "duration": 3.0
+      },
+      "popsicles": {
+        "speaker": "Bandit",
+        "pt": "Hmm, um Picolé geladinho! Perfeito para as férias!",
+        "en": "Yum, a chilly Popsicle! Perfect for the holidays!",
+        "duration": 3.0
+      }
+    }
+  }
+}
