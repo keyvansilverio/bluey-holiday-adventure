@@ -377,6 +377,7 @@ resource "oci_core_instance" "app" {
 }
 
 resource "oci_core_volume" "postgres_data" {
+  #checkov:skip=CKV_OCI_3:OCI Vault CMK requires paid KMS resources beyond Always Free scope; OCI Block Volumes are encrypted at rest with Oracle-managed keys
   count               = var.deployment_mode == "ampere_single" ? 1 : 0
   availability_domain = local.ad_name
   compartment_id      = var.compartment_ocid
@@ -394,6 +395,7 @@ resource "oci_core_volume_attachment" "postgres_data" {
 }
 
 resource "oci_objectstorage_bucket" "backups" {
+  #checkov:skip=CKV_OCI_9:OCI Vault CMK requires paid KMS resources beyond Always Free scope; bucket uses Oracle-managed encryption at rest plus client-side AES-256-CBC backup encryption
   compartment_id        = var.compartment_ocid
   namespace             = data.oci_objectstorage_namespace.ns.namespace
   name                  = "${var.project_name}-backups"

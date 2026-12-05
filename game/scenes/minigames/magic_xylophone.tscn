@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://dmagicxylophone4"]
+
+[ext_resource type="Script" path="res://scripts/minigames/magic_xylophone_controller.gd" id="1_mx"]
+
+[node name="MagicXylophone" type="Node3D"]
+script = ExtResource("1_mx")

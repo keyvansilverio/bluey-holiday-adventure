@@ -415,19 +415,26 @@ func _rebuild_polaroids() -> void:
 	for ch in _polaroid_grid.get_children():
 		ch.queue_free()
 
+	var ep_icons := {
+		"ep1_holidays": "🎈",
+		"ep2_rescue": "👑",
+		"ep3_chattermax": "🦜",
+		"ep4_treasure": "🎶",
+	}
+
 	var episodes: Array = _catalog.get("episodes", [])
 	for ep in episodes:
 		if not (ep is Dictionary):
 			continue
 		var ep_id := str(ep.get("id", ""))
-		var playable := bool(ep.get("playable", false))
+		var ep_num := int(ep.get("number", 1))
 		var completed := GameState.completed_episodes.has(ep_id)
+		var ep_col := Color.html(str(ep.get("color", "#55B7E8")))
 
 		var card := PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		var border_col := Color(0.32, 0.66, 0.90) if playable else Color(0.82, 0.77, 0.68)
-		card.add_theme_stylebox_override("panel", _make_panel_style(Color.WHITE, border_col, 14, 3))
+		card.add_theme_stylebox_override("panel", _make_panel_style(Color.WHITE, ep_col, 14, 3))
 		_polaroid_grid.add_child(card)
 
 		var vbox := VBoxContainer.new()
@@ -436,7 +443,7 @@ func _rebuild_polaroids() -> void:
 
 		var photo_box := ColorRect.new()
 		photo_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		photo_box.color = Color(0.58, 0.85, 0.98) if playable else Color(0.88, 0.85, 0.79)
+		photo_box.color = ep_col.lightened(0.45)
 		vbox.add_child(photo_box)
 
 		var photo_lbl := Label.new()
@@ -444,37 +451,21 @@ func _rebuild_polaroids() -> void:
 		photo_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		photo_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		photo_lbl.add_theme_font_size_override("font_size", 18)
-		photo_lbl.add_theme_color_override("font_color", NAVY if playable else Color(0.45, 0.41, 0.36))
-		if playable:
-			photo_lbl.text = ("✅ " if completed else "🎈 ") + GameState.tr_text(ep.get("title_pt", ""), ep.get("title_en", ""))
-		else:
-			photo_lbl.text = "🔒 " + GameState.tr_text(ep.get("title_pt", ""), ep.get("title_en", ""))
+		photo_lbl.add_theme_color_override("font_color", NAVY)
+		var icon_str: String = "✅ " if completed else (str(ep_icons.get(ep_id, "⭐")) + " ")
+		photo_lbl.text = icon_str + GameState.tr_text(str(ep.get("title_pt", "")), str(ep.get("title_en", "")))
 		photo_box.add_child(photo_lbl)
 
-		if playable:
-			var play_btn := Button.new()
-			play_btn.custom_minimum_size = Vector2(0, 32)
-			play_btn.add_theme_font_size_override("font_size", 15)
-			play_btn.text = GameState.tr_text("Jogar Episódio 1", "Play Episode 1")
-			_style_btn(play_btn, Color(0.36, 0.72, 0.94), Color(0.18, 0.46, 0.70), Color.WHITE)
-			play_btn.pressed.connect(func() -> void:
-				AudioManager.play_sfx("ui_click")
-				SceneRouter.goto_episode_title(
-					ep_id,
-					str(ep.get("card_title_pt", "FÉRIAS!")),
-					str(ep.get("card_title_en", "HOLIDAYS!")),
-					str(ep.get("icon_type", "balloon")),
-					str(ep.get("next_scene", "res://scenes/episodes/heeler_house.tscn"))
-				)
-			)
-			vbox.add_child(play_btn)
-		else:
-			var soon_lbl := Label.new()
-			soon_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			soon_lbl.add_theme_font_size_override("font_size", 13)
-			soon_lbl.add_theme_color_override("font_color", Color(0.55, 0.49, 0.42))
-			soon_lbl.text = GameState.tr_text("Em breve — Marcos 2–4", "Coming soon — Milestones 2–4")
-			vbox.add_child(soon_lbl)
+		var play_btn := Button.new()
+		play_btn.custom_minimum_size = Vector2(0, 32)
+		play_btn.add_theme_font_size_override("font_size", 15)
+		play_btn.text = GameState.tr_text("▶ Jogar Ep. %d" % ep_num, "▶ Play Ep. %d" % ep_num)
+		_style_btn(play_btn, ep_col, ep_col.darkened(0.28), Color.WHITE)
+		play_btn.pressed.connect(func() -> void:
+			AudioManager.play_sfx("ui_click")
+			SceneRouter.goto_episode(ep_id)
+		)
+		vbox.add_child(play_btn)
 
 
 func _rebuild_location_tabs() -> void:
@@ -486,27 +477,20 @@ func _rebuild_location_tabs() -> void:
 		if not (loc is Dictionary):
 			continue
 		var loc_id := str(loc.get("id", ""))
-		var playable := bool(loc.get("playable", false))
-		var tab_bg := Color.html(str(loc.get("tab_bg", "#AEE3FA"))) if playable else Color(0.86, 0.84, 0.80)
-		var border := Color.html(str(loc.get("color", "#55B7E8"))) if playable else Color(0.66, 0.63, 0.58)
+		var tab_bg := Color.html(str(loc.get("tab_bg", "#AEE3FA")))
+		var border := Color.html(str(loc.get("color", "#55B7E8")))
 
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(106, 92)
 		btn.add_theme_font_size_override("font_size", 13)
 		btn.text = ("%s\n%s" % [
-			_location_emoji(loc_id, playable),
+			_location_emoji(loc_id, true),
 			GameState.tr_text(str(loc.get("name_pt", "")), str(loc.get("name_en", "")))
 		])
-		_style_btn(btn, tab_bg, border, NAVY if playable else Color(0.45, 0.43, 0.40))
+		_style_btn(btn, tab_bg, border, NAVY)
 		btn.pressed.connect(func() -> void:
 			AudioManager.play_sfx("ui_click")
-			if playable:
-				SceneRouter.goto_location(loc_id)
-			else:
-				_status_banner.text = GameState.tr_text(
-					str(loc.get("milestone_pt", "Em breve — Marcos 2–4")),
-					str(loc.get("milestone_en", "Coming soon — Milestones 2–4"))
-				)
+			SceneRouter.goto_location(loc_id)
 		)
 		_loc_tabs_hbox.add_child(btn)
 

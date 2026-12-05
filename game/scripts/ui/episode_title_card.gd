@@ -33,7 +33,8 @@ func _ready() -> void:
 
 	_build_ui()
 	_refresh_texts()
-	AudioManager.play_sfx("sparkle")
+	if DisplayServer.get_name() != "headless":
+		AudioManager.play_sfx("sparkle")
 
 
 func _process(delta: float) -> void:
@@ -61,7 +62,6 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, sz), SKY_BLUE)
 	draw_circle(Vector2(sz.x * 0.5, sz.y * 0.52), sz.y * 0.48, SKY_LIGHT)
 
-	# Drifting clouds
 	for i in 4:
 		var cx := fmod(180.0 + i * 360.0 + _elapsed * 16.0, sz.x + 260.0) - 130.0
 		var cy := 95.0 + float(i % 2) * 85.0
@@ -70,7 +70,6 @@ func _draw() -> void:
 		draw_circle(Vector2(cx - 28.0, cy + 8.0), 25.0, col)
 		draw_circle(Vector2(cx + 30.0, cy + 8.0), 27.0, col)
 
-	# Central animated icon
 	var center := Vector2(sz.x * 0.5, sz.y * 0.47 + sin(_elapsed * 3.0) * 14.0)
 	_draw_episode_icon(center)
 
@@ -78,25 +77,104 @@ func _draw() -> void:
 func _draw_episode_icon(center: Vector2) -> void:
 	match _icon_type:
 		"balloon":
-			# Curving balloon string
 			var pts := PackedVector2Array()
 			for i in 12:
 				var t := float(i) / 11.0
 				pts.append(center + Vector2(sin(_elapsed * 3.5 + t * 5.0) * 10.0, 82.0 + t * 115.0))
 			draw_polyline(pts, Color(0.95, 0.95, 0.98), 4.0)
-			# Knot triangle
 			draw_colored_polygon(PackedVector2Array([
 				center + Vector2(-10, 86),
 				center + Vector2(10, 86),
 				center + Vector2(0, 72),
 			]), Color(0.84, 0.16, 0.16))
-			# Outer outline
 			draw_circle(center, 82.0, Color(0.55, 0.10, 0.10))
-			# Main red balloon
 			draw_circle(center, 76.0, Color(0.94, 0.24, 0.22))
-			# Highlight
 			draw_circle(center + Vector2(-24.0, -26.0), 18.0, Color(1.0, 0.68, 0.65, 0.78))
 			draw_circle(center + Vector2(-34.0, -40.0), 7.0, Color(1.0, 1.0, 1.0, 0.85))
+		"crown":
+			# Golden Princess Tiara / Crown for Ep. 2: Resgate!
+			draw_circle(center, 90.0, Color(1.0, 0.95, 0.70, 0.35))
+			var crown_border := PackedVector2Array([
+				center + Vector2(-78, 42),
+				center + Vector2(-88, -36),
+				center + Vector2(-42, 4),
+				center + Vector2(0, -68),
+				center + Vector2(42, 4),
+				center + Vector2(88, -36),
+				center + Vector2(78, 42),
+			])
+			draw_colored_polygon(crown_border, Color(0.75, 0.48, 0.05))
+			var crown_fill := PackedVector2Array([
+				center + Vector2(-70, 34),
+				center + Vector2(-78, -26),
+				center + Vector2(-40, 12),
+				center + Vector2(0, -56),
+				center + Vector2(40, 12),
+				center + Vector2(78, -26),
+				center + Vector2(70, 34),
+			])
+			draw_colored_polygon(crown_fill, Color(0.99, 0.82, 0.24))
+			draw_circle(center + Vector2(0, -58), 10.0, Color(0.95, 0.36, 0.62))
+			draw_circle(center + Vector2(-80, -32), 8.0, Color(0.32, 0.74, 0.94))
+			draw_circle(center + Vector2(80, -32), 8.0, Color(0.32, 0.74, 0.94))
+			draw_circle(center + Vector2(0, 12), 11.0, Color(0.94, 0.30, 0.56))
+		"chattermax":
+			# Colorful Chattermax owl-toy face for Ep. 3: Chattermax!
+			# Crest feathers
+			draw_colored_polygon(PackedVector2Array([
+				center + Vector2(-18, -56),
+				center + Vector2(-36, -98),
+				center + Vector2(-4, -68),
+			]), Color(0.96, 0.76, 0.22))
+			draw_colored_polygon(PackedVector2Array([
+				center + Vector2(-6, -64),
+				center + Vector2(0, -106),
+				center + Vector2(14, -64),
+			]), Color(0.28, 0.78, 0.78))
+			draw_colored_polygon(PackedVector2Array([
+				center + Vector2(6, -68),
+				center + Vector2(36, -98),
+				center + Vector2(20, -56),
+			]), Color(0.94, 0.34, 0.66))
+			# Head & Belly
+			draw_circle(center + Vector2(0, 4), 78.0, Color(0.56, 0.16, 0.44))
+			draw_circle(center + Vector2(0, 4), 72.0, Color(0.88, 0.28, 0.58))
+			draw_circle(center + Vector2(0, 32), 42.0, Color(0.32, 0.76, 0.82))
+			# Big wide Chattermax eyes
+			draw_circle(center + Vector2(-28, -14), 24.0, Color.WHITE)
+			draw_circle(center + Vector2(28, -14), 24.0, Color.WHITE)
+			draw_circle(center + Vector2(-26, -14), 10.0, Color(0.10, 0.12, 0.18))
+			draw_circle(center + Vector2(26, -14), 10.0, Color(0.10, 0.12, 0.18))
+			draw_circle(center + Vector2(-22, -18), 4.0, Color.WHITE)
+			draw_circle(center + Vector2(30, -18), 4.0, Color.WHITE)
+			# Yellow beak
+			draw_colored_polygon(PackedVector2Array([
+				center + Vector2(-16, 4),
+				center + Vector2(16, 4),
+				center + Vector2(0, 28),
+			]), Color(0.98, 0.80, 0.20))
+		"xylophone", "treasure":
+			# Rainbow Magic Xylophone for Ep. 4: Tesouro!
+			var frame_col := Color(0.58, 0.34, 0.18)
+			draw_rect(Rect2(center.x - 102, center.y - 30, 204, 68), frame_col)
+			draw_rect(Rect2(center.x - 96, center.y - 24, 192, 56), Color(0.86, 0.64, 0.38))
+			var keys := [
+				Color(0.94, 0.30, 0.28),
+				Color(0.96, 0.58, 0.20),
+				Color(0.98, 0.84, 0.24),
+				Color(0.42, 0.80, 0.38),
+				Color(0.30, 0.70, 0.94),
+				Color(0.62, 0.44, 0.88),
+			]
+			for k in keys.size():
+				var kx := center.x - 84.0 + float(k) * 29.0
+				var kh := 72.0 - float(k) * 5.0
+				draw_rect(Rect2(kx, center.y - kh * 0.5, 22.0, kh), keys[k])
+				draw_circle(Vector2(kx + 11.0, center.y - kh * 0.5 + 10.0), 3.0, Color.WHITE)
+				draw_circle(Vector2(kx + 11.0, center.y + kh * 0.5 - 10.0), 3.0, Color.WHITE)
+			# Mallet
+			draw_line(center + Vector2(-38, -68), center + Vector2(36, -12), Color(0.92, 0.80, 0.58), 6.0)
+			draw_circle(center + Vector2(40, -10), 12.0, Color(0.94, 0.24, 0.24))
 		_:
 			draw_circle(center, 78.0, Color(0.98, 0.82, 0.28))
 			draw_circle(center, 66.0, Color(1.0, 0.93, 0.56))
@@ -152,7 +230,8 @@ func _advance() -> void:
 	if _transitioning:
 		return
 	_transitioning = true
-	AudioManager.play_sfx("ui_click")
+	if DisplayServer.get_name() != "headless":
+		AudioManager.play_sfx("ui_click")
 	var target := _next_scene_path
 	if target.is_empty() or not ResourceLoader.exists(target):
 		target = SceneRouter.SCENE_HEELER_HOUSE

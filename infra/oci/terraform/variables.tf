@@ -45,33 +45,58 @@ variable "availability_domain_index" {
 }
 
 variable "instance_ocpus" {
-  description = "Ampere A1 OCPUs when deployment_mode = ampere_single"
+  description = "Ampere A1 OCPUs when deployment_mode = ampere_single (Always Free max 4)"
   type        = number
   default     = 2
+
+  validation {
+    condition     = var.instance_ocpus >= 1 && var.instance_ocpus <= 4
+    error_message = "instance_ocpus must stay within OCI Always Free limits (1 to 4 OCPUs)."
+  }
 }
 
 variable "instance_memory_in_gbs" {
-  description = "Ampere A1 RAM in GB when deployment_mode = ampere_single"
+  description = "Ampere A1 RAM in GB when deployment_mode = ampere_single (Always Free max 24 GB)"
   type        = number
   default     = 12
+
+  validation {
+    condition     = var.instance_memory_in_gbs >= 1 && var.instance_memory_in_gbs <= 24
+    error_message = "instance_memory_in_gbs must stay within OCI Always Free limits (1 to 24 GB)."
+  }
 }
 
 variable "boot_volume_size_in_gbs" {
-  description = "Boot Volume size for app-vm (or single VM) in GB (minimum 50 GB)"
+  description = "Boot Volume size for app-vm (or single VM) in GB (50 to 100 GB; total volumes <= 200 GB Always Free)"
   type        = number
   default     = 50
+
+  validation {
+    condition     = var.boot_volume_size_in_gbs >= 50 && var.boot_volume_size_in_gbs <= 100
+    error_message = "boot_volume_size_in_gbs must be between 50 and 100 GB to stay within OCI Always Free block storage limits."
+  }
 }
 
 variable "data_boot_volume_size_in_gbs" {
-  description = "Boot Volume size for data-vm in GB under micro_dual (100 + 50 = 150 GB <= 200 GB Always Free)"
+  description = "Boot Volume size for data-vm in GB under micro_dual (50 to 100 GB; 100 + 50 = 150 GB <= 200 GB Always Free)"
   type        = number
   default     = 100
+
+  validation {
+    condition     = var.data_boot_volume_size_in_gbs >= 50 && var.data_boot_volume_size_in_gbs <= 100
+    error_message = "data_boot_volume_size_in_gbs must be between 50 and 100 GB to stay within OCI Always Free block storage limits."
+  }
 }
 
 variable "data_volume_size_in_gbs" {
-  description = "Dedicated Block Volume size for /data/postgres in GB when deployment_mode = ampere_single"
+  description = "Dedicated Block Volume size for /data/postgres in GB when deployment_mode = ampere_single (50 to 100 GB)"
   type        = number
   default     = 100
+
+  validation {
+    condition     = var.data_volume_size_in_gbs >= 50 && var.data_volume_size_in_gbs <= 100
+    error_message = "data_volume_size_in_gbs must be between 50 and 100 GB to stay within OCI Always Free block storage limits."
+  }
 }
 
 variable "ssh_public_key_path" {

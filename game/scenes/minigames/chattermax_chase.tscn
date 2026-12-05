@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://dchattermaxchase01"]
+
+[ext_resource type="Script" path="res://scripts/minigames/chattermax_chase_controller.gd" id="1_ctrl"]
+
+[node name="ChattermaxChase" type="Node3D"]
+script = ExtResource("1_ctrl")

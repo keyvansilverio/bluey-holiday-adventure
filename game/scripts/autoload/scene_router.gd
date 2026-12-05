@@ -5,8 +5,17 @@ const SCENE_TITLE_CARD := "res://scenes/ui/episode_title_card.tscn"
 const SCENE_EPISODE_COMPLETE := "res://scenes/ui/episode_complete.tscn"
 const SCENE_STICKER_BOOK := "res://scenes/ui/sticker_book.tscn"
 const SCENE_HUD_OVERLAY := "res://scenes/ui/hud_overlay.tscn"
+
 const SCENE_HEELER_HOUSE := "res://scenes/episodes/heeler_house.tscn"
+const SCENE_PLAYGROUND := "res://scenes/episodes/playground.tscn"
+const SCENE_CHATTERMAX_EP := "res://scenes/episodes/chattermax_episode.tscn"
+const SCENE_CREEK_TREASURE := "res://scenes/episodes/creek_treasure.tscn"
+const SCENE_BEACH := "res://scenes/episodes/beach_freeroam.tscn"
+
 const SCENE_KEEPY_UPPY := "res://scenes/minigames/keepy_uppy.tscn"
+const SCENE_GROUND_IS_LAVA := "res://scenes/minigames/ground_is_lava.tscn"
+const SCENE_CHATTERMAX_CHASE := "res://scenes/minigames/chattermax_chase.tscn"
+const SCENE_MAGIC_XYLOPHONE := "res://scenes/minigames/magic_xylophone.tscn"
 
 var pending_title_card: Dictionary = {}
 var pending_episode_complete: Dictionary = {}
@@ -39,27 +48,68 @@ func goto_episode_title(
 	get_tree().change_scene_to_file(SCENE_TITLE_CARD)
 
 
+func goto_episode(ep_id: String) -> void:
+	match ep_id:
+		"ep2_rescue":
+			pending_location_params = {"location_id": "playground", "start_episode": "ep2_rescue"}
+			var target_ep2 := SCENE_PLAYGROUND if ResourceLoader.exists(SCENE_PLAYGROUND) else SCENE_HEELER_HOUSE
+			goto_episode_title("ep2_rescue", "RESGATE!", "RESCUE!", "crown", target_ep2)
+		"ep3_chattermax":
+			pending_location_params = {"location_id": "heeler_house", "start_episode": "ep3_chattermax"}
+			var target_ep3 := SCENE_CHATTERMAX_EP if ResourceLoader.exists(SCENE_CHATTERMAX_EP) else SCENE_HEELER_HOUSE
+			goto_episode_title("ep3_chattermax", "CHATTERMAX!", "CHATTERMAX!", "chattermax", target_ep3)
+		"ep4_treasure":
+			pending_location_params = {"location_id": "creek", "start_episode": "ep4_treasure"}
+			var target_ep4 := SCENE_CREEK_TREASURE if ResourceLoader.exists(SCENE_CREEK_TREASURE) else SCENE_HEELER_HOUSE
+			goto_episode_title("ep4_treasure", "TESOURO!", "TREASURE!", "xylophone", target_ep4)
+		_:
+			pending_location_params = {"location_id": "heeler_house", "start_episode": "ep1_holidays"}
+			goto_episode_title("ep1_holidays", "FÉRIAS!", "HOLIDAYS!", "balloon", SCENE_HEELER_HOUSE)
+
+
 func goto_location(location_id: String, start_episode: String = "") -> void:
 	close_sticker_book()
 	pending_location_params = {
 		"location_id": location_id,
 		"start_episode": start_episode,
 	}
+	var target := SCENE_HEELER_HOUSE
 	match location_id:
 		"heeler_house", "backyard":
-			get_tree().change_scene_to_file(SCENE_HEELER_HOUSE)
+			target = SCENE_CHATTERMAX_EP if start_episode == "ep3_chattermax" else SCENE_HEELER_HOUSE
+		"playground":
+			target = SCENE_PLAYGROUND
+		"creek":
+			target = SCENE_CREEK_TREASURE
+		"beach":
+			target = SCENE_BEACH
 		_:
-			get_tree().change_scene_to_file(SCENE_HEELER_HOUSE)
+			target = SCENE_HEELER_HOUSE
+
+	if not ResourceLoader.exists(target):
+		target = SCENE_HEELER_HOUSE
+	get_tree().change_scene_to_file(target)
 
 
 func goto_minigame(minigame_id: String, return_to: String = "menu") -> void:
 	close_sticker_book()
 	pending_minigame_return_to = return_to
+	var target := SCENE_KEEPY_UPPY
 	match minigame_id:
 		"keepy_uppy":
-			get_tree().change_scene_to_file(SCENE_KEEPY_UPPY)
+			target = SCENE_KEEPY_UPPY
+		"ground_is_lava":
+			target = SCENE_GROUND_IS_LAVA
+		"chattermax_chase":
+			target = SCENE_CHATTERMAX_CHASE
+		"magic_xylophone":
+			target = SCENE_MAGIC_XYLOPHONE
 		_:
-			get_tree().change_scene_to_file(SCENE_KEEPY_UPPY)
+			target = SCENE_KEEPY_UPPY
+
+	if not ResourceLoader.exists(target):
+		target = SCENE_KEEPY_UPPY
+	get_tree().change_scene_to_file(target)
 
 
 func goto_episode_complete(ep_id: String, minigame_id: String) -> void:

@@ -1,0 +1,578 @@
+extends Node3D
+
+const DIALOGUE_JSON_PATH := "res://data/dialogues_ep4.json"
+const HUD_OVERLAY_SCENE_PATH := "res://scenes/ui/hud_overlay.tscn"
+
+const COLLECTIBLE_SCRIPT := preload("res://scripts/episodes/collectible_item.gd")
+const PLAYER_SCRIPT := preload("res://scripts/core/player_controller.gd")
+const COMPANION_SCRIPT := preload("res://scripts/core/companion_ai.gd")
+const CAMERA_SCRIPT := preload("res://scripts/core/camera_diorama.gd")
+const INTERACTABLE_SCRIPT := preload("res://scripts/core/interactable.gd")
+const CHARACTER_VISUAL_SCRIPT := preload("res://scripts/core/character_visual.gd")
+
+var _dialogues: Dictionary = {}
+var _player: CharacterBody3D
+var _companion: CharacterBody3D
+var _camera: Camera3D
+var _world_root: Node3D
+var _dynamic_props: Node3D
+
+var _wave_layers: Array[MeshInstance3D] = []
+var _foam_strip: MeshInstance3D
+var _palm_crowns: Array[Node3D] = []
+var _remaining_collectibles: int = 0
+
+var _dialogue_queue: Array = []
+var _dialogue_timer: float = 0.0
+
+
+func _ready() -> void:
+	# Clear any pending navigation params cleanly
+	SceneRouter.pending_location_params.clear()
+	SceneRouter.pending_title_card.clear()
+
+	_load_dialogues()
+	_ensure_scene_nodes()
+	_mount_hud_overlay()
+	_build_sunset_environment()
+	_build_beach_diorama()
+	_configure_player_and_camera()
+	_spawn_beach_npcs_and_castle_trigger()
+	_spawn_beach_collectibles()
+	_update_beach_objective()
+
+	var intro_lines: Array = _dialogues.get("beach", {}).get("intro", [])
+	_play_dialogue_sequence(intro_lines)
+
+
+func _process(delta: float) -> void:
+	_tick_dialogue_queue(delta)
+	_tick_beach_animations(delta)
+
+
+func _load_dialogues() -> void:
+	if not FileAccess.file_exists(DIALOGUE_JSON_PATH):
+		return
+	var file := FileAccess.open(DIALOGUE_JSON_PATH, FileAccess.READ)
+	if file == null:
+		return
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	if parsed is Dictionary:
+		_dialogues = parsed
+
+
+func _ensure_scene_nodes() -> void:
+	_world_root = get_node_or_null("BeachWorld")
+	if _world_root == null:
+		_world_root = Node3D.new()
+		_world_root.name = "BeachWorld"
+		add_child(_world_root)
+
+	_dynamic_props = get_node_or_null("DynamicProps")
+	if _dynamic_props == null:
+		_dynamic_props = Node3D.new()
+		_dynamic_props.name = "DynamicProps"
+		add_child(_dynamic_props)
+
+	_player = get_node_or_null("Player")
+	if _player == null:
+		_player = CharacterBody3D.new()
+		_player.name = "Player"
+		_player.set_script(PLAYER_SCRIPT)
+		add_child(_player)
+
+	_companion = get_node_or_null("Companion")
+	if _companion == null:
+		_companion = CharacterBody3D.new()
+		_companion.name = "Companion"
+		_companion.set_script(COMPANION_SCRIPT)
+		add_child(_companion)
+
+	_camera = get_node_or_null("CameraDiorama")
+	if _camera == null:
+		_camera = Camera3D.new()
+		_camera.name = "CameraDiorama"
+		_camera.set_script(CAMERA_SCRIPT)
+		add_child(_camera)
+
+
+func _mount_hud_overlay() -> void:
+	if get_node_or_null("HudOverlay") != null:
+		return
+	if not ResourceLoader.exists(HUD_OVERLAY_SCENE_PATH):
+		return
+	var packed: Resource = load(HUD_OVERLAY_SCENE_PATH)
+	if packed is PackedScene:
+		var hud: Node = packed.instantiate()
+		hud.name = "HudOverlay"
+		add_child(hud)
+
+
+func _build_sunset_environment() -> void:
+	var env_node := WorldEnvironment.new()
+	env_node.name = "SunsetEnvironment"
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.95, 0.62, 0.42)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(1.0, 0.85, 0.68)
+	env.ambient_light_energy = 0.78
+	env_node.environment = env
+	_world_root.add_child(env_node)
+
+	var sun_light := DirectionalLight3D.new()
+	sun_light.name = "GoldenHourSunLight"
+	sun_light.light_color = Color(1.0, 0.78, 0.46)
+	sun_light.light_energy = 1.28
+	sun_light.shadow_enabled = true
+	sun_light.rotation_degrees = Vector3(-24.0, 18.0, 0.0)
+	_world_root.add_child(sun_light)
+
+	# Glowing sunset orb & warm sky halo over the horizon
+	var halo := _make_unshaded_sphere(Vector3(0.0, 5.8, -22.0), 4.8, Color(1.0, 0.72, 0.36, 0.35), true)
+	halo.name = "SunsetHalo"
+	_world_root.add_child(halo)
+	var sun_orb := _make_unshaded_sphere(Vector3(0.0, 5.8, -21.5), 2.7, Color(1.0, 0.88, 0.48), false)
+	sun_orb.name = "SunsetOrb"
+	_world_root.add_child(sun_orb)
+
+
+func _build_beach_diorama() -> void:
+	_wave_layers.clear()
+	_palm_crowns.clear()
+
+	# Main golden sand shore (x = -24 .. 24, z = -3.8 .. 4.4)
+	_add_box(_world_root, "SandShore", Vector3(0.0, -0.25, 0.4), Vector3(50.0, 0.5, 8.4), Color(0.95, 0.81, 0.54), true)
+	# Wet darker sand strip along shoreline
+	_add_box(_world_root, "WetSandStrip", Vector3(0.0, -0.22, -3.55), Vector3(50.0, 0.44, 1.3), Color(0.82, 0.66, 0.40), false)
+
+	# Gentle sunset sand dune on the right side
+	_add_cylinder(_world_root, "SandDune", Vector3(17.5, 0.32, 1.8), 4.2, 0.75, Color(0.96, 0.84, 0.58), true)
+
+	# Wooden boardwalk entrance on the left (x = -22 .. -15)
+	_add_box(_world_root, "BoardwalkDeck", Vector3(-18.5, 0.06, 1.6), Vector3(6.8, 0.16, 3.2), Color(0.72, 0.52, 0.34), true)
+	for p_i in 6:
+		_add_box(_world_root, "BoardwalkPost_%d" % p_i, Vector3(-21.2 + float(p_i) * 1.1, 0.38, 3.1), Vector3(0.14, 0.65, 0.14), Color(0.58, 0.40, 0.24), false)
+
+	# Animated Ocean Waves along the back (z = -4.2 .. -22.0)
+	var deep_ocean := _add_box(_world_root, "DeepOcean", Vector3(0.0, -0.45, -13.5), Vector3(68.0, 0.3, 18.0), Color(0.14, 0.48, 0.74), false)
+	deep_ocean.material_override.roughness = 0.25
+
+	for w_i in 3:
+		var wave := MeshInstance3D.new()
+		wave.name = "OceanWave_%d" % w_i
+		var wbox := BoxMesh.new()
+		wbox.size = Vector3(64.0, 0.16, 2.2)
+		wave.mesh = wbox
+		var wmat := StandardMaterial3D.new()
+		wmat.albedo_color = Color(0.24 + float(w_i) * 0.07, 0.68 + float(w_i) * 0.05, 0.88, 0.78)
+		wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		wmat.roughness = 0.20
+		wave.material_override = wmat
+		wave.position = Vector3(0.0, -0.24 + float(w_i) * 0.03, -4.7 - float(w_i) * 1.9)
+		_world_root.add_child(wave)
+		_wave_layers.append(wave)
+
+	_foam_strip = MeshInstance3D.new()
+	_foam_strip.name = "SeaFoamStrip"
+	var fbox := BoxMesh.new()
+	fbox.size = Vector3(54.0, 0.06, 0.55)
+	_foam_strip.mesh = fbox
+	var fmat := StandardMaterial3D.new()
+	fmat.albedo_color = Color(0.99, 0.98, 0.96, 0.85)
+	fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_foam_strip.material_override = fmat
+	_foam_strip.position = Vector3(0.0, -0.02, -3.95)
+	_world_root.add_child(_foam_strip)
+
+	# Iconic Sandcastle centerpiece (x = 2.0, z = -0.6)
+	_build_sandcastle(Vector3(2.0, 0.0, -0.6))
+
+	# 4 Swaying Palm Trees framing the beach
+	for p_spec in [
+		{"pos": Vector3(-13.8, 0.0, -2.1), "tilt": 0.14},
+		{"pos": Vector3(-5.2, 0.0, 2.9), "tilt": -0.10},
+		{"pos": Vector3(9.8, 0.0, -2.2), "tilt": -0.12},
+		{"pos": Vector3(19.8, 0.55, 2.4), "tilt": 0.10},
+	]:
+		_build_palm_tree(p_spec["pos"], float(p_spec["tilt"]))
+
+	# Cozy beach umbrella, picnic blanket, and surfboard
+	_build_beach_camp(Vector3(-8.5, 0.0, 0.4))
+
+	# Invisible perimeter bounds
+	var bounds := Node3D.new()
+	bounds.name = "StageBounds"
+	_world_root.add_child(bounds)
+	_add_invisible_wall(bounds, "FrontZWall", Vector3(0.0, 3.0, 4.4), Vector3(52.0, 8.0, 0.5))
+	_add_invisible_wall(bounds, "BackZWall", Vector3(0.0, 3.0, -3.95), Vector3(52.0, 8.0, 0.5))
+	_add_invisible_wall(bounds, "LeftXWall", Vector3(-24.2, 3.0, 0.0), Vector3(0.5, 8.0, 10.0))
+	_add_invisible_wall(bounds, "RightXWall", Vector3(24.2, 3.0, 0.0), Vector3(0.5, 8.0, 10.0))
+
+
+func _build_sandcastle(pos: Vector3) -> void:
+	var castle := Node3D.new()
+	castle.name = "Sandcastle"
+	castle.position = pos
+	_world_root.add_child(castle)
+
+	var sand_col := Color(0.92, 0.75, 0.46)
+	var trim_col := Color(0.84, 0.65, 0.36)
+
+	# Courtyard & central keep
+	_add_box(castle, "CastleBase", Vector3(0.0, 0.35, 0.0), Vector3(2.4, 0.7, 2.2), sand_col, true)
+	_add_box(castle, "CentralKeep", Vector3(0.0, 1.05, 0.0), Vector3(1.15, 0.9, 1.15), sand_col, true)
+	_add_cone(castle, "KeepRoof", Vector3(0.0, 1.80, 0.0), 0.72, 0.72, Color(0.92, 0.34, 0.32), false)
+	_add_box(castle, "FlagPole", Vector3(0.0, 2.35, 0.0), Vector3(0.05, 0.55, 0.05), Color(0.98, 0.96, 0.90), false)
+	_add_box(castle, "FlagBanner", Vector3(0.20, 2.52, 0.0), Vector3(0.36, 0.20, 0.04), Color(0.26, 0.66, 0.94), false)
+
+	# 4 Corner turrets
+	for tx in [-0.95, 0.95]:
+		for tz in [-0.85, 0.85]:
+			_add_cylinder(castle, "Turret_%s_%s" % [str(tx), str(tz)], Vector3(tx, 0.68, tz), 0.32, 1.35, trim_col, false)
+			_add_cone(castle, "TurretRoof_%s_%s" % [str(tx), str(tz)], Vector3(tx, 1.56, tz), 0.40, 0.48, Color(0.98, 0.80, 0.24), false)
+
+	# Cute seashell decorations & bucket
+	_add_sphere(castle, "ShellA", Vector3(-0.45, 0.14, 1.25), 0.14, Color(0.98, 0.78, 0.84), false)
+	_add_sphere(castle, "ShellB", Vector3(0.55, 0.14, 1.28), 0.14, Color(0.98, 0.90, 0.65), false)
+	_add_cylinder(castle, "SandBucket", Vector3(1.65, 0.22, 0.75), 0.22, 0.42, Color(0.26, 0.62, 0.92), false)
+
+
+func _build_palm_tree(pos: Vector3, tilt_z: float) -> void:
+	var tree := Node3D.new()
+	tree.name = "PalmTree"
+	tree.position = pos
+	_world_root.add_child(tree)
+
+	var trunk_col := Color(0.56, 0.39, 0.24)
+	for seg in 5:
+		var t := float(seg)
+		var seg_node := _add_cylinder(tree, "TrunkSeg_%d" % seg, Vector3(sin(t * 0.25) * tilt_z * 2.2, 0.42 + t * 0.76, 0.0), 0.24 - t * 0.02, 0.84, trunk_col, seg == 0)
+		seg_node.rotation.z = tilt_z * (0.4 + t * 0.15)
+
+	var crown := Node3D.new()
+	crown.name = "PalmCrown"
+	crown.position = Vector3(sin(1.0) * tilt_z * 2.2, 4.1, 0.0)
+	tree.add_child(crown)
+	_palm_crowns.append(crown)
+
+	for f_i in 6:
+		var ang := float(f_i) * TAU / 6.0
+		var frond := _add_box(crown, "Frond_%d" % f_i, Vector3(cos(ang) * 1.15, -0.08, sin(ang) * 1.15), Vector3(2.2, 0.09, 0.52), Color(0.32, 0.70, 0.34), false)
+		frond.rotation.y = -ang
+		frond.rotation.z = -0.18
+
+	_add_sphere(crown, "CoconutA", Vector3(-0.22, -0.24, 0.18), 0.18, Color(0.38, 0.24, 0.14), false)
+	_add_sphere(crown, "CoconutB", Vector3(0.20, -0.24, -0.15), 0.18, Color(0.38, 0.24, 0.14), false)
+
+
+func _build_beach_camp(pos: Vector3) -> void:
+	var camp := Node3D.new()
+	camp.name = "BeachCamp"
+	camp.position = pos
+	_world_root.add_child(camp)
+
+	# Striped picnic blanket
+	_add_box(camp, "BlanketBase", Vector3(0.0, 0.03, 0.0), Vector3(3.0, 0.05, 2.2), Color(0.96, 0.42, 0.40), false)
+	_add_box(camp, "BlanketStripe", Vector3(0.0, 0.035, 0.0), Vector3(3.0, 0.05, 0.7), Color(0.98, 0.86, 0.34), false)
+
+	# Beach Umbrella
+	_add_cylinder(camp, "UmbrellaPole", Vector3(-0.8, 1.3, -0.6), 0.06, 2.6, Color(0.95, 0.94, 0.90), false)
+	_add_cone(camp, "UmbrellaCanopy", Vector3(-0.8, 2.55, -0.6), 1.65, 0.75, Color(0.24, 0.68, 0.94), false)
+
+	# Surfboard leaning in sand
+	var board := _add_box(camp, "Surfboard", Vector3(2.4, 0.82, -1.2), Vector3(0.55, 1.75, 0.10), Color(0.98, 0.84, 0.26), false)
+	board.rotation.z = -0.22
+	board.rotation.x = 0.12
+
+
+func _configure_player_and_camera() -> void:
+	_player.global_position = Vector3(-16.5, 0.2, 1.0)
+	_player.set("bounds_min", Vector3(-23.5, -1.5, -3.4))
+	_player.set("bounds_max", Vector3(23.5, 10.0, 3.8))
+
+	_companion.global_position = Vector3(-18.0, 0.2, 1.2)
+	_companion.set("target_player_path", _companion.get_path_to(_player))
+
+	_camera.set("target_path", _camera.get_path_to(_player))
+	if _camera.has_method("set_room_bounds"):
+		_camera.call("set_room_bounds", Vector3(-19.0, 3.0, 7.2), Vector3(19.0, 12.0, 12.0))
+	if _camera.has_method("snap_to_target"):
+		_camera.call("snap_to_target")
+
+
+func _spawn_beach_npcs_and_castle_trigger() -> void:
+	for npc_spec in [
+		{"name": "BanditSunset", "id": "bandit", "pos": Vector3(-9.2, 0.1, -0.3)},
+		{"name": "ChilliSunset", "id": "chilli", "pos": Vector3(-7.6, 0.1, 0.3)},
+	]:
+		var vis: Node3D = CHARACTER_VISUAL_SCRIPT.new()
+		vis.name = npc_spec["name"]
+		vis.set("character_id", npc_spec["id"])
+		vis.position = npc_spec["pos"]
+		vis.rotation_degrees.y = 165.0
+		_dynamic_props.add_child(vis)
+
+	# Bandit sunset talk trigger
+	var bandit_talk := INTERACTABLE_SCRIPT.new()
+	bandit_talk.name = "BanditSunsetTalk"
+	bandit_talk.position = Vector3(-8.4, 0.3, 0.0)
+	bandit_talk.set("interact_id", "bandit_sunset")
+	bandit_talk.set("prompt_pt", "Falar com Papai")
+	bandit_talk.set("prompt_en", "Talk to Dad")
+	bandit_talk.set("show_objective_arrow", false)
+	bandit_talk.set("auto_pickup", false)
+	bandit_talk.set("one_shot", false)
+	bandit_talk.set("indicator_height", 1.5)
+	bandit_talk.set("trigger_radius", 1.6)
+	bandit_talk.connect("interacted", func(_p: Node) -> void:
+		AudioManager.play_sfx("ui_click")
+		_play_dialogue_sequence(_dialogues.get("beach", {}).get("bandit_sunset", []))
+	)
+	_dynamic_props.add_child(bandit_talk)
+
+	# Sandcastle admire trigger (also unlocks sand_castle sticker!)
+	var castle_trigger := INTERACTABLE_SCRIPT.new()
+	castle_trigger.name = "SandcastleInteractable"
+	castle_trigger.position = Vector3(2.0, 0.4, 0.8)
+	castle_trigger.set("interact_id", "sandcastle_admire")
+	castle_trigger.set("prompt_pt", "Ver Castelo!")
+	castle_trigger.set("prompt_en", "Admire Castle!")
+	castle_trigger.set("show_objective_arrow", false)
+	castle_trigger.set("auto_pickup", false)
+	castle_trigger.set("one_shot", false)
+	castle_trigger.set("indicator_height", 1.6)
+	castle_trigger.set("trigger_radius", 1.8)
+	castle_trigger.connect("interacted", func(_p: Node) -> void:
+		AudioManager.play_sfx("sparkle")
+		GameState.unlock_sticker("sand_castle")
+		SaveSync.sync_with_cloud()
+		_play_dialogue_sequence(_dialogues.get("beach", {}).get("sandcastle", []))
+	)
+	_dynamic_props.add_child(castle_trigger)
+
+
+func _spawn_beach_collectibles() -> void:
+	_remaining_collectibles = 0
+	var spots := {
+		"books": [Vector3(-18.5, 0.25, 1.6), Vector3(-2.5, 0.2, 2.2), Vector3(14.5, 0.2, -1.8)],
+		"toys": [Vector3(-11.8, 0.2, -1.5), Vector3(4.2, 0.2, 1.4), Vector3(18.5, 0.8, 1.2)],
+		"nature": [Vector3(-14.2, 0.2, 2.4), Vector3(0.4, 0.2, -2.5), Vector3(11.6, 0.2, 2.2)],
+		"popsicles": [Vector3(-6.4, 0.2, -1.6), Vector3(7.4, 0.2, 0.2), Vector3(21.2, 0.2, -1.4)],
+	}
+
+	for ctype in spots.keys():
+		var existing := int(GameState.collectibles.get("beach_%s" % ctype, 0))
+		var coords: Array = spots[ctype]
+		for idx in range(coords.size()):
+			if idx < existing:
+				continue
+			var item: Area3D = COLLECTIBLE_SCRIPT.new()
+			item.name = "Collectible_beach_%s_%d" % [ctype, idx]
+			item.position = coords[idx]
+			item.call("setup", "beach", ctype, idx)
+			item.connect("collected", _on_beach_collectible_picked)
+			_dynamic_props.add_child(item)
+			_remaining_collectibles += 1
+
+
+func _on_beach_collectible_picked(_loc: String, ctype: String, _idx: int) -> void:
+	_remaining_collectibles = maxi(0, _remaining_collectibles - 1)
+	var lines_map: Dictionary = _dialogues.get("beach", {}).get("collectible_lines", {})
+	if lines_map.has(ctype):
+		_play_dialogue_sequence([lines_map[ctype]])
+	SaveSync.sync_with_cloud()
+	_update_beach_objective()
+
+
+func _update_beach_objective() -> void:
+	var items: Array = []
+	for t in ["books", "toys", "nature", "popsicles"]:
+		var count := int(GameState.collectibles.get("beach_" + t, 0))
+		items.append({"id": "beach_" + t, "icon": t, "done": count >= 3})
+	GameState.set_objective(
+		"Praia ao Pôr do Sol (%d restantes)" % _remaining_collectibles,
+		"Sunset Beach (%d collectibles left)" % _remaining_collectibles,
+		items
+	)
+
+
+func _tick_beach_animations(_delta: float) -> void:
+	var t := float(Time.get_ticks_msec()) * 0.001
+	for i in _wave_layers.size():
+		var w := _wave_layers[i]
+		if is_instance_valid(w):
+			w.position.z = -4.7 - float(i) * 1.9 + sin(t * 1.8 + float(i) * 1.1) * 0.45
+			w.position.y = -0.24 + float(i) * 0.03 + cos(t * 2.1 + float(i)) * 0.04
+	if is_instance_valid(_foam_strip):
+		_foam_strip.position.z = -3.88 + sin(t * 1.8) * 0.42
+		_foam_strip.scale.z = 0.85 + (sin(t * 1.8) + 1.0) * 0.25
+
+	for j in _palm_crowns.size():
+		var crown := _palm_crowns[j]
+		if is_instance_valid(crown):
+			crown.rotation.z = sin(t * 1.3 + float(j) * 0.9) * 0.06
+
+
+func _play_dialogue_sequence(lines: Array) -> void:
+	_dialogue_queue = lines.duplicate(true)
+	_dialogue_timer = 0.0
+	_advance_dialogue()
+
+
+func _tick_dialogue_queue(delta: float) -> void:
+	if _dialogue_timer <= 0.0:
+		return
+	_dialogue_timer -= delta
+	if _dialogue_timer <= 0.0:
+		_advance_dialogue()
+
+
+func _advance_dialogue() -> void:
+	if _dialogue_queue.is_empty():
+		return
+	var entry: Variant = _dialogue_queue.pop_front()
+	if entry is Dictionary:
+		var speaker := str(entry.get("speaker", "Chilli"))
+		var pt := str(entry.get("pt", ""))
+		var en := str(entry.get("en", ""))
+		var dur := float(entry.get("duration", 3.4))
+		GameState.emit_subtitle(speaker, pt, en, dur)
+		_dialogue_timer = dur
+	else:
+		_dialogue_timer = 0.1
+
+
+func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, color: Color, has_collision: bool) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	var box := BoxMesh.new()
+	box.size = size
+	mi.mesh = box
+	mi.position = pos
+	mi.material_override = _make_toon_mat(color)
+	parent.add_child(mi)
+	if has_collision:
+		var body := StaticBody3D.new()
+		body.name = node_name + "_Body"
+		body.position = pos
+		var col := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = size
+		col.shape = shape
+		body.add_child(col)
+		parent.add_child(body)
+	return mi
+
+
+func _add_cylinder(parent: Node3D, node_name: String, pos: Vector3, radius: float, height: float, color: Color, has_collision: bool) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = radius
+	cyl.bottom_radius = radius
+	cyl.height = height
+	cyl.radial_segments = 20
+	mi.mesh = cyl
+	mi.position = pos
+	mi.material_override = _make_toon_mat(color)
+	parent.add_child(mi)
+	if has_collision:
+		var body := StaticBody3D.new()
+		body.name = node_name + "_Body"
+		body.position = pos
+		var col := CollisionShape3D.new()
+		var shape := CylinderShape3D.new()
+		shape.radius = radius
+		shape.height = height
+		col.shape = shape
+		body.add_child(col)
+		parent.add_child(body)
+	return mi
+
+
+func _add_cone(parent: Node3D, node_name: String, pos: Vector3, radius: float, height: float, color: Color, has_collision: bool) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.04
+	cyl.bottom_radius = radius
+	cyl.height = height
+	cyl.radial_segments = 14
+	mi.mesh = cyl
+	mi.position = pos
+	mi.material_override = _make_toon_mat(color)
+	parent.add_child(mi)
+	if has_collision:
+		var body := StaticBody3D.new()
+		body.name = node_name + "_Body"
+		body.position = pos
+		var col := CollisionShape3D.new()
+		var shape := CylinderShape3D.new()
+		shape.radius = radius * 0.75
+		shape.height = height
+		col.shape = shape
+		body.add_child(col)
+		parent.add_child(body)
+	return mi
+
+
+func _add_sphere(parent: Node3D, node_name: String, pos: Vector3, radius: float, color: Color, has_collision: bool) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	var sph := SphereMesh.new()
+	sph.radius = radius
+	sph.height = radius * 2.0
+	mi.mesh = sph
+	mi.position = pos
+	mi.material_override = _make_toon_mat(color)
+	parent.add_child(mi)
+	if has_collision:
+		var body := StaticBody3D.new()
+		body.name = node_name + "_Body"
+		body.position = pos
+		var col := CollisionShape3D.new()
+		var shape := SphereShape3D.new()
+		shape.radius = radius
+		col.shape = shape
+		body.add_child(col)
+		parent.add_child(body)
+	return mi
+
+
+func _make_unshaded_sphere(pos: Vector3, radius: float, color: Color, alpha: bool) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = radius
+	sph.height = radius * 2.0
+	mi.mesh = sph
+	mi.position = pos
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = color
+	if alpha:
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mi.material_override = mat
+	return mi
+
+
+func _add_invisible_wall(parent: Node3D, node_name: String, pos: Vector3, size: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.name = node_name
+	body.position = pos
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	col.shape = shape
+	body.add_child(col)
+	parent.add_child(body)
+
+
+func _make_toon_mat(color: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.85
+	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	return mat

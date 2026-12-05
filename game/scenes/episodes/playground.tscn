@@ -1,0 +1,32 @@
+[gd_scene load_steps=7 format=3 uid="uid://cplaygroundep2"]
+
+[ext_resource type="Script" path="res://scripts/episodes/episode2_controller.gd" id="1_ep2"]
+[ext_resource type="Script" path="res://scripts/episodes/playground_builder.gd" id="2_builder"]
+[ext_resource type="Script" path="res://scripts/core/player_controller.gd" id="3_player"]
+[ext_resource type="Script" path="res://scripts/core/companion_ai.gd" id="4_comp"]
+[ext_resource type="Script" path="res://scripts/core/camera_diorama.gd" id="5_cam"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud_overlay.tscn" id="6_hud"]
+
+[node name="Playground" type="Node3D"]
+script = ExtResource("1_ep2")
+
+[node name="PlaygroundBuilder" type="Node3D" parent="."]
+script = ExtResource("2_builder")
+
+[node name="DynamicProps" type="Node3D" parent="."]
+
+[node name="Player" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20.4, 0.2, 0.5)
+script = ExtResource("3_player")
+
+[node name="Companion" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -21.8, 0.2, 0.9)
+script = ExtResource("4_comp")
+
+[node name="CameraDiorama" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.951057, 0.309017, 0, -0.309017, 0.951057, -18.5, 4.8, 11)
+current = true
+script = ExtResource("5_cam")
+target_path = NodePath("../Player")
+
+[node name="HudOverlay" parent="." instance=ExtResource("6_hud")]

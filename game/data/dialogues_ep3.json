@@ -1,0 +1,215 @@
+{
+  "episode_3": {
+    "meta": {
+      "id": "ep3_chattermax",
+      "title_pt": "CHATTERMAX!",
+      "title_en": "CHATTERMAX!",
+      "unlocked_minigame": "chattermax_chase",
+      "map_piece": "rad"
+    },
+    "intro_sprinklers": [
+      {
+        "speaker": "Rad",
+        "pt": "Ei, crianças! Socorro! Os irrigadores ligaram sozinhos e vão estragar o meu topete!",
+        "en": "Hey, kids! Help! The sprinklers turned on by themselves and they're gonna ruin my blowout!",
+        "duration": 4.2
+      },
+      {
+        "speaker": "Bluey",
+        "pt": "Não se preocupa, Tio Rad! Nós vamos fechar os registros de água no quintal!",
+        "en": "Don't worry, Uncle Rad! We'll shut off the water valves in the backyard!",
+        "duration": 3.8
+      },
+      {
+        "speaker": "Bingo",
+        "pt": "E podemos empurrar o banco para pular os arbustos até o último irrigador!",
+        "en": "And we can push the bench to jump over the bushes to the final sprinkler!",
+        "duration": 3.8
+      }
+    ],
+    "valve_closed_1": [
+      {
+        "speaker": "Bluey",
+        "pt": "Um irrigador desligado! Faltam dois!",
+        "en": "One sprinkler off! Two more to go!",
+        "duration": 2.8
+      }
+    ],
+    "valve_closed_2": [
+      {
+        "speaker": "Bingo",
+        "pt": "Boa! Agora falta só o último irrigador atrás dos arbustos!",
+        "en": "Nice! Now just the last sprinkler behind the bushes!",
+        "duration": 3.2
+      }
+    ],
+    "sprinkler_bench_hint": [
+      {
+        "speaker": "Bluey",
+        "pt": "O banco está perto dos arbustos! Sobe nele e pula para o outro lado!",
+        "en": "The bench is by the bushes! Hop onto it and jump over to the other side!",
+        "duration": 3.4
+      }
+    ],
+    "sprinkler_final_off": [
+      {
+        "speaker": "Rad",
+        "pt": "Ufa! Meu cabelo está salvo! Muito obrigado, Bluey e Bingo!",
+        "en": "Phew! My blowout is saved! Thanks so much, Bluey and Bingo!",
+        "duration": 3.6
+      }
+    ],
+    "chattermax_prompt_1_healthy": [
+      {
+        "speaker": "Chattermax",
+        "pt": "Pi-pi-pi! Chattermax com fome! Quero algo SAUDÁVEL!",
+        "en": "Cheep-cheep-squawk! Chattermax hungry! Want something HEALTHY!",
+        "duration": 3.6
+      },
+      {
+        "speaker": "Bluey",
+        "pt": "É o Chattermax! Vamos buscar morangos fresquinhos lá na Cozinha!",
+        "en": "It's Chattermax! Let's grab fresh strawberries in the Kitchen!",
+        "duration": 3.6
+      }
+    ],
+    "strawberries_picked": [
+      {
+        "speaker": "Bingo",
+        "pt": "Morangos deliciosos! Vamos levar para o Chattermax no quintal!",
+        "en": "Yummy strawberries! Let's bring them to Chattermax in the backyard!",
+        "duration": 3.2
+      }
+    ],
+    "chattermax_prompt_2_squeaky": [
+      {
+        "speaker": "Chattermax",
+        "pt": "Nham-nham! Agora o Chattermax quer algo que FAZ BARULHO!",
+        "en": "Nom-nom! Now Chattermax wants something SQUEAKY!",
+        "duration": 3.6
+      },
+      {
+        "speaker": "Bingo",
+        "pt": "O Patinho de Borracha está na banheira! Vamos empurrar o banquinho e abrir a torneira para a água subir!",
+        "en": "The Rubber Ducky is in the bathtub! Let's push the bath stool and turn the tap to raise the water!",
+        "duration": 4.2
+      }
+    ],
+    "stool_pushed": [
+      {
+        "speaker": "Bluey",
+        "pt": "Banquinho no lugar! Agora podemos alcançar e abrir a torneira da banheira!",
+        "en": "Stool in place! Now we can reach and turn on the bathtub tap!",
+        "duration": 3.4
+      }
+    ],
+    "bathtub_filled": [
+      {
+        "speaker": "Bingo",
+        "pt": "Olha a água subindo! O Patinho de Borracha está boiando!",
+        "en": "Look at the water rising! The Rubber Ducky is floating up!",
+        "duration": 3.4
+      }
+    ],
+    "ducky_picked": [
+      {
+        "speaker": "Bluey",
+        "pt": "Cuá-cuá! Pegamos o Patinho! De volta para o Chattermax!",
+        "en": "Squeak-squeak! Got the Rubber Ducky! Back to Chattermax!",
+        "duration": 3.2
+      }
+    ],
+    "chattermax_prompt_3_pretty": [
+      {
+        "speaker": "Chattermax",
+        "pt": "Cuá-cuá! Divertido! Agora o Chattermax quer algo BONITO!",
+        "en": "Squeak-squeak! Fun! Now Chattermax wants something PRETTY!",
+        "duration": 3.6
+      },
+      {
+        "speaker": "Bluey",
+        "pt": "Olha aquela florzinha murcha no Deck! Vamos regar com a torneira e o regador para ela florescer!",
+        "en": "Look at that wilted flower on the Back Deck! Let's use the tap and watering can to make it bloom!",
+        "duration": 4.2
+      }
+    ],
+    "flower_bloomed": [
+      {
+        "speaker": "Bingo",
+        "pt": "Uau! Ela floresceu e ficou linda! Vamos pegar a flor!",
+        "en": "Wow! It bloomed so bright and pretty! Let's pick the flower!",
+        "duration": 3.2
+      }
+    ],
+    "flower_picked": [
+      {
+        "speaker": "Bluey",
+        "pt": "Uma flor linda para o Chattermax!",
+        "en": "A pretty flower for Chattermax!",
+        "duration": 2.8
+      }
+    ],
+    "wallet_theft": [
+      {
+        "speaker": "Chattermax",
+        "pt": "Pi-pi-pi! Obrigado pela flor... e agora esta carteira brilhante é minha!",
+        "en": "Cheep-cheep-squawk! Thanks for the flower... and now this shiny wallet is mine!",
+        "duration": 3.8
+      },
+      {
+        "speaker": "Rad",
+        "pt": "Ei! Ele roubou a minha carteira! Meu pedaço do mapa do tesouro estava lá dentro!",
+        "en": "Hey! He stole my wallet! My treasure map piece was inside it!",
+        "duration": 4.0
+      },
+      {
+        "speaker": "Bluey",
+        "pt": "Ele correu lá para cima! Vamos olhar no armário do corredor!",
+        "en": "He zoomed upstairs! Let's check the upstairs cupboard!",
+        "duration": 3.6
+      }
+    ],
+    "cupboard_decoy": [
+      {
+        "speaker": "Bluey",
+        "pt": "Espera aí... esse Chattermax é AZUL! É o nosso antigo!",
+        "en": "Wait a minute... this Chattermax is BLUE! It's our old one!",
+        "duration": 3.8
+      },
+      {
+        "speaker": "Bingo",
+        "pt": "Escuta! Estou ouvindo barulho do Chattermax vermelho lá embaixo na sala!",
+        "en": "Listen! I hear the real red Chattermax chirping downstairs in the living room!",
+        "duration": 4.0
+      }
+    ],
+    "chattermax_caught": [
+      {
+        "speaker": "Bluey",
+        "pt": "Peguei você, Chattermax! E recuperamos a carteira do Tio Rad!",
+        "en": "Gotcha, Chattermax! And we got Uncle Rad's wallet back!",
+        "duration": 3.6
+      }
+    ],
+    "rad_reward": [
+      {
+        "speaker": "Rad",
+        "pt": "Vocês são incríveis! Olha o que estava guardado na minha carteira...",
+        "en": "You kids are legends! Look what was tucked inside my wallet...",
+        "duration": 3.6
+      },
+      {
+        "speaker": "Bluey",
+        "pt": "É o Pedaço do Mapa 3 de 3! Mostra o caminho para O Riacho!",
+        "en": "It's Map Piece 3 of 3! It reveals the way to The Creek!",
+        "duration": 4.0
+      },
+      {
+        "speaker": "Rad",
+        "pt": "E vocês desbloquearam o adesivo do Chattermax e o minigame Caça ao Chattermax!",
+        "en": "And you unlocked the Chattermax sticker and the Chattermax Chase minigame!",
+        "duration": 4.2
+      }
+    ]
+  }
+}

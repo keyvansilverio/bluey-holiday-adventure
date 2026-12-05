@@ -11,6 +11,7 @@ var _anim_time: float = 0.0
 var _headline_label: Label
 var _reward_label: Label
 var _subtitle_label: Label
+var _next_btn: Button
 var _play_minigame_btn: Button
 var _sticker_btn: Button
 var _menu_btn: Button
@@ -27,7 +28,8 @@ func _ready() -> void:
 	_build_ui()
 	_refresh_texts()
 	GameState.language_changed.connect(_on_language_changed)
-	AudioManager.play_sfx("fanfare")
+	if DisplayServer.get_name() != "headless":
+		AudioManager.play_sfx("fanfare")
 
 
 func _exit_tree() -> void:
@@ -51,7 +53,6 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, sz), SKY_BLUE)
 	draw_circle(Vector2(sz.x * 0.5, sz.y * 0.36), sz.y * 0.46, SKY_GLOW)
 
-	# Confetti bursts
 	var confetti_colors := [
 		Color(0.95, 0.32, 0.32),
 		Color(0.98, 0.84, 0.26),
@@ -69,28 +70,26 @@ func _draw() -> void:
 func _build_ui() -> void:
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 56)
-	margin.add_theme_constant_override("margin_right", 56)
-	margin.add_theme_constant_override("margin_top", 30)
-	margin.add_theme_constant_override("margin_bottom", 28)
+	margin.add_theme_constant_override("margin_left", 48)
+	margin.add_theme_constant_override("margin_right", 48)
+	margin.add_theme_constant_override("margin_top", 28)
+	margin.add_theme_constant_override("margin_bottom", 26)
 	add_child(margin)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 16)
+	vbox.add_theme_constant_override("separation", 14)
 	margin.add_child(vbox)
 
-	# Dancing family characters stage
 	_dance_stage = Control.new()
 	_dance_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_dance_stage.custom_minimum_size = Vector2(0, 290)
+	_dance_stage.custom_minimum_size = Vector2(0, 270)
 	_dance_stage.draw.connect(_on_draw_dancing_family)
 	vbox.add_child(_dance_stage)
 
-	# Bold rounded celebration headline matching video ("EPISÓDIO TERMINADO E JOGO DESBLOQUEADO!")
 	_headline_label = Label.new()
 	_headline_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_headline_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_headline_label.add_theme_font_size_override("font_size", 46)
+	_headline_label.add_theme_font_size_override("font_size", 44)
 	_headline_label.add_theme_color_override("font_color", Color.WHITE)
 	_headline_label.add_theme_color_override("font_outline_color", NAVY)
 	_headline_label.add_theme_constant_override("outline_size", 8)
@@ -98,37 +97,41 @@ func _build_ui() -> void:
 
 	_reward_label = Label.new()
 	_reward_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_reward_label.add_theme_font_size_override("font_size", 24)
+	_reward_label.add_theme_font_size_override("font_size", 23)
 	_reward_label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.72))
 	_reward_label.add_theme_color_override("font_outline_color", NAVY)
 	_reward_label.add_theme_constant_override("outline_size", 5)
 	vbox.add_child(_reward_label)
 
-	# Action buttons row
 	var btn_row := HBoxContainer.new()
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	btn_row.add_theme_constant_override("separation", 20)
+	btn_row.add_theme_constant_override("separation", 14)
 	vbox.add_child(btn_row)
 
+	_next_btn = Button.new()
+	_next_btn.custom_minimum_size = Vector2(270, 72)
+	_next_btn.add_theme_font_size_override("font_size", 21)
+	_style_btn(_next_btn, Color(0.95, 0.62, 0.20), Color(0.74, 0.42, 0.08))
+	btn_row.add_child(_next_btn)
+
 	_play_minigame_btn = Button.new()
-	_play_minigame_btn.custom_minimum_size = Vector2(290, 74)
-	_play_minigame_btn.add_theme_font_size_override("font_size", 22)
+	_play_minigame_btn.custom_minimum_size = Vector2(280, 72)
+	_play_minigame_btn.add_theme_font_size_override("font_size", 21)
 	_style_btn(_play_minigame_btn, Color(0.95, 0.36, 0.28), Color(0.72, 0.18, 0.12))
 	btn_row.add_child(_play_minigame_btn)
 
 	_sticker_btn = Button.new()
-	_sticker_btn.custom_minimum_size = Vector2(300, 74)
-	_sticker_btn.add_theme_font_size_override("font_size", 22)
+	_sticker_btn.custom_minimum_size = Vector2(270, 72)
+	_sticker_btn.add_theme_font_size_override("font_size", 21)
 	_style_btn(_sticker_btn, Color(0.42, 0.77, 0.36), Color(0.24, 0.54, 0.20))
 	btn_row.add_child(_sticker_btn)
 
 	_menu_btn = Button.new()
-	_menu_btn.custom_minimum_size = Vector2(260, 74)
-	_menu_btn.add_theme_font_size_override("font_size", 22)
+	_menu_btn.custom_minimum_size = Vector2(220, 72)
+	_menu_btn.add_theme_font_size_override("font_size", 21)
 	_style_btn(_menu_btn, Color(0.22, 0.52, 0.82), Color(0.13, 0.34, 0.58))
 	btn_row.add_child(_menu_btn)
 
-	# Dark translucent Chilli subtitle bar at bottom
 	var sub_panel := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.08, 0.12, 0.18, 0.72)
@@ -142,22 +145,42 @@ func _build_ui() -> void:
 
 	_subtitle_label = Label.new()
 	_subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_subtitle_label.add_theme_font_size_override("font_size", 24)
+	_subtitle_label.add_theme_font_size_override("font_size", 23)
 	_subtitle_label.add_theme_color_override("font_color", Color.WHITE)
 	sub_panel.add_child(_subtitle_label)
 
-	_play_minigame_btn.pressed.connect(func() -> void:
-		AudioManager.play_sfx("ui_click")
-		SceneRouter.goto_minigame(_minigame_id, "menu")
-	)
-	_sticker_btn.pressed.connect(func() -> void:
-		AudioManager.play_sfx("ui_click")
-		SceneRouter.open_sticker_book()
-	)
-	_menu_btn.pressed.connect(func() -> void:
-		AudioManager.play_sfx("ui_click")
-		SceneRouter.goto_main_menu()
-	)
+	_next_btn.pressed.connect(_on_next_pressed)
+	_play_minigame_btn.pressed.connect(_on_play_minigame_pressed)
+	_sticker_btn.pressed.connect(_on_sticker_pressed)
+	_menu_btn.pressed.connect(_on_menu_pressed)
+
+
+func _on_next_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
+	match _ep_id:
+		"ep1_holidays":
+			SceneRouter.goto_episode("ep2_rescue")
+		"ep2_rescue":
+			SceneRouter.goto_episode("ep3_chattermax")
+		"ep3_chattermax":
+			SceneRouter.goto_episode("ep4_treasure")
+		_:
+			SceneRouter.goto_location("beach")
+
+
+func _on_play_minigame_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
+	SceneRouter.goto_minigame(_minigame_id, "menu")
+
+
+func _on_sticker_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
+	SceneRouter.open_sticker_book()
+
+
+func _on_menu_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
+	SceneRouter.goto_main_menu()
 
 
 func _on_draw_dancing_family() -> void:
@@ -184,9 +207,7 @@ func _on_draw_dancing_family() -> void:
 		var d_col: Color = d["dark"]
 		var m_col: Color = d["muzzle"]
 
-		# Ground shadow
 		c.draw_circle(Vector2(pos.x, sz.y * 0.88), 28.0 * sc, Color(0.08, 0.28, 0.45, 0.18))
-		# Ears
 		c.draw_colored_polygon(PackedVector2Array([
 			pos + Vector2(-24 * sc, -30 * sc),
 			pos + Vector2(-13 * sc, -66 * sc),
@@ -197,14 +218,11 @@ func _on_draw_dancing_family() -> void:
 			pos + Vector2(13 * sc, -66 * sc),
 			pos + Vector2(24 * sc, -30 * sc),
 		]), d_col)
-		# Arms raised dancing
 		var wave := sin(_anim_time * 7.0 + phase) * 14.0
 		c.draw_line(pos + Vector2(-24 * sc, 2 * sc), pos + Vector2(-42 * sc, -16 * sc + wave), b_col, 9.0 * sc)
 		c.draw_line(pos + Vector2(24 * sc, 2 * sc), pos + Vector2(42 * sc, -16 * sc - wave), b_col, 9.0 * sc)
-		# Body/Head
 		c.draw_rect(Rect2(pos.x - 26 * sc, pos.y - 38 * sc, 52 * sc, 72 * sc), b_col)
 		c.draw_rect(Rect2(pos.x - 26 * sc, pos.y - 38 * sc, 52 * sc, 22 * sc), d_col)
-		# Muzzle & happy eyes
 		c.draw_rect(Rect2(pos.x - 17 * sc, pos.y - 10 * sc, 34 * sc, 20 * sc), m_col)
 		c.draw_circle(pos + Vector2(0, -8 * sc), 5.0 * sc, Color(0.15, 0.15, 0.2))
 		c.draw_circle(pos + Vector2(-10 * sc, -21 * sc), 6.0 * sc, Color.WHITE)
@@ -218,17 +236,62 @@ func _refresh_texts() -> void:
 		"EPISÓDIO TERMINADO E JOGO DESBLOQUEADO!",
 		"EPISODE COMPLETE AND GAME UNLOCKED!"
 	)
-	_reward_label.text = GameState.tr_text(
-		"🎈 Minigame Keepy Uppy + 🗺️ Pedaço do Mapa do Bandit desbloqueados!",
-		"🎈 Keepy Uppy Minigame + 🗺️ Bandit's Map Piece unlocked!"
-	)
-	_subtitle_label.text = GameState.tr_text(
-		"Chilli: Muito bem, você terminou o episódio!",
-		"Chilli: Well done, you finished the episode!"
-	)
-	_play_minigame_btn.text = GameState.tr_text("🎈 Jogar Keepy Uppy", "🎈 Play Keepy Uppy")
-	_sticker_btn.text = GameState.tr_text("📒 Abrir Livro de Adesivos", "📒 Open Sticker Book")
-	_menu_btn.text = GameState.tr_text("🏠 Voltar ao Menu", "🏠 Back to Menu")
+
+	var mg_name_pt := "Keepy Uppy"
+	var mg_name_en := "Keepy Uppy"
+	match _ep_id:
+		"ep2_rescue":
+			mg_name_pt = "O Chão é Lava"
+			mg_name_en = "The Ground is Lava"
+			_reward_label.text = GameState.tr_text(
+				"🌋 Minigame O Chão é Lava + 🗺️ Pedaço do Mapa do Tio Stripe desbloqueados!",
+				"🌋 The Ground is Lava + 🗺️ Uncle Stripe's Map Piece unlocked!"
+			)
+			_subtitle_label.text = GameState.tr_text(
+				"Tio Stripe: Vocês salvaram a Princesa Muffin! Aqui está a segunda parte do mapa!",
+				"Uncle Stripe: You saved Princess Muffin! Here's the second map piece!"
+			)
+			_next_btn.text = GameState.tr_text("▶ Próximo Episódio!", "▶ Next Episode!")
+		"ep3_chattermax":
+			mg_name_pt = "Caça ao Chattermax"
+			mg_name_en = "Chattermax Chase"
+			_reward_label.text = GameState.tr_text(
+				"🦜 Minigame Caça ao Chattermax + 🗺️ Pedaço do Mapa do Tio Rad desbloqueados!",
+				"🦜 Chattermax Chase + 🗺️ Uncle Rad's Map Piece unlocked!"
+			)
+			_subtitle_label.text = GameState.tr_text(
+				"Tio Rad: Meu cabelo está salvo! O mapa completo leva até o Riacho!",
+				"Uncle Rad: My blowout is saved! The full map leads to The Creek!"
+			)
+			_next_btn.text = GameState.tr_text("▶ Próximo Episódio!", "▶ Next Episode!")
+		"ep4_treasure":
+			mg_name_pt = "Xilofone Mágico"
+			mg_name_en = "Magic Xylophone"
+			_reward_label.text = GameState.tr_text(
+				"🎶 Xilofone Mágico + 🏆 Power Bloke + 🏖️ Praia ao Pôr do Sol desbloqueados!",
+				"🎶 Magic Xylophone + 🏆 Power Bloke + 🏖️ Sunset Beach unlocked!"
+			)
+			_subtitle_label.text = GameState.tr_text(
+				"Chilli: O verdadeiro tesouro são as memórias que fazemos em família!",
+				"Chilli: The real treasure is the memories we make as a family!"
+			)
+			_next_btn.text = GameState.tr_text("🏖️ Ir para a Praia!", "🏖️ Go to the Beach!")
+		_:
+			mg_name_pt = "Keepy Uppy"
+			mg_name_en = "Keepy Uppy"
+			_reward_label.text = GameState.tr_text(
+				"🎈 Minigame Keepy Uppy + 🗺️ Pedaço do Mapa do Bandit desbloqueados!",
+				"🎈 Keepy Uppy Minigame + 🗺️ Bandit's Map Piece unlocked!"
+			)
+			_subtitle_label.text = GameState.tr_text(
+				"Chilli: Muito bem, você terminou o episódio!",
+				"Chilli: Well done, you finished the episode!"
+			)
+			_next_btn.text = GameState.tr_text("▶ Próximo Episódio!", "▶ Next Episode!")
+
+	_play_minigame_btn.text = GameState.tr_text("🎮 Jogar %s" % mg_name_pt, "🎮 Play %s" % mg_name_en)
+	_sticker_btn.text = GameState.tr_text("📒 Livro de Adesivos", "📒 Sticker Book")
+	_menu_btn.text = GameState.tr_text("🏠 Menu", "🏠 Menu")
 
 
 func _style_btn(btn: Button, bg: Color, border: Color) -> void:
@@ -238,8 +301,8 @@ func _style_btn(btn: Button, bg: Color, border: Color) -> void:
 	normal.set_border_width_all(4)
 	normal.border_width_bottom = 7
 	normal.set_corner_radius_all(20)
-	normal.content_margin_left = 18
-	normal.content_margin_right = 18
+	normal.content_margin_left = 14
+	normal.content_margin_right = 14
 	normal.content_margin_top = 10
 	normal.content_margin_bottom = 10
 	var hover := normal.duplicate() as StyleBoxFlat

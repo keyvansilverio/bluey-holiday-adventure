@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "characters": [
     {
       "id": "bluey",
@@ -42,6 +42,7 @@
       "playable": true,
       "unlocked_by_default": true,
       "episode_id": "ep1_holidays",
+      "scene_path": "res://scenes/episodes/heeler_house.tscn",
       "color": "#55B7E8",
       "tab_bg": "#AEE3FA",
       "icon": "house"
@@ -50,11 +51,10 @@
       "id": "playground",
       "name_pt": "Parquinho",
       "name_en": "Playground",
-      "playable": false,
-      "unlocked_by_default": false,
+      "playable": true,
+      "unlocked_by_default": true,
       "episode_id": "ep2_rescue",
-      "milestone_pt": "Em breve — Marco 2",
-      "milestone_en": "Coming soon — Milestone 2",
+      "scene_path": "res://scenes/episodes/playground.tscn",
       "color": "#F5D142",
       "tab_bg": "#FFF2AE",
       "icon": "playground"
@@ -66,6 +66,7 @@
       "playable": true,
       "unlocked_by_default": true,
       "episode_id": "ep1_holidays",
+      "scene_path": "res://scenes/episodes/heeler_house.tscn",
       "color": "#78C964",
       "tab_bg": "#C5F0B8",
       "icon": "tree"
@@ -74,11 +75,10 @@
       "id": "creek",
       "name_pt": "Riacho",
       "name_en": "The Creek",
-      "playable": false,
-      "unlocked_by_default": false,
-      "episode_id": "ep3_chattermax",
-      "milestone_pt": "Em breve — Marco 3",
-      "milestone_en": "Coming soon — Milestone 3",
+      "playable": true,
+      "unlocked_by_default": true,
+      "episode_id": "ep4_treasure",
+      "scene_path": "res://scenes/episodes/creek_treasure.tscn",
       "color": "#56B9A6",
       "tab_bg": "#B8EDE2",
       "icon": "creek"
@@ -87,11 +87,10 @@
       "id": "beach",
       "name_pt": "Praia",
       "name_en": "The Beach",
-      "playable": false,
-      "unlocked_by_default": false,
+      "playable": true,
+      "unlocked_by_default": true,
       "episode_id": "ep4_treasure",
-      "milestone_pt": "Em breve — Marco 4",
-      "milestone_en": "Coming soon — Milestone 4",
+      "scene_path": "res://scenes/episodes/beach_freeroam.tscn",
       "color": "#F39252",
       "tab_bg": "#FAD3B6",
       "icon": "beach"
@@ -111,25 +110,26 @@
       "unlocked_minigame": "keepy_uppy",
       "map_piece": "bandit",
       "icon_type": "balloon",
+      "color": "#55B7E8",
       "description_pt": "Arrume os bichinhos do Zoológico e resgate o balão vermelho!",
       "description_en": "Tidy up the Zoo critters and rescue the red balloon!"
     },
     {
       "id": "ep2_rescue",
       "number": 2,
-      "title_pt": "Resgate",
-      "title_en": "Rescue",
+      "title_pt": "Resgate!",
+      "title_en": "Rescue!",
       "card_title_pt": "RESGATE!",
       "card_title_en": "RESCUE!",
-      "playable": false,
+      "playable": true,
       "location_id": "playground",
+      "next_scene": "res://scenes/episodes/playground.tscn",
       "unlocked_minigame": "ground_is_lava",
       "map_piece": "stripe",
-      "icon_type": "playground",
-      "milestone_pt": "Em breve — Marcos 2–4",
-      "milestone_en": "Coming soon — Milestones 2–4",
-      "description_pt": "Aventuras no Parquinho com o Tio Stripe!",
-      "description_en": "Playground adventures with Uncle Stripe!"
+      "icon_type": "crown",
+      "color": "#F5B83D",
+      "description_pt": "Salve a Princesa Muffin no Forte do Castelo e vença O Chão é Lava!",
+      "description_en": "Rescue Princess Muffin at Castle Fort and beat The Ground is Lava!"
     },
     {
       "id": "ep3_chattermax",
@@ -138,32 +138,32 @@
       "title_en": "Chattermax!",
       "card_title_pt": "CHATTERMAX!",
       "card_title_en": "CHATTERMAX!",
-      "playable": false,
-      "location_id": "creek",
+      "playable": true,
+      "location_id": "heeler_house",
+      "next_scene": "res://scenes/episodes/chattermax_episode.tscn",
       "unlocked_minigame": "chattermax_chase",
       "map_piece": "rad",
-      "icon_type": "creek",
-      "milestone_pt": "Em breve — Marcos 2–4",
-      "milestone_en": "Coming soon — Milestones 2–4",
-      "description_pt": "Explore o Riacho para achar o último pedaço do mapa!",
-      "description_en": "Explore the Creek to find the last map piece!"
+      "icon_type": "chattermax",
+      "color": "#D45AC2",
+      "description_pt": "Ajude o Tio Rad com os regadores e pegue o Chattermax travesso!",
+      "description_en": "Help Uncle Rad with the sprinklers and catch naughty Chattermax!"
     },
     {
       "id": "ep4_treasure",
       "number": 4,
-      "title_pt": "Tesouro",
-      "title_en": "Treasure",
+      "title_pt": "Tesouro!",
+      "title_en": "Treasure!",
       "card_title_pt": "TESOURO!",
       "card_title_en": "TREASURE!",
-      "playable": false,
-      "location_id": "beach",
+      "playable": true,
+      "location_id": "creek",
+      "next_scene": "res://scenes/episodes/creek_treasure.tscn",
       "unlocked_minigame": "magic_xylophone",
       "map_piece": "treasure",
-      "icon_type": "beach",
-      "milestone_pt": "Em breve — Marcos 2–4",
-      "milestone_en": "Coming soon — Milestones 2–4",
-      "description_pt": "Siga o mapa completo até o tesouro secreto na Praia!",
-      "description_en": "Follow the complete map to the secret treasure at the Beach!"
+      "icon_type": "xylophone",
+      "color": "#56B9A6",
+      "description_pt": "Congele o Vovô Mort com o Xilofone Mágico e ache o tesouro no Riacho!",
+      "description_en": "Freeze Granddad Mort with the Magic Xylophone and find the Creek treasure!"
     }
   ],
   "minigames": [
@@ -180,24 +180,27 @@
       "id": "ground_is_lava",
       "name_pt": "O Chão é Lava",
       "name_en": "The Ground is Lava",
-      "playable": false,
+      "playable": true,
       "unlocked_by_episode": "ep2_rescue",
+      "scene_path": "res://scenes/minigames/ground_is_lava.tscn",
       "color": "#F39252"
     },
     {
       "id": "chattermax_chase",
       "name_pt": "Caça ao Chattermax",
       "name_en": "Chattermax Chase",
-      "playable": false,
+      "playable": true,
       "unlocked_by_episode": "ep3_chattermax",
+      "scene_path": "res://scenes/minigames/chattermax_chase.tscn",
       "color": "#9B6CE8"
     },
     {
       "id": "magic_xylophone",
       "name_pt": "Xilofone Mágico",
       "name_en": "Magic Xylophone",
-      "playable": false,
+      "playable": true,
       "unlocked_by_episode": "ep4_treasure",
+      "scene_path": "res://scenes/minigames/magic_xylophone.tscn",
       "color": "#55B7E8"
     }
   ],
@@ -237,6 +240,9 @@
   ],
   "stickers": [
     {"id": "balloon_red", "name_pt": "Balão Vermelho", "name_en": "Red Balloon", "color": "#EE4C45", "category": "ep1"},
+    {"id": "tiara_princess", "name_pt": "Coroa da Muffin", "name_en": "Muffin's Tiara", "color": "#F7D046", "category": "ep2"},
+    {"id": "chattermax_red", "name_pt": "Chattermax", "name_en": "Chattermax", "color": "#D45AC2", "category": "ep3"},
+    {"id": "power_bloke", "name_pt": "Power Bloke", "name_en": "Power Bloke", "color": "#56B9A6", "category": "ep4"},
     {"id": "unicorn", "name_pt": "Unicórnio", "name_en": "Unicorn", "color": "#B68CE8", "category": "top_border"},
     {"id": "duck_rubber", "name_pt": "Patinho de Borracha", "name_en": "Rubber Ducky", "color": "#F5D042", "category": "ep1"},
     {"id": "lion_zoo", "name_pt": "Leão de Pelúcia", "name_en": "Plush Lion", "color": "#E5923A", "category": "ep1"},
@@ -247,11 +253,8 @@
     {"id": "watermelon_rug", "name_pt": "Tapete Melancia", "name_en": "Watermelon Rug", "color": "#E85E6B", "category": "house"},
     {"id": "poinciana_tree", "name_pt": "Árvore Poinciana", "name_en": "Poinciana Tree", "color": "#E96557", "category": "backyard"},
     {"id": "fluffy_bunny", "name_pt": "Coelhinho Floppy", "name_en": "Floppy Bunny", "color": "#EFA6C4", "category": "top_border"},
-    {"id": "chattermax", "name_pt": "Chattermax", "name_en": "Chattermax", "color": "#D45AC2", "category": "ep3"},
     {"id": "magic_xylophone", "name_pt": "Xilofone Mágico", "name_en": "Magic Xylophone", "color": "#5BC2E7", "category": "ep4"},
-    {"id": "sand_castle", "name_pt": "Castelo de Areia", "name_en": "Sand Castle", "color": "#E8BE6E", "category": "beach"},
-    {"id": "bluey_happy", "name_pt": "Bluey Feliz", "name_en": "Happy Bluey", "color": "#74BEEB", "category": "family"},
-    {"id": "bingo_happy", "name_pt": "Bingo Feliz", "name_en": "Happy Bingo", "color": "#E69546", "category": "family"}
+    {"id": "sand_castle", "name_pt": "Castelo de Areia", "name_en": "Sand Castle", "color": "#E8BE6E", "category": "beach"}
   ],
   "hats": [
     {

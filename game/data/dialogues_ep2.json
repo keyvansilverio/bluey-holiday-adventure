@@ -1,0 +1,227 @@
+{
+  "episode_2": {
+    "meta": {
+      "id": "ep2_rescue",
+      "title_pt": "RESGATE!",
+      "title_en": "RESCUE!",
+      "unlocked_minigame": "ground_is_lava",
+      "map_piece": "stripe"
+    },
+    "playground_intro": [
+      {
+        "speaker": "Bluey",
+        "pt": "Uau, chegamos ao Parquinho! Olha o Morro do Escorregador gigante!",
+        "en": "Whoa, we made it to the Playground! Look at the giant Slide Hill!",
+        "duration": 3.5
+      },
+      {
+        "speaker": "Bingo",
+        "pt": "Cadê o Tio Stripe e a Muffin? Disseram que iam esperar no Forte do Castelo!",
+        "en": "Where are Uncle Stripe and Muffin? They said they'd wait at the Castle Fort!",
+        "duration": 3.8
+      },
+      {
+        "speaker": "Bluey",
+        "pt": "Vamos subir o Morro do Escorregador para dar uma espiada lá de cima!",
+        "en": "Let's climb Slide Hill to take a look from the top!",
+        "duration": 3.4
+      }
+    ],
+    "hill_summit_reached": [
+      {
+        "speaker": "Bluey",
+        "pt": "Chegamos no topo! Vamos fazer Cavalinho para enxergar bem longe!",
+        "en": "We reached the top! Let's do Piggyback Scan to see far away!",
+        "duration": 3.6
+      }
+    ],
+    "piggyback_scan": [
+      {
+        "speaker": "Bingo",
+        "pt": "Olha ali do outro lado, Bluey! É o Tio Stripe e a Princesa Muffin no Forte do Castelo!",
+        "en": "Look over there, Bluey! It's Uncle Stripe and Princess Muffin at the Castle Fort!",
+        "duration": 4.0
+      },
+      {
+        "speaker": "Stripe",
+        "pt": "Socorro, meninas! A Princesa Muffin está presa na torre e o chão virou LAVA!",
+        "en": "Help, girls! Princess Muffin is stuck in the tower and the ground turned to LAVA!",
+        "duration": 4.2
+      },
+      {
+        "speaker": "Bluey",
+        "pt": "Não se preocupe, Tio Stripe! Missão Resgate! Primeiro precisamos pegar as fantasias na zona da lava!",
+        "en": "Don't worry, Uncle Stripe! Rescue Mission! First we need the dress-up items in the lava zone!",
+        "duration": 4.2
+      }
+    ],
+    "lava_zone_intro": [
+      {
+        "speaker": "Bingo",
+        "pt": "Cuidado! O chão é lava! Use as plataformas e os sapinhos de mola para pular bem alto!",
+        "en": "Watch out! The ground is lava! Use the platforms and spring frogs to bounce up high!",
+        "duration": 4.0
+      }
+    ],
+    "lava_touch_warning": [
+      {
+        "speaker": "Bluey",
+        "pt": "Pare, você está na lava!",
+        "en": "Stop, you're in the lava!",
+        "duration": 2.4
+      }
+    ],
+    "spring_frog_first_bounce": [
+      {
+        "speaker": "Bingo",
+        "pt": "Boing! Esse sapinho de mola dá um pulão incrível!",
+        "en": "Boing! That spring-rider frog gives an awesome bounce!",
+        "duration": 2.8
+      }
+    ],
+    "dressup_item_pickups": {
+      "tiara_prop": [
+        {
+          "speaker": "Bluey",
+          "pt": "Peguei a Coroa Brilhante de cima da plataforma!",
+          "en": "Got the Sparkly Crown from the platform!",
+          "duration": 2.8
+        }
+      ],
+      "cape_prop": [
+        {
+          "speaker": "Bingo",
+          "pt": "Achei a Capa Real perto da tirolesa!",
+          "en": "Found the Royal Cape near the Flying Fox!",
+          "duration": 2.8
+        }
+      ],
+      "wand_prop": [
+        {
+          "speaker": "Bluey",
+          "pt": "E aqui está a Varinha Mágica! Agora temos tudo para o Baú de Fantasias!",
+          "en": "And here's the Magic Wand! Now we have everything for the Dress-Up Box!",
+          "duration": 3.4
+        }
+      ]
+    },
+    "dressup_box_intro": [
+      {
+        "speaker": "Bluey",
+        "pt": "Oba! Chegamos no Baú de Fantasias! Vamos escolher um chapéu incrível para o resgate!",
+        "en": "Hooray! We reached the Dress-Up Box! Let's pick an awesome hat for the rescue!",
+        "duration": 3.8
+      }
+    ],
+    "hat_reactions": {
+      "princess_tiara": [
+        {
+          "speaker": "Bluey",
+          "pt": "Coroa de Princesa! Agora sim pareço uma cavaleira real!",
+          "en": "Princess Tiara! Now I look ready for a royal rescue!",
+          "duration": 3.0
+        }
+      ],
+      "floral_hat": [
+        {
+          "speaker": "Bingo",
+          "pt": "Chapéu Floral! Super estiloso para o sol do parquinho!",
+          "en": "Floral Hat! Super stylish for the playground sunshine!",
+          "duration": 3.0
+        }
+      ],
+      "wizard_cone": [
+        {
+          "speaker": "Bluey",
+          "pt": "Chapéu de Mago! Abracadabra para salvar a Muffin!",
+          "en": "Wizard Cone! Abracadabra to rescue Muffin!",
+          "duration": 3.0
+        }
+      ],
+      "camo_hat": [
+        {
+          "speaker": "Bingo",
+          "pt": "Chapéu Camuflado! Missão secreta de resgate!",
+          "en": "Camo Hat! Secret rescue mission!",
+          "duration": 3.0
+        }
+      ],
+      "bonnet": [
+        {
+          "speaker": "Bluey",
+          "pt": "Touca de Bebê! Haha, a Muffin vai adorar essa fantasia!",
+          "en": "Baby Bonnet! Haha, Muffin is going to love this costume!",
+          "duration": 3.0
+        }
+      ]
+    },
+    "castle_fort_ready": [
+      {
+        "speaker": "Bluey",
+        "pt": "Fantasia pronta! Agora vamos escalar a torre do Forte do Castelo e salvar a Princesa Muffin!",
+        "en": "Costume ready! Now let's climb the Castle Fort tower and rescue Princess Muffin!",
+        "duration": 3.8
+      }
+    ],
+    "rescue_complete": [
+      {
+        "speaker": "Muffin",
+        "pt": "EU SOU A PRINCESA MUFFIN! Obrigada por atravessarem a lava para me salvar!",
+        "en": "I AM PRINCESS MUFFIN! Thank you for crossing the lava to rescue me!",
+        "duration": 3.8
+      },
+      {
+        "speaker": "Stripe",
+        "pt": "Resgate perfeito, Bluey e Bingo! Como recompensa, aqui está o segundo pedaço do mapa do tesouro!",
+        "en": "Perfect rescue, Bluey and Bingo! As your reward, here is the second piece of the treasure map!",
+        "duration": 4.2
+      },
+      {
+        "speaker": "Bluey",
+        "pt": "Oba!! Pedaço do Mapa 2 de 3! Falta só o pedaço do Tio Rad no Riacho!",
+        "en": "Hooray!! Map Piece 2 of 3! Only Uncle Rad's piece at The Creek left!",
+        "duration": 3.8
+      },
+      {
+        "speaker": "Bingo",
+        "pt": "E ganhamos o adesivo da Coroa da Princesa e desbloqueamos O Chão é Lava!",
+        "en": "And we earned the Princess Tiara sticker and unlocked The Ground is Lava!",
+        "duration": 3.8
+      }
+    ],
+    "free_roam_intro": [
+      {
+        "speaker": "Bluey",
+        "pt": "Modo Livre no Parquinho! Vamos procurar os livros, brinquedos, natureza e picolés escondidos!",
+        "en": "Playground Free Roam! Let's search for hidden books, toys, nature, and popsicles!",
+        "duration": 4.0
+      }
+    ],
+    "collectible_lines": {
+      "books": {
+        "speaker": "Bluey",
+        "pt": "Oba! Achei um Livro escondido no Parquinho!",
+        "en": "Hooray! Found a hidden Book at the Playground!",
+        "duration": 3.0
+      },
+      "toys": {
+        "speaker": "Bingo",
+        "pt": "Que legal! Mais um Brinquedo encontrado!",
+        "en": "Awesome! Another Toy found!",
+        "duration": 3.0
+      },
+      "nature": {
+        "speaker": "Bingo",
+        "pt": "Olha que achado lindo da Natureza!",
+        "en": "Look at this lovely Nature find!",
+        "duration": 3.0
+      },
+      "popsicles": {
+        "speaker": "Stripe",
+        "pt": "Um Picolé fresquinho para aproveitar o parquinho!",
+        "en": "A cool Popsicle to enjoy at the playground!",
+        "duration": 3.0
+      }
+    }
+  }
+}

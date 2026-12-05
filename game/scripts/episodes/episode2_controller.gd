@@ -1,0 +1,884 @@
+extends Node3D
+
+const DIALOGUE_JSON_PATH := "res://data/dialogues_ep2.json"
+const HUD_OVERLAY_SCENE_PATH := "res://scenes/ui/hud_overlay.tscn"
+
+const BUILDER_SCRIPT := preload("res://scripts/episodes/playground_builder.gd")
+const COLLECTIBLE_SCRIPT := preload("res://scripts/episodes/collectible_item.gd")
+const PLAYER_SCRIPT := preload("res://scripts/core/player_controller.gd")
+const COMPANION_SCRIPT := preload("res://scripts/core/companion_ai.gd")
+const CAMERA_SCRIPT := preload("res://scripts/core/camera_diorama.gd")
+const INTERACTABLE_SCRIPT := preload("res://scripts/core/interactable.gd")
+const CHARACTER_VISUAL_SCRIPT := preload("res://scripts/core/character_visual.gd")
+
+const DRESSUP_HATS := [
+	{"id": "princess_tiara", "pt": "Coroa de Princesa", "en": "Princess Tiara", "color": Color(0.97, 0.82, 0.27)},
+	{"id": "floral_hat", "pt": "Chapéu Floral", "en": "Floral Hat", "color": Color(0.95, 0.55, 0.70)},
+	{"id": "wizard_cone", "pt": "Chapéu de Mago", "en": "Wizard Cone", "color": Color(0.48, 0.39, 0.85)},
+	{"id": "camo_hat", "pt": "Chapéu Camuflado", "en": "Camo Hat", "color": Color(0.36, 0.62, 0.38)},
+	{"id": "bonnet", "pt": "Touca de Bebê", "en": "Baby Bonnet", "color": Color(0.62, 0.85, 0.96)},
+]
+
+enum Stage {
+	FREE_ROAM,
+	STAGE_1_SLIDE_HILL,
+	STAGE_2_GROUND_IS_LAVA,
+	STAGE_3_DRESS_UP_BOX,
+	STAGE_4_RESCUE_MUFFIN,
+	STAGE_5_REWARD,
+	COMPLETED,
+}
+
+var current_stage: Stage = Stage.STAGE_1_SLIDE_HILL
+var _dialogues: Dictionary = {}
+var _markers: Dictionary = {}
+var _spring_frog_pads: Array[Dictionary] = []
+var _lava_visuals: Array[MeshInstance3D] = []
+var _lava_area: Area3D = null
+
+var _builder: Node3D
+var _player: CharacterBody3D
+var _companion: CharacterBody3D
+var _camera: Camera3D
+var _dynamic_props: Node3D
+
+var _dialogue_queue: Array = []
+var _dialogue_timer: float = 0.0
+var _dialogue_done_cb: Callable = Callable()
+
+# Stage 1 state
+var _hill_climbed: bool = false
+var _piggyback_interactable: Area3D
+var _cam_look_target: Node3D = null
+
+# Stage 2 state
+var _dressup_items: Dictionary = {}
+var _collected_dressup: Array[String] = []
+var _frog_cooldown: float = 0.0
+var _first_frog_bounce_spoken: bool = false
+var _lava_reset_cooldown: float = 0.0
+var _lava_pulse_time: float = 0.0
+
+# Stage 3 state
+var _dressup_box_interactable: Area3D
+var _hat_equipped_this_visit: bool = false
+var _dressup_modal_layer: CanvasLayer = null
+var _dressup_title_label: Label = null
+var _dressup_ready_btn: Button = null
+var _dressup_hat_buttons: Array[Dictionary] = []
+
+# Stage 4 & 5 state
+var _stripe_npc: Node3D
+var _muffin_npc: Node3D
+var _rescue_interactable: Area3D
+var _finish_timer: float = -1.0
+
+# Free-Roam state
+var _free_roam_remaining: int = 0
+
+
+func _ready() -> void:
+	_load_dialogues()
+	_ensure_scene_nodes()
+	_mount_hud_overlay()
+
+	var layout: Dictionary = _builder.call("build_playground")
+	_markers = layout.get("markers", {})
+	_spring_frog_pads = layout.get("spring_frog_pads", [])
+	_lava_visuals = layout.get("lava_visuals", [])
+	_lava_area = layout.get("lava_area", null)
+
+	_configure_player_and_camera()
+	_build_dressup_modal()
+
+	var is_story := _consume_start_mode()
+	if is_story:
+		_start_story_mode()
+	else:
+		_start_free_roam_mode()
+
+
+func _process(delta: float) -> void:
+	_tick_dialogue_queue(delta)
+	_tick_stage_logic(delta)
+
+
+func _physics_process(delta: float) -> void:
+	if _frog_cooldown > 0.0:
+		_frog_cooldown -= delta
+	if _lava_reset_cooldown > 0.0:
+		_lava_reset_cooldown -= delta
+
+	_check_spring_frog_pads()
+	_check_lava_hazard()
+
+
+func _load_dialogues() -> void:
+	if not FileAccess.file_exists(DIALOGUE_JSON_PATH):
+		return
+	var file := FileAccess.open(DIALOGUE_JSON_PATH, FileAccess.READ)
+	if file == null:
+		return
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	if parsed is Dictionary:
+		_dialogues = parsed
+
+
+func _ensure_scene_nodes() -> void:
+	_builder = get_node_or_null("PlaygroundBuilder")
+	if _builder == null:
+		_builder = Node3D.new()
+		_builder.name = "PlaygroundBuilder"
+		_builder.set_script(BUILDER_SCRIPT)
+		add_child(_builder)
+	elif _builder.get_script() == null:
+		_builder.set_script(BUILDER_SCRIPT)
+
+	_dynamic_props = get_node_or_null("DynamicProps")
+	if _dynamic_props == null:
+		_dynamic_props = Node3D.new()
+		_dynamic_props.name = "DynamicProps"
+		add_child(_dynamic_props)
+
+	_player = get_node_or_null("Player")
+	if _player == null:
+		_player = CharacterBody3D.new()
+		_player.name = "Player"
+		_player.set_script(PLAYER_SCRIPT)
+		add_child(_player)
+
+	_companion = get_node_or_null("Companion")
+	if _companion == null:
+		_companion = CharacterBody3D.new()
+		_companion.name = "Companion"
+		_companion.set_script(COMPANION_SCRIPT)
+		add_child(_companion)
+
+	_camera = get_node_or_null("CameraDiorama")
+	if _camera == null:
+		_camera = Camera3D.new()
+		_camera.name = "CameraDiorama"
+		_camera.set_script(CAMERA_SCRIPT)
+		add_child(_camera)
+
+
+func _mount_hud_overlay() -> void:
+	if get_node_or_null("HudOverlay") != null:
+		return
+	if not ResourceLoader.exists(HUD_OVERLAY_SCENE_PATH):
+		return
+	var packed: Resource = load(HUD_OVERLAY_SCENE_PATH)
+	if packed is PackedScene:
+		var hud: Node = packed.instantiate()
+		hud.name = "HudOverlay"
+		add_child(hud)
+
+
+func _configure_player_and_camera() -> void:
+	_player.set("bounds_min", Vector3(-23.8, -1.5, -3.5))
+	_player.set("bounds_max", Vector3(33.8, 14.0, 3.5))
+	_companion.set("target_player_path", _companion.get_path_to(_player))
+	_camera.set("target_path", _camera.get_path_to(_player))
+	if _camera.has_method("set_room_bounds"):
+		_camera.call("set_room_bounds", Vector3(-18.5, 2.8, 7.2), Vector3(28.5, 13.5, 12.5))
+
+
+func _consume_start_mode() -> bool:
+	var loc_params: Dictionary = SceneRouter.pending_location_params.duplicate()
+	var title_card: Dictionary = SceneRouter.pending_title_card.duplicate()
+	SceneRouter.pending_location_params.clear()
+	SceneRouter.pending_title_card.clear()
+
+	var start_ep := str(loc_params.get("start_episode", ""))
+	var loc_id := str(loc_params.get("location_id", ""))
+	var title_ep := str(title_card.get("ep_id", ""))
+
+	if start_ep == "ep2_rescue" or title_ep == "ep2_rescue":
+		return true
+	if not loc_id.is_empty():
+		return false
+	return not GameState.completed_episodes.has("ep2_rescue")
+
+
+# ==============================================================================
+# STORY MODE — 4-STAGE EPISODE 2 STATE MACHINE
+# ==============================================================================
+
+func _start_story_mode() -> void:
+	_player.global_position = _markers.get("player_spawn", Vector3(-20.4, 0.2, 0.5))
+	_companion.global_position = _markers.get("companion_spawn", Vector3(-21.8, 0.2, 0.9))
+	if _camera.has_method("snap_to_target"):
+		_camera.call("snap_to_target")
+
+	_spawn_castle_npcs()
+	_spawn_piggyback_interactable()
+	_spawn_dressup_box_interactable(false)
+	_spawn_rescue_interactable(false)
+	_enter_stage_1_slide_hill()
+
+
+func _enter_stage_1_slide_hill() -> void:
+	current_stage = Stage.STAGE_1_SLIDE_HILL
+	_hill_climbed = false
+	GameState.set_objective(
+		"Subir o Morro do Escorregador e Espiar",
+		"Climb Slide Hill & Piggyback Scan",
+		[
+			{"id": "climb_hill", "icon": "hill", "done": false},
+			{"id": "piggyback_scan", "icon": "binoculars", "done": false},
+		]
+	)
+	_play_dialogue_sequence(_get_ep2_dialogue("playground_intro"))
+
+
+func _spawn_castle_npcs() -> void:
+	# Uncle Stripe (lighter silver-blue Heeler)
+	_stripe_npc = _build_custom_heeler_npc(
+		"UncleStripeNPC",
+		Color(0.56, 0.68, 0.80),
+		Color(0.84, 0.88, 0.94),
+		Color(0.32, 0.42, 0.56),
+		1.20,
+		"none"
+	)
+	_stripe_npc.position = _markers.get("stripe_tower", Vector3(28.6, 4.05, -0.5))
+	_stripe_npc.rotation_degrees.y = -55.0
+	_dynamic_props.add_child(_stripe_npc)
+
+	# Princess Muffin (white & grey Heeler pup wearing Princess Tiara!)
+	_muffin_npc = _build_custom_heeler_npc(
+		"PrincessMuffinNPC",
+		Color(0.95, 0.95, 0.97),
+		Color(0.99, 0.99, 1.0),
+		Color(0.35, 0.37, 0.42),
+		0.84,
+		"princess_tiara"
+	)
+	_muffin_npc.position = _markers.get("muffin_tower", Vector3(27.2, 4.05, 0.4))
+	_muffin_npc.rotation_degrees.y = -45.0
+	_dynamic_props.add_child(_muffin_npc)
+
+
+func _spawn_piggyback_interactable() -> void:
+	_piggyback_interactable = INTERACTABLE_SCRIPT.new()
+	_piggyback_interactable.name = "PiggybackScan"
+	_piggyback_interactable.position = _markers.get("piggyback_spot", Vector3(-12.2, 2.85, -0.2))
+	_piggyback_interactable.set("interact_id", "piggyback_scan")
+	_piggyback_interactable.set("prompt_pt", "Fazer Cavalinho (E)")
+	_piggyback_interactable.set("prompt_en", "Piggyback Scan (E)")
+	_piggyback_interactable.set("show_objective_arrow", true)
+	_piggyback_interactable.set("one_shot", true)
+	_piggyback_interactable.set("indicator_height", 1.7)
+	_piggyback_interactable.set("trigger_radius", 1.6)
+	_piggyback_interactable.connect("interacted", _on_piggyback_scan_interacted)
+	_dynamic_props.add_child(_piggyback_interactable)
+
+
+func _on_piggyback_scan_interacted(_by_player: Node) -> void:
+	if current_stage != Stage.STAGE_1_SLIDE_HILL:
+		return
+	AudioManager.play_sfx("sparkle")
+	GameState.mark_objective_item("climb_hill")
+	GameState.mark_objective_item("piggyback_scan")
+
+	# Pan camera briefly toward the Castle Fort to spotlight Uncle Stripe & Muffin!
+	if _cam_look_target == null:
+		_cam_look_target = Node3D.new()
+		_cam_look_target.name = "CameraLookPan"
+		_dynamic_props.add_child(_cam_look_target)
+	_cam_look_target.global_position = Vector3(25.5, 4.4, 0.0)
+	_camera.set("target_path", _camera.get_path_to(_cam_look_target))
+	_player.set("movement_locked", true)
+
+	_play_dialogue_sequence(_get_ep2_dialogue("piggyback_scan"), Callable(self, "_finish_piggyback_scan"))
+
+
+func _finish_piggyback_scan() -> void:
+	_player.set("movement_locked", false)
+	_camera.set("target_path", _camera.get_path_to(_player))
+	_enter_stage_2_ground_is_lava()
+
+
+func _enter_stage_2_ground_is_lava() -> void:
+	current_stage = Stage.STAGE_2_GROUND_IS_LAVA
+	_collected_dressup.clear()
+	_dressup_items.clear()
+
+	var specs := [
+		{"id": "tiara_prop", "pos": _markers.get("dressup_tiara_prop", Vector3(3.6, 1.75, -1.0)), "color": Color(0.99, 0.84, 0.22), "pt": "Pegar Coroa", "en": "Grab Crown"},
+		{"id": "cape_prop", "pos": _markers.get("dressup_cape_prop", Vector3(7.1, 1.80, -1.1)), "color": Color(0.66, 0.34, 0.90), "pt": "Pegar Capa", "en": "Grab Cape"},
+		{"id": "wand_prop", "pos": _markers.get("dressup_wand_prop", Vector3(9.1, 0.92, 0.2)), "color": Color(0.96, 0.45, 0.72), "pt": "Pegar Varinha", "en": "Grab Wand"},
+	]
+	var obj_items: Array = []
+	for spec in specs:
+		var did: String = spec["id"]
+		obj_items.append({"id": did, "icon": "star", "done": false})
+
+		var area: Area3D = INTERACTABLE_SCRIPT.new()
+		area.name = "DressUpProp_" + did
+		area.position = spec["pos"]
+		area.set("interact_id", did)
+		area.set("prompt_pt", spec["pt"])
+		area.set("prompt_en", spec["en"])
+		area.set("show_objective_arrow", true)
+		area.set("auto_pickup", true)
+		area.set("one_shot", true)
+		area.set("indicator_height", 1.3)
+		area.set("trigger_radius", 1.25)
+		area.add_child(_build_dressup_prop_mesh(did, spec["color"]))
+		area.connect("interacted", _on_dressup_prop_picked.bind(did))
+		_dynamic_props.add_child(area)
+		_dressup_items[did] = area
+
+	GameState.set_objective(
+		"O Chão é Lava: Pegar 3 Fantasias",
+		"Ground is Lava: Collect 3 Dress-Up Items",
+		obj_items
+	)
+	_play_dialogue_sequence(_get_ep2_dialogue("lava_zone_intro"))
+
+
+func _on_dressup_prop_picked(_by_player: Node, prop_id: String) -> void:
+	if current_stage != Stage.STAGE_2_GROUND_IS_LAVA:
+		return
+	if _collected_dressup.has(prop_id):
+		return
+	_collected_dressup.append(prop_id)
+	AudioManager.play_sfx("pickup")
+	GameState.mark_objective_item(prop_id)
+
+	var node: Node = _dressup_items.get(prop_id)
+	if is_instance_valid(node):
+		node.queue_free()
+
+	var pickups: Dictionary = _dialogues.get("episode_2", {}).get("dressup_item_pickups", {})
+	var lines: Variant = pickups.get(prop_id, [])
+	if _collected_dressup.size() >= 3:
+		_play_dialogue_sequence(lines if lines is Array else [], Callable(self, "_enter_stage_3_dressup_box"))
+	elif lines is Array and not lines.is_empty():
+		_play_dialogue_sequence(lines)
+
+
+func _enter_stage_3_dressup_box() -> void:
+	current_stage = Stage.STAGE_3_DRESS_UP_BOX
+	_hat_equipped_this_visit = false
+	if is_instance_valid(_dressup_box_interactable):
+		_dressup_box_interactable.call("set_enabled", true)
+		_dressup_box_interactable.set("show_objective_arrow", true)
+
+	GameState.set_objective(
+		"Escolher Chapéu no Baú de Fantasias",
+		"Pick a Hat at the Dress-Up Box",
+		[{"id": "equip_hat", "icon": "crown", "done": false}]
+	)
+	_play_dialogue_sequence(_get_ep2_dialogue("dressup_box_intro"))
+
+
+func _spawn_dressup_box_interactable(enabled_now: bool) -> void:
+	_dressup_box_interactable = INTERACTABLE_SCRIPT.new()
+	_dressup_box_interactable.name = "DressUpBoxInteractable"
+	_dressup_box_interactable.position = _markers.get("dressup_box", Vector3(14.2, 0.35, -0.4))
+	_dressup_box_interactable.set("interact_id", "dressup_box")
+	_dressup_box_interactable.set("prompt_pt", "Baú de Fantasias (E)")
+	_dressup_box_interactable.set("prompt_en", "Dress-Up Box (E)")
+	_dressup_box_interactable.set("show_objective_arrow", enabled_now)
+	_dressup_box_interactable.set("one_shot", false)
+	_dressup_box_interactable.set("indicator_height", 1.7)
+	_dressup_box_interactable.set("trigger_radius", 1.8)
+	_dressup_box_interactable.call("set_enabled", enabled_now)
+	_dressup_box_interactable.connect("interacted", _on_dressup_box_interacted)
+	_dynamic_props.add_child(_dressup_box_interactable)
+
+
+func _on_dressup_box_interacted(_by_player: Node) -> void:
+	AudioManager.play_sfx("ui_click")
+	_open_dressup_modal()
+
+
+func _open_dressup_modal() -> void:
+	if _dressup_modal_layer == null:
+		return
+	_refresh_dressup_modal_texts()
+	_dressup_modal_layer.visible = true
+	_player.set("movement_locked", true)
+
+
+func _on_hat_chosen(hat_id: String) -> void:
+	AudioManager.play_sfx("sparkle")
+	GameState.set_equipped_hat(GameState.active_character, hat_id)
+	var player_vis := _player.get_node_or_null("CharacterVisual")
+	if player_vis != null and player_vis.has_method("sync_hat_from_state"):
+		player_vis.call("sync_hat_from_state")
+	_hat_equipped_this_visit = true
+	_refresh_dressup_modal_texts()
+
+	var reactions: Dictionary = _dialogues.get("episode_2", {}).get("hat_reactions", {})
+	var lines: Variant = reactions.get(hat_id, [])
+	if lines is Array and not lines.is_empty():
+		_play_dialogue_sequence(lines)
+
+
+func _on_dressup_ready_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
+	if not _hat_equipped_this_visit and str(GameState.equipped_hats.get(GameState.active_character, "none")) == "none":
+		GameState.set_equipped_hat(GameState.active_character, "princess_tiara")
+	if _dressup_modal_layer != null:
+		_dressup_modal_layer.visible = false
+	_player.set("movement_locked", false)
+
+	if current_stage == Stage.STAGE_3_DRESS_UP_BOX:
+		GameState.mark_objective_item("equip_hat")
+		_enter_stage_4_rescue_muffin()
+
+
+func _enter_stage_4_rescue_muffin() -> void:
+	current_stage = Stage.STAGE_4_RESCUE_MUFFIN
+	if is_instance_valid(_dressup_box_interactable):
+		_dressup_box_interactable.set("show_objective_arrow", false)
+	if is_instance_valid(_rescue_interactable):
+		_rescue_interactable.call("set_enabled", true)
+		_rescue_interactable.set("show_objective_arrow", true)
+
+	GameState.set_objective(
+		"Escalar o Forte e Resgatar Muffin",
+		"Climb Castle Fort & Rescue Muffin",
+		[{"id": "rescue_muffin", "icon": "crown", "done": false}]
+	)
+	_play_dialogue_sequence(_get_ep2_dialogue("castle_fort_ready"))
+
+
+func _spawn_rescue_interactable(enabled_now: bool) -> void:
+	_rescue_interactable = INTERACTABLE_SCRIPT.new()
+	_rescue_interactable.name = "RescuePrincessMuffin"
+	_rescue_interactable.position = _markers.get("muffin_tower", Vector3(27.2, 4.05, 0.4))
+	_rescue_interactable.set("interact_id", "rescue_muffin")
+	_rescue_interactable.set("prompt_pt", "Resgatar Muffin (E)")
+	_rescue_interactable.set("prompt_en", "Rescue Muffin (E)")
+	_rescue_interactable.set("show_objective_arrow", enabled_now)
+	_rescue_interactable.set("one_shot", true)
+	_rescue_interactable.set("indicator_height", 2.0)
+	_rescue_interactable.set("trigger_radius", 2.1)
+	_rescue_interactable.call("set_enabled", enabled_now)
+	_rescue_interactable.connect("interacted", _on_rescue_muffin_interacted)
+	_dynamic_props.add_child(_rescue_interactable)
+
+
+func _on_rescue_muffin_interacted(_by_player: Node) -> void:
+	if current_stage != Stage.STAGE_4_RESCUE_MUFFIN:
+		return
+	current_stage = Stage.STAGE_5_REWARD
+	GameState.mark_objective_item("rescue_muffin")
+	AudioManager.play_sfx("fanfare")
+	AudioManager.play_sfx("sparkle")
+
+	GameState.unlock_map_piece("stripe")
+	GameState.unlock_location("playground")
+	GameState.unlock_sticker("tiara_princess")
+	GameState.complete_episode("ep2_rescue", "ground_is_lava")
+	SaveSync.sync_with_cloud()
+
+	_play_dialogue_sequence(_get_ep2_dialogue("rescue_complete"), Callable(self, "_finish_episode_2"))
+	_finish_timer = 16.5
+
+
+func _finish_episode_2() -> void:
+	if current_stage == Stage.COMPLETED:
+		return
+	current_stage = Stage.COMPLETED
+	SceneRouter.goto_episode_complete("ep2_rescue", "ground_is_lava")
+
+
+func _tick_stage_logic(delta: float) -> void:
+	_lava_pulse_time += delta * 2.5
+
+	if current_stage == Stage.STAGE_1_SLIDE_HILL:
+		if not _hill_climbed and _player.global_position.x > -15.2 and _player.global_position.y >= 2.35:
+			_hill_climbed = true
+			AudioManager.play_sfx("sparkle")
+			GameState.mark_objective_item("climb_hill")
+			_play_dialogue_sequence(_get_ep2_dialogue("hill_summit_reached"))
+
+	elif current_stage == Stage.STAGE_5_REWARD and _finish_timer > 0.0:
+		_finish_timer -= delta
+		if _finish_timer <= 0.0:
+			_finish_episode_2()
+
+	if current_stage != Stage.FREE_ROAM:
+		for lv in _lava_visuals:
+			if is_instance_valid(lv) and lv.material_override is StandardMaterial3D:
+				var mat := lv.material_override as StandardMaterial3D
+				if mat.emission_enabled:
+					mat.emission_energy_multiplier = 0.72 + sin(_lava_pulse_time) * 0.22
+
+
+func _check_spring_frog_pads() -> void:
+	if _frog_cooldown > 0.0:
+		return
+	for pad in _spring_frog_pads:
+		var area: Area3D = pad.get("area", null)
+		if not is_instance_valid(area):
+			continue
+		if area.overlaps_body(_player) and _player.velocity.y <= 1.0:
+			_frog_cooldown = 0.30
+			_player.velocity.y = float(pad.get("bounce_velocity", 13.0))
+			AudioManager.play_sfx("jump")
+			AudioManager.play_sfx("bop")
+			_animate_spring_frog(pad)
+			if current_stage == Stage.STAGE_2_GROUND_IS_LAVA and not _first_frog_bounce_spoken:
+				_first_frog_bounce_spoken = true
+				_play_dialogue_sequence(_get_ep2_dialogue("spring_frog_first_bounce"))
+			break
+
+
+func _animate_spring_frog(pad: Dictionary) -> void:
+	var vis: Node3D = pad.get("visual", null)
+	if not is_instance_valid(vis):
+		return
+	var tw := create_tween()
+	tw.tween_property(vis, "scale", Vector3(1.18, 0.72, 1.18), 0.08)
+	tw.tween_property(vis, "scale", Vector3(0.94, 1.18, 0.94), 0.12)
+	tw.tween_property(vis, "scale", Vector3.ONE, 0.12)
+
+
+func _check_lava_hazard() -> void:
+	if current_stage == Stage.FREE_ROAM or current_stage == Stage.STAGE_5_REWARD or current_stage == Stage.COMPLETED:
+		return
+	if _lava_reset_cooldown > 0.0 or not is_instance_valid(_lava_area):
+		return
+	if _lava_area.overlaps_body(_player) and _player.global_position.y < 0.35:
+		_lava_reset_cooldown = 0.95
+		AudioManager.play_sfx("oops")
+		GameState.emit_subtitle(
+			"Bluey",
+			"Pare, você está na lava!",
+			"Stop, you're in the lava!",
+			2.4
+		)
+		var ckpt: Vector3 = _markers.get("lava_checkpoint", Vector3(-3.0, 0.25, 0.3))
+		_player.global_position = ckpt
+		_player.velocity = Vector3.ZERO
+		if is_instance_valid(_companion):
+			_companion.global_position = ckpt + Vector3(-1.4, 0.0, 0.5)
+			_companion.velocity = Vector3.ZERO
+
+
+# ==============================================================================
+# FREE-ROAM COLLECTIBLE MODE (playground: 12 collectibles)
+# ==============================================================================
+
+func _start_free_roam_mode() -> void:
+	current_stage = Stage.FREE_ROAM
+	_player.global_position = Vector3(-5.0, 0.25, 0.5)
+	_companion.global_position = _player.global_position + Vector3(-1.8, 0.0, 0.4)
+	if _camera.has_method("snap_to_target"):
+		_camera.call("snap_to_target")
+
+	# Turn lava zone into a safe cool-blue rubber park mat in Free-Roam!
+	if is_instance_valid(_lava_area):
+		_lava_area.monitoring = false
+	for lv in _lava_visuals:
+		if is_instance_valid(lv) and lv.material_override is StandardMaterial3D:
+			var mat := lv.material_override as StandardMaterial3D
+			mat.emission_enabled = false
+			mat.albedo_color = Color(0.32, 0.72, 0.86)
+
+	_spawn_castle_npcs()
+	_spawn_dressup_box_interactable(true)
+	_spawn_free_roam_collectibles()
+	_play_dialogue_sequence(_get_ep2_dialogue("free_roam_intro"))
+	_update_free_roam_objective()
+
+
+func _spawn_free_roam_collectibles() -> void:
+	_free_roam_remaining = 0
+	var spots := {
+		"books": [Vector3(-12.6, 2.95, 0.2), Vector3(-5.6, 0.95, -2.2), Vector3(14.5, 0.4, 1.9)],
+		"toys": [Vector3(3.6, 1.75, -1.0), Vector3(13.5, 0.4, -0.5), Vector3(23.8, 2.25, -0.4)],
+		"nature": [Vector3(-20.0, 0.2, 2.0), Vector3(3.8, 0.75, 1.8), Vector3(30.5, 0.2, -1.8)],
+		"popsicles": [Vector3(7.1, 1.80, -1.1), Vector3(9.1, 0.92, 0.2), Vector3(27.5, 4.15, 0.0)],
+	}
+
+	for ctype in spots.keys():
+		var existing := int(GameState.collectibles.get("playground_%s" % ctype, 0))
+		var coords: Array = spots[ctype]
+		for idx in range(coords.size()):
+			if idx < existing:
+				continue
+			var item: Area3D = COLLECTIBLE_SCRIPT.new()
+			item.name = "Collectible_playground_%s_%d" % [ctype, idx]
+			item.position = coords[idx]
+			item.call("setup", "playground", ctype, idx)
+			item.connect("collected", _on_free_roam_collectible_picked)
+			_dynamic_props.add_child(item)
+			_free_roam_remaining += 1
+
+
+func _on_free_roam_collectible_picked(_loc: String, ctype: String, _idx: int) -> void:
+	_free_roam_remaining = maxi(0, _free_roam_remaining - 1)
+	var lines_map: Dictionary = _dialogues.get("episode_2", {}).get("collectible_lines", {})
+	if lines_map.has(ctype):
+		_play_dialogue_sequence([lines_map[ctype]])
+	_update_free_roam_objective()
+
+
+func _update_free_roam_objective() -> void:
+	var types := ["books", "toys", "nature", "popsicles"]
+	var items: Array = []
+	for t in types:
+		var total := int(GameState.collectibles.get("playground_" + t, 0))
+		items.append({"id": "fr_" + t, "icon": t, "done": total >= 3})
+	GameState.set_objective(
+		"Modo Livre Parquinho (%d restantes)" % _free_roam_remaining,
+		"Playground Free Roam (%d left)" % _free_roam_remaining,
+		items
+	)
+
+
+# ==============================================================================
+# DRESS-UP BOX HAT MODAL UI
+# ==============================================================================
+
+func _build_dressup_modal() -> void:
+	_dressup_modal_layer = CanvasLayer.new()
+	_dressup_modal_layer.name = "DressUpModal"
+	_dressup_modal_layer.layer = 35
+	_dressup_modal_layer.visible = false
+	add_child(_dressup_modal_layer)
+
+	var backdrop := ColorRect.new()
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backdrop.color = Color(0.08, 0.16, 0.30, 0.55)
+	_dressup_modal_layer.add_child(backdrop)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dressup_modal_layer.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(640, 390)
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.99, 0.96, 0.89)
+	st.corner_radius_top_left = 28
+	st.corner_radius_top_right = 28
+	st.corner_radius_bottom_left = 28
+	st.corner_radius_bottom_right = 28
+	st.border_width_left = 5
+	st.border_width_right = 5
+	st.border_width_top = 5
+	st.border_width_bottom = 5
+	st.border_color = Color(0.24, 0.54, 0.88)
+	st.content_margin_left = 26
+	st.content_margin_right = 26
+	st.content_margin_top = 22
+	st.content_margin_bottom = 22
+	panel.add_theme_stylebox_override("panel", st)
+	center.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 18)
+	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	panel.add_child(vbox)
+
+	_dressup_title_label = Label.new()
+	_dressup_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_dressup_title_label.add_theme_font_size_override("font_size", 30)
+	_dressup_title_label.add_theme_color_override("font_color", Color(0.14, 0.28, 0.48))
+	vbox.add_child(_dressup_title_label)
+
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 14)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	vbox.add_child(grid)
+
+	_dressup_hat_buttons.clear()
+	for hat in DRESSUP_HATS:
+		var hid: String = hat["id"]
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(180, 68)
+		btn.add_theme_font_size_override("font_size", 17)
+		btn.add_theme_color_override("font_color", Color(0.10, 0.18, 0.30))
+		var b_st := StyleBoxFlat.new()
+		b_st.bg_color = (hat["color"] as Color).lightened(0.25)
+		b_st.corner_radius_top_left = 18
+		b_st.corner_radius_top_right = 18
+		b_st.corner_radius_bottom_left = 18
+		b_st.corner_radius_bottom_right = 18
+		b_st.border_width_left = 3
+		b_st.border_width_right = 3
+		b_st.border_width_top = 3
+		b_st.border_width_bottom = 3
+		b_st.border_color = hat["color"]
+		btn.add_theme_stylebox_override("normal", b_st)
+		var b_hover := b_st.duplicate() as StyleBoxFlat
+		b_hover.bg_color = (hat["color"] as Color).lightened(0.05)
+		btn.add_theme_stylebox_override("hover", b_hover)
+		btn.pressed.connect(_on_hat_chosen.bind(hid))
+		grid.add_child(btn)
+		_dressup_hat_buttons.append({"btn": btn, "spec": hat})
+
+	_dressup_ready_btn = Button.new()
+	_dressup_ready_btn.custom_minimum_size = Vector2(280, 56)
+	_dressup_ready_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_dressup_ready_btn.add_theme_font_size_override("font_size", 22)
+	_dressup_ready_btn.add_theme_color_override("font_color", Color.WHITE)
+	var r_st := StyleBoxFlat.new()
+	r_st.bg_color = Color(0.22, 0.68, 0.36)
+	r_st.corner_radius_top_left = 20
+	r_st.corner_radius_top_right = 20
+	r_st.corner_radius_bottom_left = 20
+	r_st.corner_radius_bottom_right = 20
+	_dressup_ready_btn.add_theme_stylebox_override("normal", r_st)
+	var r_hover := r_st.duplicate() as StyleBoxFlat
+	r_hover.bg_color = Color(0.28, 0.76, 0.42)
+	_dressup_ready_btn.add_theme_stylebox_override("hover", r_hover)
+	_dressup_ready_btn.pressed.connect(_on_dressup_ready_pressed)
+	vbox.add_child(_dressup_ready_btn)
+
+
+func _refresh_dressup_modal_texts() -> void:
+	if _dressup_title_label != null:
+		_dressup_title_label.text = GameState.tr_text(
+			"Baú de Fantasias — Escolha um Chapéu!",
+			"Dress-Up Box — Pick a Hat!"
+		)
+	var equipped_now := str(GameState.equipped_hats.get(GameState.active_character, "none"))
+	for entry in _dressup_hat_buttons:
+		var btn: Button = entry["btn"]
+		var spec: Dictionary = entry["spec"]
+		var lbl := GameState.tr_text(str(spec["pt"]), str(spec["en"]))
+		if str(spec["id"]) == equipped_now:
+			lbl = "✓ " + lbl
+		btn.text = lbl
+	if _dressup_ready_btn != null:
+		_dressup_ready_btn.text = GameState.tr_text(
+			"Pronto para o Resgate!",
+			"Ready for Rescue!"
+		)
+
+
+# ==============================================================================
+# DIALOGUE QUEUE & PROCEDURAL PROPS / NPCs
+# ==============================================================================
+
+func _get_ep2_dialogue(key: String) -> Array:
+	var ep2: Dictionary = _dialogues.get("episode_2", {})
+	var arr: Variant = ep2.get(key, [])
+	return arr if arr is Array else []
+
+
+func _play_dialogue_sequence(lines: Array, on_done: Callable = Callable()) -> void:
+	_dialogue_queue = lines.duplicate(true)
+	_dialogue_timer = 0.0
+	_dialogue_done_cb = on_done
+	_advance_dialogue()
+
+
+func _tick_dialogue_queue(delta: float) -> void:
+	if _dialogue_timer <= 0.0:
+		return
+	_dialogue_timer -= delta
+	if _dialogue_timer <= 0.0:
+		_advance_dialogue()
+
+
+func _advance_dialogue() -> void:
+	if _dialogue_queue.is_empty():
+		if _dialogue_done_cb.is_valid():
+			var cb := _dialogue_done_cb
+			_dialogue_done_cb = Callable()
+			cb.call()
+		return
+	var entry: Variant = _dialogue_queue.pop_front()
+	if entry is Dictionary:
+		var speaker := str(entry.get("speaker", "Bluey"))
+		var pt := str(entry.get("pt", ""))
+		var en := str(entry.get("en", ""))
+		var dur := float(entry.get("duration", 3.4))
+		GameState.emit_subtitle(speaker, pt, en, dur)
+		_dialogue_timer = dur
+	else:
+		_dialogue_timer = 0.1
+
+
+func _build_dressup_prop_mesh(prop_id: String, color: Color) -> Node3D:
+	var root := Node3D.new()
+	root.name = "PropVisual_" + prop_id
+	match prop_id:
+		"tiara_prop":
+			_add_part_box(root, Vector3(0.0, 0.25, 0.0), Vector3(0.46, 0.14, 0.46), color)
+			_add_part_box(root, Vector3(-0.14, 0.38, 0.14), Vector3(0.10, 0.16, 0.10), color)
+			_add_part_box(root, Vector3(0.0, 0.42, 0.16), Vector3(0.12, 0.22, 0.10), Color(0.96, 0.28, 0.56))
+			_add_part_box(root, Vector3(0.14, 0.38, 0.14), Vector3(0.10, 0.16, 0.10), color)
+		"cape_prop":
+			_add_part_box(root, Vector3(0.0, 0.32, 0.0), Vector3(0.56, 0.50, 0.12), color)
+			_add_part_box(root, Vector3(0.0, 0.55, 0.0), Vector3(0.42, 0.12, 0.22), Color(0.99, 0.85, 0.24))
+		"wand_prop":
+			_add_part_box(root, Vector3(0.0, 0.28, 0.0), Vector3(0.08, 0.54, 0.08), Color(0.94, 0.86, 0.58))
+			_add_part_sphere(root, Vector3(0.0, 0.60, 0.0), 0.20, color)
+	return root
+
+
+func _build_custom_heeler_npc(
+	npc_name: String,
+	primary: Color,
+	belly: Color,
+	dark: Color,
+	scale_val: float,
+	hat_id: String
+) -> Node3D:
+	var root := Node3D.new()
+	root.name = npc_name
+	root.scale = Vector3.ONE * scale_val
+
+	# Torso & belly
+	_add_part_box(root, Vector3(0.0, 0.60, 0.0), Vector3(0.56, 0.62, 0.42), primary)
+	_add_part_box(root, Vector3(0.0, 0.54, 0.20), Vector3(0.38, 0.44, 0.08), belly)
+	_add_part_box(root, Vector3(0.0, 0.68, -0.20), Vector3(0.32, 0.22, 0.06), dark)
+	# Legs
+	for lx in [-0.18, 0.18]:
+		for lz in [-0.10, 0.10]:
+			_add_part_box(root, Vector3(lx, 0.18, lz), Vector3(0.14, 0.36, 0.14), primary)
+	# Head & snout
+	_add_part_box(root, Vector3(0.0, 1.18, 0.02), Vector3(0.58, 0.52, 0.46), primary)
+	_add_part_box(root, Vector3(0.0, 1.10, 0.26), Vector3(0.38, 0.22, 0.24), belly)
+	_add_part_sphere(root, Vector3(0.0, 1.17, 0.38), 0.075, Color(0.11, 0.13, 0.20))
+	# Eyes & ears
+	for side in [-1.0, 1.0]:
+		_add_part_sphere(root, Vector3(side * 0.13, 1.25, 0.24), 0.07, Color(0.99, 0.99, 1.0))
+		_add_part_sphere(root, Vector3(side * 0.13, 1.25, 0.28), 0.04, Color(0.11, 0.13, 0.20))
+		_add_part_box(root, Vector3(side * 0.20, 1.54, 0.0), Vector3(0.16, 0.24, 0.12), dark)
+
+	if hat_id == "princess_tiara":
+		_add_part_box(root, Vector3(0.0, 1.48, 0.04), Vector3(0.34, 0.10, 0.30), Color(1.0, 0.83, 0.20))
+		_add_part_box(root, Vector3(0.0, 1.58, 0.14), Vector3(0.10, 0.14, 0.08), Color(0.95, 0.25, 0.58))
+
+	return root
+
+
+func _add_part_box(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> void:
+	var m := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	m.mesh = box
+	m.position = pos
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.80
+	m.material_override = mat
+	parent.add_child(m)
+
+
+func _add_part_sphere(parent: Node3D, pos: Vector3, radius: float, color: Color) -> void:
+	var m := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = radius
+	sph.height = radius * 2.0
+	m.mesh = sph
+	m.position = pos
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.78
+	m.material_override = mat
+	parent.add_child(m)

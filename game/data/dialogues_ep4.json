@@ -1,0 +1,331 @@
+{
+  "episode_4": {
+    "meta": {
+      "id": "ep4_treasure",
+      "title_pt": "TESOURO!",
+      "title_en": "TREASURE!",
+      "unlocked_minigame": "magic_xylophone",
+      "map_piece": "treasure"
+    },
+    "xylophone_intro": [
+      {
+        "speaker": "Granddad Mort",
+        "pt": "Ei, minhas netinhas favoritas! Bem-vindas à minha cabana perto do riacho!",
+        "en": "Hey there, my favorite grandkids! Welcome to my cabin by the creek!",
+        "duration": 3.8
+      },
+      {
+        "speaker": "Bluey",
+        "pt": "Vovô Mort! Trouxemos o Xilofone Mágico! Toca nele perto do Vovô para congelar!",
+        "en": "Granddad Mort! We brought the Magic Xylophone! Strike it near Granddad to freeze him!",
+        "duration": 4.2
+      }
+    ],
+    "xylophone_frozen": [
+      {
+        "speaker": "Bingo",
+        "pt": "Hahaha! O Vovô congelou todo duro igual estátua!",
+        "en": "Hahaha! Granddad froze stiff as a statue!",
+        "duration": 3.4
+      },
+      {
+        "speaker": "Bluey",
+        "pt": "Agora vai atrás dele e interage com o rabo do Vovô para descongelar!",
+        "en": "Now sneak behind him and interact with Granddad's tail to unfreeze him!",
+        "duration": 4.0
+      }
+    ],
+    "xylophone_unfrozen": [
+      {
+        "speaker": "Granddad Mort",
+        "pt": "Uia! Cócegas no rabo?! Haha, vocês me pegaram direitinho!",
+        "en": "Whoa! Tail tickles?! Haha, you tackers got me good!",
+        "duration": 3.6
+      }
+    ],
+    "supply_hunt_intro": [
+      {
+        "speaker": "Bandit",
+        "pt": "Muito bem! Agora precisamos de 3 suprimentos para a aventura no riacho: Sacos de Lixo, uma Pá e Repelente!",
+        "en": "Alright! Now we need 3 supplies for the creek adventure: Garbage Bags, a Shovel, and Bug Spray!",
+        "duration": 4.4
+      },
+      {
+        "speaker": "Bingo",
+        "pt": "Empurra o banquinho para a prateleira alta, sobe na Ilha de Tapetes e pula nas camas!",
+        "en": "Push the stool to the high shelf, climb Rug Island, and bounce on the beds!",
+        "duration": 4.2
+      }
+    ],
+    "supply_garbage_bags": [
+      {
+        "speaker": "Bluey",
+        "pt": "Peguei os Sacos de Lixo na prateleira alta! Ótima escalada!",
+        "en": "Got the Garbage Bags from the high shelf! Great climbing!",
+        "duration": 3.4
+      }
+    ],
+    "supply_shovel": [
+      {
+        "speaker": "Bingo",
+        "pt": "A Pá estava bem no topo da Ilha de Tapetes! Pronta para cavar tesouros!",
+        "en": "The Shovel was right on top of Rug Island! Ready to dig for treasure!",
+        "duration": 3.4
+      }
+    ],
+    "supply_bug_spray": [
+      {
+        "speaker": "Bluey",
+        "pt": "Uhuuu! Pular na cama é demais! Peguei o Repelente!",
+        "en": "Woohoo! Bouncing on the bed is awesome! Got the Bug Spray!",
+        "duration": 3.4
+      }
+    ],
+    "supply_complete": [
+      {
+        "speaker": "Bandit",
+        "pt": "Todos os suprimentos prontos! O Vovô já foi na frente para o riacho — vamos atravessar as pedras!",
+        "en": "All supplies packed! Granddad headed to the creek ahead — let's cross the stepping stones!",
+        "duration": 4.2
+      }
+    ],
+    "creek_arrival": [
+      {
+        "speaker": "Bluey",
+        "pt": "Olha! Pedras bamboleantes e um tronco caído sobre o riacho!",
+        "en": "Look! Wobbly stepping stones and a fallen log across the creek!",
+        "duration": 3.8
+      }
+    ],
+    "creek_mosquito_help": [
+      {
+        "speaker": "Granddad Mort",
+        "pt": "Aiii! Esses mosquitos do riacho não me deixam em paz! Alguém tem Repelente?!",
+        "en": "Ouch! These creek mosquitoes won't leave me alone! Has anyone got Bug Spray?!",
+        "duration": 4.2
+      }
+    ],
+    "creek_mosquito_rescued": [
+      {
+        "speaker": "Granddad Mort",
+        "pt": "Pffft-pffft! Ufa, todos os mosquitos foram embora! Obrigado, meninas!",
+        "en": "Pssht-pssht! Phew, all the mozzies flew away! Thanks, girls!",
+        "duration": 3.8
+      },
+      {
+        "speaker": "Bandit",
+        "pt": "Puxa, a água do riacho está toda turva com lixo! Vamos recolher 5 lixos para o meu saco de lixo!",
+        "en": "Crikey, the creek water is murky with rubbish! Let's collect 5 bits of litter for my garbage bag!",
+        "duration": 4.4
+      }
+    ],
+    "creek_cleanup_progress": [
+      {
+        "speaker": "Bingo",
+        "pt": "Boa! Direto para o saco de lixo do Papai! O riacho já está ficando mais feliz!",
+        "en": "Nice! Straight into Dad's garbage bag! The creek is already looking happier!",
+        "duration": 3.0
+      }
+    ],
+    "creek_cleanup_complete": [
+      {
+        "speaker": "Bluey",
+        "pt": "Uau!! Olha a água do riacho — ficou azul cristalina de novo!",
+        "en": "Whoa!! Look at the creek water — it turned crystal blue again!",
+        "duration": 4.0
+      },
+      {
+        "speaker": "Bandit",
+        "pt": "Agora empurrem as duas pedras para formar degraus e subir até o barranco do tesouro!",
+        "en": "Now push the two rocks into stair steps to climb up the treasure ridge!",
+        "duration": 4.2
+      }
+    ],
+    "creek_stone_steps_done": [
+      {
+        "speaker": "Bingo",
+        "pt": "Os degraus de pedra ficaram perfeitos! Vamos subir para procurar o X do mapa!",
+        "en": "The stone steps are ready! Let's climb up to look for the X on the map!",
+        "duration": 3.8
+      }
+    ],
+    "creek_boulder_too_heavy": [
+      {
+        "speaker": "Bluey",
+        "pt": "Essa Pedra Gigante é pesada demais sozinha! Vem cá, Bingo, Trabalho em equipe!",
+        "en": "This Giant Boulder is way too heavy alone! Come here, Bingo, Teamwork!",
+        "duration": 4.0
+      }
+    ],
+    "creek_boulder_teamwork": [
+      {
+        "speaker": "Bingo",
+        "pt": "Empurrando com toda a força juntos! Um, dois, três... vai!",
+        "en": "Pushing together with all our might! One, two, three... heave!",
+        "duration": 3.4
+      }
+    ],
+    "creek_boulder_cleared": [
+      {
+        "speaker": "Bluey",
+        "pt": "Conseguimos!! Olha o X dourado escondido embaixo da pedra! Hora de usar a Pá!",
+        "en": "We did it!! Look at the golden X hidden under the boulder! Time to use the Shovel!",
+        "duration": 4.0
+      }
+    ],
+    "power_bloke_reveal": [
+      {
+        "speaker": "Bandit",
+        "pt": "NÃO ACREDITO!! É o meu boneco perdido do Power Bloke de quando eu era criança!!",
+        "en": "NO WAY!! It's my lost Power Bloke action figure from when I was a kid!!",
+        "duration": 4.2
+      },
+      {
+        "speaker": "Granddad Mort",
+        "pt": "Haha! Eu sabia que o mapa ia levar a uma lembrança especial!",
+        "en": "Haha! I knew that treasure map would lead to a special memory!",
+        "duration": 3.8
+      }
+    ],
+    "chilli_treasure_memories": [
+      {
+        "speaker": "Chilli",
+        "pt": "Sabe qual é o verdadeiro tesouro, meninas? São as memórias que criamos juntos!",
+        "en": "You know what the real treasure is, girls? It's the memories we made together!",
+        "duration": 4.4
+      },
+      {
+        "speaker": "Chilli",
+        "pt": "E para comemorar o fim das férias... todo mundo para a Praia ao Pôr do Sol!!",
+        "en": "And to celebrate the best holiday ever... everyone off to Sunset Beach!!",
+        "duration": 4.4
+      }
+    ],
+    "free_roam_intro": [
+      {
+        "speaker": "Bluey",
+        "pt": "Modo Livre no Riacho! A água está azulzinha e cheia de livros, brinquedos, natureza e picolés!",
+        "en": "Creek Free Roam! The water is crystal blue and full of books, toys, nature, and popsicles!",
+        "duration": 4.2
+      }
+    ],
+    "collectible_lines": {
+      "books": {
+        "speaker": "Bluey",
+        "pt": "Achei um Livro perto do riacho!",
+        "en": "Found a Book by the creek!",
+        "duration": 2.8
+      },
+      "toys": {
+        "speaker": "Bingo",
+        "pt": "Um Brinquedo escondido nas pedras!",
+        "en": "A Toy hidden among the rocks!",
+        "duration": 2.8
+      },
+      "nature": {
+        "speaker": "Granddad Mort",
+        "pt": "Olha que tesouro da Natureza lindo!",
+        "en": "Look at that lovely Nature find!",
+        "duration": 2.8
+      },
+      "popsicles": {
+        "speaker": "Bandit",
+        "pt": "Um Picolé geladinho na hora certa!",
+        "en": "A cool Popsicle right on cue!",
+        "duration": 2.8
+      }
+    }
+  },
+  "beach": {
+    "intro": [
+      {
+        "speaker": "Chilli",
+        "pt": "Bem-vindos à Praia ao Pôr do Sol! Que luz dourada mais linda!",
+        "en": "Welcome to Sunset Beach! What a gorgeous golden hour!",
+        "duration": 3.8
+      },
+      {
+        "speaker": "Bluey",
+        "pt": "Olha aquele Castelo de Areia gigante e as ondas! Vamos achar os 12 colecionáveis da praia!",
+        "en": "Look at that giant Sandcastle and the waves! Let's find all 12 beach collectibles!",
+        "duration": 4.2
+      }
+    ],
+    "sandcastle": [
+      {
+        "speaker": "Bingo",
+        "pt": "Que Castelo de Areia incrível! Tem até bandeirinhas e conchinhas!",
+        "en": "What an awesome Sandcastle! It even has little flags and shells!",
+        "duration": 3.6
+      }
+    ],
+    "bandit_sunset": [
+      {
+        "speaker": "Bandit",
+        "pt": "O sol se pondo no mar... não tem jeito melhor de terminar as férias!",
+        "en": "The sun setting over the ocean... no better way to wrap up the holidays!",
+        "duration": 3.8
+      }
+    ],
+    "collectible_lines": {
+      "books": {
+        "speaker": "Chilli",
+        "pt": "Um Livro de histórias para ler na areia!",
+        "en": "A storybook to read on the sand!",
+        "duration": 2.8
+      },
+      "toys": {
+        "speaker": "Bingo",
+        "pt": "Oba, um Brinquedo de praia!",
+        "en": "Hooray, a beach Toy!",
+        "duration": 2.8
+      },
+      "nature": {
+        "speaker": "Bluey",
+        "pt": "Uma flor e concha linda da Natureza!",
+        "en": "A lovely Nature shell and flower!",
+        "duration": 2.8
+      },
+      "popsicles": {
+        "speaker": "Bandit",
+        "pt": "Picolé no pôr do sol é bom demais!",
+        "en": "Sunset Popsicles are the best!",
+        "duration": 2.8
+      }
+    }
+  },
+  "magic_xylophone": {
+    "intro": [
+      {
+        "speaker": "Bluey",
+        "pt": "Hora do Xilofone Mágico! Toque no xilofone perto da família para congelar e toque no rabo deles!",
+        "en": "Magic Xylophone time! Strike the xylophone near family to freeze them, then tap their tails!",
+        "duration": 4.4
+      }
+    ],
+    "freeze_hit": [
+      {
+        "speaker": "Bingo",
+        "pt": "Plim!! Congelou! Rápido, aperta o rabo para ganhar pontos extras!",
+        "en": "Ding!! Frozen! Quick, tap their tail for bonus points!",
+        "duration": 3.0
+      }
+    ],
+    "tail_unfreeze": [
+      {
+        "speaker": "Bandit",
+        "pt": "Ei! Sem cócegas no meu rabo!! Haha!",
+        "en": "Hey! No tickling my tail!! Haha!",
+        "duration": 2.8
+      }
+    ],
+    "combo_bonus": [
+      {
+        "speaker": "Chilli",
+        "pt": "Combo musical incrível!! Vocês congelaram todo mundo!",
+        "en": "Amazing musical combo!! You froze everyone!",
+        "duration": 3.2
+      }
+    ]
+  }
+}

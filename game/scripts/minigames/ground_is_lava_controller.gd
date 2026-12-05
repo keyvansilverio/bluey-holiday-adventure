@@ -1,0 +1,686 @@
+extends Node3D
+
+const PLAYER_SCRIPT := preload("res://scripts/core/player_controller.gd")
+const COMPANION_SCRIPT := preload("res://scripts/core/companion_ai.gd")
+const CAMERA_SCRIPT := preload("res://scripts/core/camera_diorama.gd")
+const INTERACTABLE_SCRIPT := preload("res://scripts/core/interactable.gd")
+
+const START_POS := Vector3(-7.8, 0.7, 0.0)
+const RESET_DELAY := 1.1
+
+var score: int = 0
+var streak: int = 0
+var wave: int = 1
+var best_score: int = 0
+
+var _round_ending: bool = false
+var _reset_timer: float = 0.0
+var _frog_cooldown: float = 0.0
+var _lava_time: float = 0.0
+
+var _player: CharacterBody3D
+var _companion: CharacterBody3D
+var _camera: Camera3D
+var _env: WorldEnvironment
+var _sun_light: DirectionalLight3D
+
+var _lava_area: Area3D
+var _lava_meshes: Array[MeshInstance3D] = []
+var _spring_frogs: Array[Dictionary] = []
+var _moving_platforms: Array[Dictionary] = []
+var _star_nodes: Array[Area3D] = []
+var _stars_remaining: int = 0
+
+var _hud_layer: CanvasLayer
+var _score_label: Label
+var _streak_label: Label
+var _best_label: Label
+var _stickers_btn: Button
+var _menu_btn: Button
+var _hint_label: Label
+
+
+func _ready() -> void:
+	_setup_lighting_and_camera()
+	_build_arena()
+	_spawn_characters()
+	_load_shared_hud()
+	_build_minigame_hud()
+
+	best_score = int(GameState.minigame_high_scores.get("ground_is_lava", 0))
+	GameState.language_changed.connect(_on_language_changed)
+
+	_spawn_star_wave()
+	_refresh_objective()
+	_refresh_hud_texts()
+
+	GameState.emit_subtitle(
+		"Bluey",
+		"O chão é lava! Pule nos sapinhos de mola e pegue as estrelas!",
+		"The ground is lava! Bounce on the spring frogs and collect the stars!",
+		3.6
+	)
+
+
+func _process(delta: float) -> void:
+	_lava_time += delta * 2.8
+	for lm in _lava_meshes:
+		if is_instance_valid(lm) and lm.material_override is StandardMaterial3D:
+			var mat := lm.material_override as StandardMaterial3D
+			if mat.emission_enabled:
+				mat.emission_energy_multiplier = 0.78 + sin(_lava_time) * 0.22
+
+	for mp in _moving_platforms:
+		var node: Node3D = mp.get("node", null)
+		if is_instance_valid(node):
+			var base: Vector3 = mp["base_pos"]
+			var amp: Vector3 = mp["amp"]
+			var spd: float = mp["speed"]
+			var phase: float = mp["phase"]
+			node.position = base + amp * sin(_lava_time * spd * 0.45 + phase)
+
+	for star in _star_nodes:
+		if is_instance_valid(star):
+			star.rotation.y += delta * 2.2
+
+
+func _physics_process(delta: float) -> void:
+	if _frog_cooldown > 0.0:
+		_frog_cooldown -= delta
+
+	if _round_ending:
+		_reset_timer -= delta
+		if _reset_timer <= 0.0:
+			_reset_to_start()
+		return
+
+	if _player == null:
+		return
+
+	_check_spring_frogs()
+	_check_lava_touch()
+
+
+func _setup_lighting_and_camera() -> void:
+	_env = WorldEnvironment.new()
+	_env.name = "WorldEnvironment"
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.99, 0.72, 0.50)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(1.0, 0.92, 0.84)
+	env.ambient_light_energy = 0.78
+	_env.environment = env
+	add_child(_env)
+
+	_sun_light = DirectionalLight3D.new()
+	_sun_light.name = "SunLight"
+	_sun_light.rotation_degrees = Vector3(-48.0, 26.0, 0.0)
+	_sun_light.light_color = Color(1.0, 0.94, 0.82)
+	_sun_light.light_energy = 1.1
+	_sun_light.shadow_enabled = true
+	add_child(_sun_light)
+
+	_camera = Camera3D.new()
+	_camera.set_script(CAMERA_SCRIPT)
+	_camera.name = "DioramaCamera"
+	_camera.position = Vector3(-4.0, 5.5, 11.2)
+	_camera.current = true
+	_camera.set("offset", Vector3(0.0, 4.8, 11.2))
+	_camera.set("pitch_degrees", -18.5)
+	_camera.call("set_room_bounds", Vector3(-6.5, 4.2, 10.2), Vector3(6.5, 9.5, 12.6))
+	add_child(_camera)
+
+
+func _build_arena() -> void:
+	var arena := Node3D.new()
+	arena.name = "LavaArena"
+	add_child(arena)
+
+	# Sub-floor beneath lava so physics bodies rest on it
+	_add_box(arena, "SubFloor", Vector3(0.0, -0.35, 0.0), Vector3(24.0, 0.5, 10.0), Color(0.36, 0.10, 0.06), true)
+
+	# Glowing Lava Surface
+	var lava_mat := StandardMaterial3D.new()
+	lava_mat.albedo_color = Color(0.98, 0.32, 0.09)
+	lava_mat.emission_enabled = true
+	lava_mat.emission = Color(0.99, 0.40, 0.08)
+	lava_mat.emission_energy_multiplier = 0.85
+	lava_mat.roughness = 0.45
+
+	var lava_mesh := MeshInstance3D.new()
+	lava_mesh.name = "LavaFloorMesh"
+	var lbox := BoxMesh.new()
+	lbox.size = Vector3(22.0, 0.14, 8.2)
+	lava_mesh.mesh = lbox
+	lava_mesh.material_override = lava_mat
+	lava_mesh.position = Vector3(0.0, 0.02, 0.0)
+	arena.add_child(lava_mesh)
+	_lava_meshes.append(lava_mesh)
+
+	for i in range(8):
+		var bx := -7.5 + float(i) * 2.1
+		var bz := -1.9 if i % 2 == 0 else 1.8
+		var bubble := _add_sphere(arena, "LavaBubble_%d" % i, Vector3(bx, 0.06, bz), 0.36, Color(1.0, 0.65, 0.14), false)
+		bubble.scale = Vector3(1.25, 0.42, 1.25)
+		_lava_meshes.append(bubble)
+
+	# Lava Hazard Trigger
+	_lava_area = Area3D.new()
+	_lava_area.name = "LavaHazardTrigger"
+	_lava_area.position = Vector3(0.0, 0.12, 0.0)
+	_lava_area.monitoring = true
+	_lava_area.monitorable = false
+	var lcol := CollisionShape3D.new()
+	var lshape := BoxShape3D.new()
+	lshape.size = Vector3(21.6, 0.42, 7.8)
+	lcol.shape = lshape
+	_lava_area.add_child(lcol)
+	arena.add_child(_lava_area)
+
+	# Perimeter invisible walls
+	_add_invisible_wall(arena, "BackWall", Vector3(0.0, 4.0, -3.75), Vector3(22.0, 10.0, 0.5))
+	_add_invisible_wall(arena, "FrontWall", Vector3(0.0, 4.0, 3.75), Vector3(22.0, 10.0, 0.5))
+	_add_invisible_wall(arena, "LeftWall", Vector3(-10.5, 4.0, 0.0), Vector3(0.5, 10.0, 9.0))
+	_add_invisible_wall(arena, "RightWall", Vector3(10.5, 4.0, 0.0), Vector3(0.5, 10.0, 9.0))
+
+	# Tier 1: Safe Starting & Finish Decks
+	_add_box(arena, "StartDeck", Vector3(-7.8, 0.30, 0.0), Vector3(3.2, 0.6, 4.2), Color(0.42, 0.78, 0.38), true)
+	_add_box(arena, "MidSteppingA", Vector3(-4.2, 0.45, 1.2), Vector3(2.2, 0.6, 2.2), Color(0.80, 0.60, 0.36), true)
+	_add_box(arena, "MidSteppingB", Vector3(-1.2, 0.58, -1.2), Vector3(2.4, 0.75, 2.2), Color(0.80, 0.60, 0.36), true)
+	_add_box(arena, "EastDeck", Vector3(7.6, 0.48, 0.0), Vector3(3.0, 0.7, 4.0), Color(0.42, 0.78, 0.38), true)
+
+	# Tier 2: Mid-High Playground Platforms
+	_add_box(arena, "HighLeftTower", Vector3(-4.0, 1.45, -1.3), Vector3(2.5, 0.38, 2.2), Color(0.32, 0.66, 0.92), true)
+	_add_box(arena, "HighCenterDeck", Vector3(2.2, 1.65, 0.9), Vector3(2.8, 0.38, 2.4), Color(0.96, 0.58, 0.28), true)
+	_add_box(arena, "HighEastTower", Vector3(7.5, 2.15, -1.2), Vector3(2.6, 0.38, 2.2), Color(0.95, 0.76, 0.26), true)
+
+	# Tier 3: Top Sky Bridge & Moving Platform
+	_add_box(arena, "SkyBridgeTop", Vector3(2.0, 3.05, -1.1), Vector3(3.0, 0.34, 2.1), Color(0.62, 0.44, 0.88), true)
+
+	var mover := _add_moving_platform(arena, "MovingPlank", Vector3(4.8, 0.95, -0.2), Vector3(2.1, 0.32, 2.0), Color(0.32, 0.78, 0.58))
+	_moving_platforms.append({
+		"node": mover,
+		"base_pos": Vector3(4.8, 0.95, -0.2),
+		"amp": Vector3(0.0, 0.0, 1.5),
+		"speed": 2.2,
+		"phase": 0.0,
+	})
+
+	# Spring-Rider Frogs!
+	_build_spring_frog(arena, "FrogStart", Vector3(-6.8, 0.62, -1.2), 12.6)
+	_build_spring_frog(arena, "FrogMid", Vector3(-1.2, 0.96, -1.2), 13.4)
+	_build_spring_frog(arena, "FrogEast", Vector3(7.5, 0.84, 1.1), 13.2)
+
+
+func _spawn_characters() -> void:
+	var active_id := String(GameState.active_character)
+	if active_id.is_empty():
+		active_id = "bluey"
+
+	_player = CharacterBody3D.new()
+	_player.set_script(PLAYER_SCRIPT)
+	_player.name = "Player"
+	_player.position = START_POS
+	_player.set("character_id", active_id)
+	_player.set("bounds_min", Vector3(-10.0, -1.0, -3.4))
+	_player.set("bounds_max", Vector3(10.0, 12.0, 3.4))
+	add_child(_player)
+
+	if _camera != null:
+		_camera.set("target_path", _camera.get_path_to(_player))
+		if _camera.has_method("snap_to_target"):
+			_camera.call("snap_to_target")
+
+	var companion_id := "bingo" if active_id != "bingo" else "bluey"
+	_companion = CharacterBody3D.new()
+	_companion.set_script(COMPANION_SCRIPT)
+	_companion.name = "Companion"
+	_companion.position = START_POS + Vector3(-1.1, 0.0, 0.8)
+	_companion.set("character_id", companion_id)
+	add_child(_companion)
+	_companion.set("target_player_path", _companion.get_path_to(_player))
+
+
+func _spawn_star_wave() -> void:
+	for s in _star_nodes:
+		if is_instance_valid(s):
+			s.queue_free()
+	_star_nodes.clear()
+
+	var star_positions := [
+		Vector3(-4.2, 1.05, 1.2),
+		Vector3(-4.0, 2.0, -1.3),
+		Vector3(2.2, 2.2, 0.9),
+		Vector3(2.0, 3.6, -1.1),
+		Vector3(7.5, 2.7, -1.2),
+	]
+	_stars_remaining = star_positions.size()
+
+	for i in range(star_positions.size()):
+		var star: Area3D = INTERACTABLE_SCRIPT.new()
+		star.name = "StarCheckpoint_%d" % i
+		star.position = star_positions[i]
+		star.set("interact_id", "star_%d" % i)
+		star.set("show_objective_arrow", false)
+		star.set("show_prompt_badge", false)
+		star.set("auto_pickup", true)
+		star.set("one_shot", true)
+		star.set("trigger_radius", 1.15)
+		star.add_child(_build_star_mesh())
+		star.connect("interacted", _on_star_collected.bind(star))
+		add_child(star)
+		_star_nodes.append(star)
+
+
+func _on_star_collected(_by_player: Node, star: Area3D) -> void:
+	if _round_ending:
+		return
+	score += 10 * wave
+	streak += 1
+	_stars_remaining = maxi(0, _stars_remaining - 1)
+	AudioManager.play_sfx("pickup")
+
+	if is_instance_valid(star):
+		star.queue_free()
+
+	if score > best_score:
+		best_score = score
+		GameState.record_minigame_score("ground_is_lava", best_score)
+
+	if _stars_remaining <= 0:
+		wave += 1
+		score += 25
+		if score > best_score:
+			best_score = score
+			GameState.record_minigame_score("ground_is_lava", best_score)
+		SaveSync.sync_with_cloud()
+		AudioManager.play_sfx("fanfare")
+		GameState.mark_objective_item("clear_wave")
+		GameState.emit_subtitle(
+			"Bingo",
+			"Onda completa! Mais estrelas brilhantes!",
+			"Wave cleared! More shiny stars!",
+			2.6
+		)
+		_spawn_star_wave()
+
+	_refresh_hud_texts()
+
+
+func _check_spring_frogs() -> void:
+	if _frog_cooldown > 0.0:
+		return
+	for pad in _spring_frogs:
+		var area: Area3D = pad.get("area", null)
+		if is_instance_valid(area) and area.overlaps_body(_player) and _player.velocity.y <= 1.0:
+			_frog_cooldown = 0.28
+			_player.velocity.y = float(pad.get("bounce_velocity", 13.0))
+			AudioManager.play_sfx("jump")
+			AudioManager.play_sfx("bop")
+			var vis: Node3D = pad.get("visual", null)
+			if is_instance_valid(vis):
+				var tw := create_tween()
+				tw.tween_property(vis, "scale", Vector3(1.18, 0.72, 1.18), 0.08)
+				tw.tween_property(vis, "scale", Vector3.ONE, 0.14)
+			break
+
+
+func _check_lava_touch() -> void:
+	if not is_instance_valid(_lava_area):
+		return
+	if _lava_area.overlaps_body(_player) and _player.global_position.y < 0.34:
+		_round_ending = true
+		_reset_timer = RESET_DELAY
+		AudioManager.play_sfx("oops")
+		GameState.emit_subtitle(
+			"Bluey",
+			"Pare, você está na lava!",
+			"Stop, you're in the lava!",
+			2.4
+		)
+		if score > 0:
+			GameState.record_minigame_score("ground_is_lava", score)
+			best_score = maxi(best_score, int(GameState.minigame_high_scores.get("ground_is_lava", 0)))
+			SaveSync.sync_with_cloud()
+		_refresh_hud_texts()
+
+
+func _reset_to_start() -> void:
+	_round_ending = false
+	score = 0
+	streak = 0
+	wave = 1
+	_player.global_position = START_POS
+	_player.velocity = Vector3.ZERO
+	if is_instance_valid(_companion):
+		_companion.global_position = START_POS + Vector3(-1.1, 0.0, 0.8)
+		_companion.velocity = Vector3.ZERO
+	_spawn_star_wave()
+	_refresh_hud_texts()
+
+
+func _load_shared_hud() -> void:
+	var hud_path := "res://scenes/ui/hud_overlay.tscn"
+	if ResourceLoader.exists(hud_path):
+		var packed := load(hud_path) as PackedScene
+		if packed != null:
+			add_child(packed.instantiate())
+
+
+func _build_minigame_hud() -> void:
+	_hud_layer = CanvasLayer.new()
+	_hud_layer.name = "GroundIsLavaHUD"
+	_hud_layer.layer = 15
+	add_child(_hud_layer)
+
+	var top_bar := HBoxContainer.new()
+	top_bar.anchor_left = 0.5
+	top_bar.anchor_right = 0.5
+	top_bar.anchor_top = 0.0
+	top_bar.offset_left = -380.0
+	top_bar.offset_right = 380.0
+	top_bar.offset_top = 16.0
+	top_bar.offset_bottom = 78.0
+	top_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_bar.add_theme_constant_override("separation", 12)
+	_hud_layer.add_child(top_bar)
+
+	var pill := PanelContainer.new()
+	var pill_style := StyleBoxFlat.new()
+	pill_style.bg_color = Color(0.14, 0.22, 0.42, 0.90)
+	pill_style.corner_radius_top_left = 22
+	pill_style.corner_radius_top_right = 22
+	pill_style.corner_radius_bottom_left = 22
+	pill_style.corner_radius_bottom_right = 22
+	pill_style.content_margin_left = 18
+	pill_style.content_margin_right = 18
+	pill_style.content_margin_top = 8
+	pill_style.content_margin_bottom = 8
+	pill_style.border_width_left = 2
+	pill_style.border_width_right = 2
+	pill_style.border_width_top = 2
+	pill_style.border_width_bottom = 2
+	pill_style.border_color = Color(0.98, 0.55, 0.22)
+	pill.add_theme_stylebox_override("panel", pill_style)
+	top_bar.add_child(pill)
+
+	var pill_row := HBoxContainer.new()
+	pill_row.add_theme_constant_override("separation", 16)
+	pill.add_child(pill_row)
+
+	_score_label = Label.new()
+	_score_label.add_theme_font_size_override("font_size", 22)
+	_score_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.28))
+	pill_row.add_child(_score_label)
+
+	_streak_label = Label.new()
+	_streak_label.add_theme_font_size_override("font_size", 20)
+	_streak_label.add_theme_color_override("font_color", Color(0.55, 0.95, 0.72))
+	pill_row.add_child(_streak_label)
+
+	_best_label = Label.new()
+	_best_label.add_theme_font_size_override("font_size", 20)
+	_best_label.add_theme_color_override("font_color", Color(0.92, 0.97, 1.0))
+	pill_row.add_child(_best_label)
+
+	_stickers_btn = _make_hud_button(Color(0.20, 0.46, 0.82))
+	_stickers_btn.pressed.connect(_on_stickers_pressed)
+	top_bar.add_child(_stickers_btn)
+
+	_menu_btn = _make_hud_button(Color(0.86, 0.36, 0.28))
+	_menu_btn.pressed.connect(_on_menu_pressed)
+	top_bar.add_child(_menu_btn)
+
+	_hint_label = Label.new()
+	_hint_label.anchor_left = 0.5
+	_hint_label.anchor_right = 0.5
+	_hint_label.anchor_top = 0.0
+	_hint_label.offset_left = -320.0
+	_hint_label.offset_right = 320.0
+	_hint_label.offset_top = 84.0
+	_hint_label.offset_bottom = 114.0
+	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint_label.add_theme_font_size_override("font_size", 17)
+	_hint_label.add_theme_color_override("font_color", Color.WHITE)
+	_hint_label.add_theme_color_override("font_shadow_color", Color(0.12, 0.14, 0.24, 0.85))
+	_hint_label.add_theme_constant_override("shadow_offset_x", 2)
+	_hint_label.add_theme_constant_override("shadow_offset_y", 2)
+	_hud_layer.add_child(_hint_label)
+
+
+func _make_hud_button(bg: Color) -> Button:
+	var btn := Button.new()
+	btn.add_theme_font_size_override("font_size", 18)
+	btn.add_theme_color_override("font_color", Color.WHITE)
+	var st := StyleBoxFlat.new()
+	st.bg_color = bg
+	st.corner_radius_top_left = 16
+	st.corner_radius_top_right = 16
+	st.corner_radius_bottom_left = 16
+	st.corner_radius_bottom_right = 16
+	st.content_margin_left = 14
+	st.content_margin_right = 14
+	st.content_margin_top = 8
+	st.content_margin_bottom = 8
+	btn.add_theme_stylebox_override("normal", st)
+	var st_hover := st.duplicate() as StyleBoxFlat
+	st_hover.bg_color = bg.lightened(0.12)
+	btn.add_theme_stylebox_override("hover", st_hover)
+	return btn
+
+
+func _on_stickers_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
+	SceneRouter.open_sticker_book()
+
+
+func _on_menu_pressed() -> void:
+	AudioManager.play_sfx("ui_click")
+	if score > 0:
+		GameState.record_minigame_score("ground_is_lava", score)
+		SaveSync.sync_with_cloud()
+	SceneRouter.goto_main_menu()
+
+
+func _on_language_changed(_lang: String) -> void:
+	_refresh_objective()
+	_refresh_hud_texts()
+
+
+func _refresh_objective() -> void:
+	GameState.set_objective(
+		"O Chão é Lava — Pegue Estrelas!",
+		"Ground is Lava — Collect Stars!",
+		[{"id": "clear_wave", "icon": "star", "done": wave > 1}]
+	)
+
+
+func _refresh_hud_texts() -> void:
+	if _score_label != null:
+		_score_label.text = GameState.tr_text("Pontos: %d" % score, "Score: %d" % score)
+	if _streak_label != null:
+		_streak_label.text = GameState.tr_text("Estrelas: %d" % streak, "Stars: %d" % streak)
+	if _best_label != null:
+		_best_label.text = GameState.tr_text("Recorde: %d" % best_score, "Best: %d" % best_score)
+	if _stickers_btn != null:
+		_stickers_btn.text = GameState.tr_text("Adesivos", "Stickers")
+	if _menu_btn != null:
+		_menu_btn.text = GameState.tr_text("Menu", "Menu")
+	if _hint_label != null:
+		_hint_label.text = GameState.tr_text(
+			"Pule nas plataformas e nos sapinhos de mola sem tocar na lava!",
+			"Jump across platforms & spring frogs without touching the lava!"
+		)
+
+
+func _build_spring_frog(parent: Node3D, frog_name: String, pos: Vector3, bounce_vel: float) -> void:
+	var frog_root := Node3D.new()
+	frog_root.name = frog_name
+	frog_root.position = pos
+	parent.add_child(frog_root)
+
+	_add_cylinder(frog_root, "Coil", Vector3(0.0, 0.14, 0.0), 0.16, 0.28, Color(0.76, 0.80, 0.84), false)
+	var body := _add_sphere(frog_root, "FrogSeat", Vector3(0.0, 0.36, 0.0), 0.40, Color(0.28, 0.80, 0.36), false)
+	body.scale = Vector3(1.15, 0.55, 1.0)
+	_add_sphere(frog_root, "EyeL", Vector3(0.18, 0.58, -0.15), 0.10, Color.WHITE, false)
+	_add_sphere(frog_root, "EyeR", Vector3(0.18, 0.58, 0.15), 0.10, Color.WHITE, false)
+
+	var area := Area3D.new()
+	area.name = frog_name + "_Trigger"
+	area.position = Vector3(0.0, 0.42, 0.0)
+	area.monitoring = true
+	area.monitorable = false
+	var col := CollisionShape3D.new()
+	var sph := SphereShape3D.new()
+	sph.radius = 0.72
+	col.shape = sph
+	area.add_child(col)
+	frog_root.add_child(area)
+
+	_spring_frogs.append({
+		"area": area,
+		"visual": frog_root,
+		"bounce_velocity": bounce_vel,
+	})
+
+
+func _build_star_mesh() -> Node3D:
+	var root := Node3D.new()
+	root.name = "StarVisual"
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(1.0, 0.86, 0.18)
+	gold.emission_enabled = true
+	gold.emission = Color(1.0, 0.78, 0.12)
+	gold.emission_energy_multiplier = 0.55
+
+	var b1 := MeshInstance3D.new()
+	var m1 := BoxMesh.new()
+	m1.size = Vector3(0.46, 0.46, 0.14)
+	b1.mesh = m1
+	b1.material_override = gold
+	root.add_child(b1)
+
+	var b2 := MeshInstance3D.new()
+	b2.mesh = m1
+	b2.rotation_degrees.z = 45.0
+	b2.material_override = gold
+	root.add_child(b2)
+	return root
+
+
+func _add_moving_platform(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, color: Color) -> AnimatableBody3D:
+	var body := AnimatableBody3D.new()
+	body.name = node_name
+	body.position = pos
+	parent.add_child(body)
+
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	col.shape = shape
+	body.add_child(col)
+
+	var mi := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	mi.mesh = box
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.82
+	mi.material_override = mat
+	body.add_child(mi)
+	return body
+
+
+func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, color: Color, has_collision: bool) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	var box := BoxMesh.new()
+	box.size = size
+	mi.mesh = box
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.84
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+
+	if has_collision:
+		var body := StaticBody3D.new()
+		body.name = node_name + "_Body"
+		body.position = pos
+		var col := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = size
+		col.shape = shape
+		body.add_child(col)
+		parent.add_child(body)
+	return mi
+
+
+func _add_cylinder(parent: Node3D, node_name: String, pos: Vector3, radius: float, height: float, color: Color, has_collision: bool) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = radius
+	cyl.bottom_radius = radius
+	cyl.height = height
+	cyl.radial_segments = 16
+	mi.mesh = cyl
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.84
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+	if has_collision:
+		var body := StaticBody3D.new()
+		body.name = node_name + "_Body"
+		body.position = pos
+		var col := CollisionShape3D.new()
+		var shape := CylinderShape3D.new()
+		shape.radius = radius
+		shape.height = height
+		col.shape = shape
+		body.add_child(col)
+		parent.add_child(body)
+	return mi
+
+
+func _add_sphere(parent: Node3D, node_name: String, pos: Vector3, radius: float, color: Color, has_collision: bool) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	var sph := SphereMesh.new()
+	sph.radius = radius
+	sph.height = radius * 2.0
+	mi.mesh = sph
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.80
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+	if has_collision:
+		var body := StaticBody3D.new()
+		body.name = node_name + "_Body"
+		body.position = pos
+		var col := CollisionShape3D.new()
+		var shape := SphereShape3D.new()
+		shape.radius = radius
+		col.shape = shape
+		body.add_child(col)
+		parent.add_child(body)
+	return mi
+
+
+func _add_invisible_wall(parent: Node3D, node_name: String, pos: Vector3, size: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.name = node_name
+	body.position = pos
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	col.shape = shape
+	body.add_child(col)
+	parent.add_child(body)
