@@ -4,6 +4,13 @@ const SKY_BLUE := Color(0.35, 0.74, 0.94)
 const SKY_LIGHT := Color(0.55, 0.84, 0.98)
 const NAVY := Color(0.11, 0.24, 0.42)
 
+const EP_BG := {
+	"ep1_holidays": "res://assets/art/bg_heeler_playroom.png",
+	"ep2_rescue": "res://assets/art/bg_playground.png",
+	"ep3_chattermax": "res://assets/art/bg_backyard.png",
+	"ep4_treasure": "res://assets/art/bg_creek.png",
+}
+
 var _ep_id: String = "ep1_holidays"
 var _title_pt: String = "FÉRIAS!"
 var _title_en: String = "HOLIDAYS!"
@@ -17,6 +24,7 @@ var _transitioning: bool = false
 var _intro_label: Label
 var _title_label: Label
 var _hint_label: Label
+var _chattermax_sprite: TextureRect
 
 
 func _ready() -> void:
@@ -40,6 +48,9 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_elapsed += delta
 	queue_redraw()
+	if is_instance_valid(_chattermax_sprite) and _chattermax_sprite.visible:
+		_chattermax_sprite.position.y = (size.y * 0.47 - 95.0) + sin(_elapsed * 3.0) * 14.0
+		_chattermax_sprite.rotation = sin(_elapsed * 4.5) * 0.06
 	if not _transitioning and _elapsed >= _auto_advance_sec:
 		_advance()
 
@@ -59,8 +70,8 @@ func _input(event: InputEvent) -> void:
 
 func _draw() -> void:
 	var sz := size
-	draw_rect(Rect2(Vector2.ZERO, sz), SKY_BLUE)
-	draw_circle(Vector2(sz.x * 0.5, sz.y * 0.52), sz.y * 0.48, SKY_LIGHT)
+	draw_rect(Rect2(Vector2.ZERO, sz), Color(SKY_BLUE.r, SKY_BLUE.g, SKY_BLUE.b, 0.84))
+	draw_circle(Vector2(sz.x * 0.5, sz.y * 0.52), sz.y * 0.46, Color(SKY_LIGHT.r, SKY_LIGHT.g, SKY_LIGHT.b, 0.72))
 
 	for i in 4:
 		var cx := fmod(180.0 + i * 360.0 + _elapsed * 16.0, sz.x + 260.0) - 130.0
@@ -92,8 +103,7 @@ func _draw_episode_icon(center: Vector2) -> void:
 			draw_circle(center + Vector2(-24.0, -26.0), 18.0, Color(1.0, 0.68, 0.65, 0.78))
 			draw_circle(center + Vector2(-34.0, -40.0), 7.0, Color(1.0, 1.0, 1.0, 0.85))
 		"crown":
-			# Golden Princess Tiara / Crown for Ep. 2: Resgate!
-			draw_circle(center, 90.0, Color(1.0, 0.95, 0.70, 0.35))
+			draw_circle(center, 94.0, Color(1.0, 0.95, 0.70, 0.42))
 			var crown_border := PackedVector2Array([
 				center + Vector2(-78, 42),
 				center + Vector2(-88, -36),
@@ -119,42 +129,10 @@ func _draw_episode_icon(center: Vector2) -> void:
 			draw_circle(center + Vector2(80, -32), 8.0, Color(0.32, 0.74, 0.94))
 			draw_circle(center + Vector2(0, 12), 11.0, Color(0.94, 0.30, 0.56))
 		"chattermax":
-			# Colorful Chattermax owl-toy face for Ep. 3: Chattermax!
-			# Crest feathers
-			draw_colored_polygon(PackedVector2Array([
-				center + Vector2(-18, -56),
-				center + Vector2(-36, -98),
-				center + Vector2(-4, -68),
-			]), Color(0.96, 0.76, 0.22))
-			draw_colored_polygon(PackedVector2Array([
-				center + Vector2(-6, -64),
-				center + Vector2(0, -106),
-				center + Vector2(14, -64),
-			]), Color(0.28, 0.78, 0.78))
-			draw_colored_polygon(PackedVector2Array([
-				center + Vector2(6, -68),
-				center + Vector2(36, -98),
-				center + Vector2(20, -56),
-			]), Color(0.94, 0.34, 0.66))
-			# Head & Belly
-			draw_circle(center + Vector2(0, 4), 78.0, Color(0.56, 0.16, 0.44))
-			draw_circle(center + Vector2(0, 4), 72.0, Color(0.88, 0.28, 0.58))
-			draw_circle(center + Vector2(0, 32), 42.0, Color(0.32, 0.76, 0.82))
-			# Big wide Chattermax eyes
-			draw_circle(center + Vector2(-28, -14), 24.0, Color.WHITE)
-			draw_circle(center + Vector2(28, -14), 24.0, Color.WHITE)
-			draw_circle(center + Vector2(-26, -14), 10.0, Color(0.10, 0.12, 0.18))
-			draw_circle(center + Vector2(26, -14), 10.0, Color(0.10, 0.12, 0.18))
-			draw_circle(center + Vector2(-22, -18), 4.0, Color.WHITE)
-			draw_circle(center + Vector2(30, -18), 4.0, Color.WHITE)
-			# Yellow beak
-			draw_colored_polygon(PackedVector2Array([
-				center + Vector2(-16, 4),
-				center + Vector2(16, 4),
-				center + Vector2(0, 28),
-			]), Color(0.98, 0.80, 0.20))
+			draw_circle(center, 96.0, Color(1.0, 0.96, 0.98, 0.75))
+			draw_arc(center, 96.0, 0.0, TAU, 48, Color(0.88, 0.32, 0.66), 5.0)
 		"xylophone", "treasure":
-			# Rainbow Magic Xylophone for Ep. 4: Tesouro!
+			draw_circle(center, 96.0, Color(1.0, 0.96, 0.82, 0.45))
 			var frame_col := Color(0.58, 0.34, 0.18)
 			draw_rect(Rect2(center.x - 102, center.y - 30, 204, 68), frame_col)
 			draw_rect(Rect2(center.x - 96, center.y - 24, 192, 56), Color(0.86, 0.64, 0.38))
@@ -172,7 +150,6 @@ func _draw_episode_icon(center: Vector2) -> void:
 				draw_rect(Rect2(kx, center.y - kh * 0.5, 22.0, kh), keys[k])
 				draw_circle(Vector2(kx + 11.0, center.y - kh * 0.5 + 10.0), 3.0, Color.WHITE)
 				draw_circle(Vector2(kx + 11.0, center.y + kh * 0.5 - 10.0), 3.0, Color.WHITE)
-			# Mallet
 			draw_line(center + Vector2(-38, -68), center + Vector2(36, -12), Color(0.92, 0.80, 0.58), 6.0)
 			draw_circle(center + Vector2(40, -10), 12.0, Color(0.94, 0.24, 0.24))
 		_:
@@ -181,6 +158,30 @@ func _draw_episode_icon(center: Vector2) -> void:
 
 
 func _build_ui() -> void:
+	# Subtle tinted background art behind the sky-blue title card
+	var bg_path := str(EP_BG.get(_ep_id, EP_BG["ep1_holidays"]))
+	if ResourceLoader.exists(bg_path):
+		var bg := TextureRect.new()
+		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bg.show_behind_parent = true
+		bg.texture = load(bg_path) as Texture2D
+		bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		bg.modulate = Color(1.0, 1.0, 1.0, 0.26)
+		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(bg)
+
+	if _icon_type == "chattermax" and ResourceLoader.exists("res://assets/sprites/char_chattermax.png"):
+		_chattermax_sprite = TextureRect.new()
+		_chattermax_sprite.size = Vector2(180, 180)
+		_chattermax_sprite.position = Vector2(700.0 - 90.0, 412.0 - 95.0)
+		_chattermax_sprite.pivot_offset = Vector2(90, 90)
+		_chattermax_sprite.texture = load("res://assets/sprites/char_chattermax.png") as Texture2D
+		_chattermax_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_chattermax_sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_chattermax_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_chattermax_sprite)
+
 	var vbox := VBoxContainer.new()
 	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER

@@ -1,9 +1,9 @@
 class_name ChattermaxHouseBuilder
 extends Node3D
 
-## Builds the procedural cel-shaded 2.5D Heeler House + Back Deck + Backyard diorama
-## for Episode 3 ("Chattermax!"), including Kitchen, Bathroom (rising bathtub water),
-## Living Room + Stairs, Upstairs Cupboard, Back Deck Flower/Tap, and Backyard Sprinklers.
+## Builds the Studio 2.5D Heeler House + Back Deck + Backyard diorama for Episode 3 ("Chattermax!"),
+## using BackdropDiorama painted backdrops, textured wood/grass/stone/water floors,
+## sprinkler water spray CPUParticles3D, and flower bloom sparkles.
 
 const FLOOR_Z_MIN := -3.5
 const FLOOR_Z_MAX := 3.5
@@ -13,12 +13,24 @@ var markers: Dictionary = {}
 var room_bounds: Dictionary = {}
 var refs: Dictionary = {}
 
+var _mat_wood: StandardMaterial3D
+var _mat_grass: StandardMaterial3D
+var _mat_stone: StandardMaterial3D
+var _mat_water: StandardMaterial3D
+
 
 func build_house() -> Dictionary:
 	_clear_children()
 	markers.clear()
 	room_bounds.clear()
 	refs.clear()
+
+	_mat_wood = BackdropDiorama.make_textured_floor_material("wood")
+	_mat_grass = BackdropDiorama.make_textured_floor_material("grass")
+	_mat_stone = BackdropDiorama.make_textured_floor_material("stone")
+	_mat_water = BackdropDiorama.make_textured_floor_material("water")
+	_mat_water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_mat_water.albedo_color = Color(0.70, 0.92, 1.0, 0.80)
 
 	_build_environment_lighting()
 	_build_kitchen()
@@ -46,20 +58,23 @@ func _build_environment_lighting() -> void:
 	env_node.name = "WorldEnvironment"
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.52, 0.82, 0.98)
+	env.background_color = Color(0.55, 0.84, 0.98)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.98, 0.96, 0.92)
-	env.ambient_light_energy = 0.75
+	env.ambient_light_energy = 0.78
 	env_node.environment = env
 	add_child(env_node)
 
 	var sun := DirectionalLight3D.new()
 	sun.name = "SunLight"
 	sun.light_color = Color(1.0, 0.97, 0.88)
-	sun.light_energy = 1.15
+	sun.light_energy = 1.08
 	sun.shadow_enabled = true
-	sun.rotation_degrees = Vector3(-48.0, 26.0, 0.0)
+	sun.rotation_degrees = Vector3(-46.0, 26.0, 0.0)
 	add_child(sun)
+
+	var backdrop := BackdropDiorama.attach(self, "res://assets/art/bg_backyard.png", "backyard", -9.5)
+	refs["backdrop"] = backdrop
 
 
 func _build_kitchen() -> void:
@@ -69,8 +84,8 @@ func _build_kitchen() -> void:
 
 	room_bounds["kitchen"] = Rect2(-24.0, FLOOR_Z_MIN, 12.0, 7.0)
 
-	# Warm checkerboard-feel kitchen floor & pastel sage walls
-	_add_box(root, "Floor", Vector3(-18.0, -0.25, 0.0), Vector3(12.0, 0.5, 7.2), Color(0.92, 0.88, 0.78), true)
+	# Textured stone/tile floor & pastel sage walls
+	_add_box(root, "Floor", Vector3(-18.0, -0.25, 0.0), Vector3(12.0, 0.5, 7.2), Color(0.95, 0.92, 0.84), true, _mat_stone)
 	for ix in range(4):
 		for iz in range(2):
 			if (ix + iz) % 2 == 0:
@@ -84,12 +99,12 @@ func _build_kitchen() -> void:
 	_add_box(root, "Fridge", Vector3(-22.4, 1.25, -2.5), Vector3(1.3, 2.5, 1.1), Color(0.95, 0.96, 0.98), true)
 	_add_box(root, "FridgeHandle", Vector3(-21.9, 1.45, -1.92), Vector3(0.08, 0.55, 0.08), Color(0.70, 0.74, 0.80), false)
 	_add_box(root, "BackCounter", Vector3(-18.0, 0.48, -2.75), Vector3(5.8, 0.96, 1.1), Color(0.96, 0.92, 0.82), true)
-	_add_box(root, "CounterTop", Vector3(-18.0, 0.98, -2.75), Vector3(5.9, 0.08, 1.2), Color(0.76, 0.56, 0.36), false)
+	_add_box(root, "CounterTop", Vector3(-18.0, 0.98, -2.75), Vector3(5.9, 0.08, 1.2), Color(0.76, 0.56, 0.36), false, _mat_wood)
 
 	# Reachable Kitchen Island with Strawberry Bowl
 	_add_box(root, "KitchenIsland", Vector3(-17.8, 0.36, -0.4), Vector3(2.0, 0.72, 1.25), Color(0.96, 0.92, 0.82), true)
-	_add_box(root, "IslandTop", Vector3(-17.8, 0.74, -0.4), Vector3(2.1, 0.08, 1.35), Color(0.78, 0.58, 0.38), false)
-	_add_box(root, "KitchenTable", Vector3(-14.3, 0.38, 1.4), Vector3(2.0, 0.76, 1.3), Color(0.78, 0.57, 0.36), true)
+	_add_box(root, "IslandTop", Vector3(-17.8, 0.74, -0.4), Vector3(2.1, 0.08, 1.35), Color(0.78, 0.58, 0.38), false, _mat_wood)
+	_add_box(root, "KitchenTable", Vector3(-14.3, 0.38, 1.4), Vector3(2.0, 0.76, 1.3), Color(0.78, 0.57, 0.36), true, _mat_wood)
 	_add_window(root, "KitchenWindow", Vector3(-17.8, 1.95, -3.4))
 
 	markers["kitchen_center"] = Vector3(-18.0, 0.2, 1.0)
@@ -103,8 +118,8 @@ func _build_bathroom() -> void:
 
 	room_bounds["bathroom"] = Rect2(-12.0, FLOOR_Z_MIN, 12.0, 7.0)
 
-	# Aqua tiled floor & soft sky-blue walls
-	_add_box(root, "Floor", Vector3(-6.0, -0.25, 0.0), Vector3(12.0, 0.5, 7.2), Color(0.84, 0.93, 0.96), true)
+	# Aqua textured stone-tile floor & soft sky-blue walls
+	_add_box(root, "Floor", Vector3(-6.0, -0.25, 0.0), Vector3(12.0, 0.5, 7.2), Color(0.84, 0.93, 0.96), true, _mat_stone)
 	_add_box(root, "BackWall", Vector3(-6.0, 1.7, -3.55), Vector3(12.0, 3.4, 0.25), Color(0.78, 0.91, 0.98), true)
 	_add_wall_divider_with_arch(root, "BathroomArch", 0.0, 0.0, 3.4, Color(0.78, 0.91, 0.98))
 
@@ -123,17 +138,13 @@ func _build_bathroom() -> void:
 	_add_box(tub, "TubWallRight", Vector3(1.32, 0.45, 0.0), Vector3(0.16, 0.78, 1.6), Color(0.98, 0.98, 0.99), true)
 	_add_box(tub, "TubRim", Vector3(0.0, 0.86, 0.72), Vector3(2.88, 0.08, 0.24), Color(0.88, 0.94, 0.98), false)
 
-	# Rising Water Mesh inside the tub
+	# Rising Textured Water Mesh inside the tub
 	var water_mesh := MeshInstance3D.new()
 	water_mesh.name = "BathWater"
 	var wbox := BoxMesh.new()
 	wbox.size = Vector3(2.44, 0.56, 1.24)
 	water_mesh.mesh = wbox
-	var wmat := StandardMaterial3D.new()
-	wmat.albedo_color = Color(0.26, 0.76, 0.98, 0.78)
-	wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	wmat.roughness = 0.18
-	water_mesh.material_override = wmat
+	water_mesh.material_override = _mat_water
 	water_mesh.position = Vector3(0.0, 0.24, 0.0)
 	water_mesh.scale = Vector3(1.0, 0.05, 1.0)
 	tub.add_child(water_mesh)
@@ -164,8 +175,8 @@ func _build_living_room() -> void:
 
 	room_bounds["living_room"] = Rect2(0.0, FLOOR_Z_MIN, 12.0, 7.0)
 
-	# Warm timber floor & cream/butter walls
-	_add_box(root, "Floor", Vector3(6.0, -0.25, 0.0), Vector3(12.0, 0.5, 7.2), Color(0.84, 0.67, 0.46), true)
+	# Textured timber floor & cream/butter walls
+	_add_box(root, "Floor", Vector3(6.0, -0.25, 0.0), Vector3(12.0, 0.5, 7.2), Color(0.84, 0.67, 0.46), true, _mat_wood)
 	_add_box(root, "BackWall", Vector3(6.0, 1.7, -3.55), Vector3(12.0, 3.4, 0.25), Color(0.98, 0.94, 0.78), true)
 	_add_wall_divider_with_arch(root, "DeckDoorway", 12.0, 0.0, 3.4, Color(0.98, 0.94, 0.78))
 
@@ -173,10 +184,10 @@ func _build_living_room() -> void:
 	_add_box(root, "SofaBase", Vector3(2.8, 0.35, -1.8), Vector3(3.0, 0.7, 1.3), Color(0.92, 0.50, 0.34), true)
 	_add_box(root, "SofaBack", Vector3(2.8, 0.90, -2.32), Vector3(3.0, 0.9, 0.32), Color(0.88, 0.45, 0.30), true)
 	_add_cylinder(root, "LivingRug", Vector3(3.2, 0.02, 0.9), 2.0, 0.03, Color(0.95, 0.88, 0.72), false)
-	_add_box(root, "CoffeeTable", Vector3(3.2, 0.25, 0.9), Vector3(1.4, 0.45, 0.85), Color(0.65, 0.46, 0.28), true)
+	_add_box(root, "CoffeeTable", Vector3(3.2, 0.25, 0.9), Vector3(1.4, 0.45, 0.85), Color(0.65, 0.46, 0.28), true, _mat_wood)
 
 	# Bookshelf / TV stand
-	_add_box(root, "MediaStand", Vector3(8.8, 0.38, 2.3), Vector3(2.0, 0.76, 0.8), Color(0.64, 0.45, 0.29), true)
+	_add_box(root, "MediaStand", Vector3(8.8, 0.38, 2.3), Vector3(2.0, 0.76, 0.8), Color(0.64, 0.45, 0.29), true, _mat_wood)
 	_add_box(root, "TVScreen", Vector3(8.8, 1.05, 2.3), Vector3(1.3, 0.75, 0.12), Color(0.18, 0.22, 0.30), false)
 
 	_add_window(root, "LivingWindow", Vector3(3.2, 1.95, -3.4))
@@ -200,10 +211,10 @@ func _build_upstairs_hallway() -> void:
 
 	room_bounds["upstairs_hallway"] = Rect2(0.0, FLOOR_Z_MIN, 12.0, 7.0)
 
-	# Split floor slabs so the stairwell (x = 5.0..11.2, z = -3.1..-1.0) stays open
-	_add_box(root, "UpstairsFloorLeft", Vector3(2.5, UPSTAIRS_Y - 0.18, 0.0), Vector3(5.0, 0.36, 7.2), Color(0.88, 0.76, 0.56), true)
-	_add_box(root, "UpstairsFloorFront", Vector3(8.5, UPSTAIRS_Y - 0.18, 1.3), Vector3(7.0, 0.36, 4.4), Color(0.88, 0.76, 0.56), true)
-	_add_box(root, "UpstairsLanding", Vector3(11.4, UPSTAIRS_Y - 0.18, -2.2), Vector3(1.2, 0.36, 2.6), Color(0.88, 0.76, 0.56), true)
+	# Split textured wood floor slabs so the stairwell stays open
+	_add_box(root, "UpstairsFloorLeft", Vector3(2.5, UPSTAIRS_Y - 0.18, 0.0), Vector3(5.0, 0.36, 7.2), Color(0.88, 0.76, 0.56), true, _mat_wood)
+	_add_box(root, "UpstairsFloorFront", Vector3(8.5, UPSTAIRS_Y - 0.18, 1.3), Vector3(7.0, 0.36, 4.4), Color(0.88, 0.76, 0.56), true, _mat_wood)
+	_add_box(root, "UpstairsLanding", Vector3(11.4, UPSTAIRS_Y - 0.18, -2.2), Vector3(1.2, 0.36, 2.6), Color(0.88, 0.76, 0.56), true, _mat_wood)
 
 	# Walls & Stairwell Safety Railing
 	_add_box(root, "UpstairsBackWall", Vector3(6.0, UPSTAIRS_Y + 1.6, -3.55), Vector3(12.0, 3.2, 0.25), Color(0.92, 0.90, 0.98), true)
@@ -220,11 +231,11 @@ func _build_upstairs_hallway() -> void:
 	cupboard.position = Vector3(2.3, UPSTAIRS_Y, -2.55)
 	root.add_child(cupboard)
 
-	_add_box(cupboard, "CupboardBack", Vector3(0.0, 1.15, -0.52), Vector3(1.8, 2.3, 0.14), Color(0.76, 0.58, 0.38), true)
-	_add_box(cupboard, "CupboardLeft", Vector3(-0.84, 1.15, 0.0), Vector3(0.14, 2.3, 1.1), Color(0.82, 0.63, 0.42), true)
-	_add_box(cupboard, "CupboardRight", Vector3(0.84, 1.15, 0.0), Vector3(0.14, 2.3, 1.1), Color(0.82, 0.63, 0.42), true)
-	_add_box(cupboard, "CupboardTop", Vector3(0.0, 2.25, 0.0), Vector3(1.88, 0.16, 1.16), Color(0.76, 0.58, 0.38), false)
-	_add_box(cupboard, "CupboardShelf", Vector3(0.0, 0.72, 0.0), Vector3(1.64, 0.10, 0.96), Color(0.88, 0.72, 0.50), false)
+	_add_box(cupboard, "CupboardBack", Vector3(0.0, 1.15, -0.52), Vector3(1.8, 2.3, 0.14), Color(0.76, 0.58, 0.38), true, _mat_wood)
+	_add_box(cupboard, "CupboardLeft", Vector3(-0.84, 1.15, 0.0), Vector3(0.14, 2.3, 1.1), Color(0.82, 0.63, 0.42), true, _mat_wood)
+	_add_box(cupboard, "CupboardRight", Vector3(0.84, 1.15, 0.0), Vector3(0.14, 2.3, 1.1), Color(0.82, 0.63, 0.42), true, _mat_wood)
+	_add_box(cupboard, "CupboardTop", Vector3(0.0, 2.25, 0.0), Vector3(1.88, 0.16, 1.16), Color(0.76, 0.58, 0.38), false, _mat_wood)
+	_add_box(cupboard, "CupboardShelf", Vector3(0.0, 0.72, 0.0), Vector3(1.64, 0.10, 0.96), Color(0.88, 0.72, 0.50), false, _mat_wood)
 
 	# Hinged Cupboard Door
 	var door_pivot := Node3D.new()
@@ -247,8 +258,8 @@ func _build_back_deck() -> void:
 
 	room_bounds["back_deck"] = Rect2(12.0, FLOOR_Z_MIN, 5.0, 7.0)
 
-	# Timber veranda deck + roof
-	_add_box(root, "VerandaDeck", Vector3(14.5, 0.0, 0.0), Vector3(5.0, 0.4, 7.2), Color(0.76, 0.56, 0.38), true)
+	# Textured timber veranda deck + roof
+	_add_box(root, "VerandaDeck", Vector3(14.5, 0.0, 0.0), Vector3(5.0, 0.4, 7.2), Color(0.76, 0.56, 0.38), true, _mat_wood)
 	_add_box(root, "VerandaRoof", Vector3(14.5, 3.25, 0.0), Vector3(5.2, 0.22, 7.2), Color(0.90, 0.42, 0.35), false)
 	for z_post in [-3.1, 3.1]:
 		_add_box(root, "VerandaPost_%s" % str(z_post), Vector3(16.7, 1.65, z_post), Vector3(0.22, 3.1, 0.22), Color(0.96, 0.94, 0.90), true)
@@ -269,7 +280,7 @@ func _build_back_deck() -> void:
 	_add_box(watering_can, "CanSpout", Vector3(0.24, 0.28, 0.18), Vector3(0.26, 0.08, 0.08), Color(0.98, 0.82, 0.24), false)
 	refs["watering_can"] = watering_can
 
-	# Flower Pot (Wilted -> Blooming)
+	# Flower Pot (Wilted -> Blooming + Sparkle CPUParticles3D)
 	var pot := Node3D.new()
 	pot.name = "FlowerPot"
 	pot.position = Vector3(15.0, 0.2, 1.0)
@@ -295,6 +306,12 @@ func _build_back_deck() -> void:
 		_add_sphere(bloomed, "Petal_%d" % i, Vector3(cos(ang) * 0.20, 0.98 + sin(ang) * 0.04, sin(ang) * 0.20), 0.12, Color(0.96, 0.36, 0.64), false)
 	refs["flower_bloomed"] = bloomed
 
+	var bloom_sparkles := _make_sparkle_particles(Color(1.0, 0.86, 0.32, 0.95), Color(0.98, 0.48, 0.72, 0.95))
+	bloom_sparkles.name = "BloomSparkles"
+	bloom_sparkles.position = Vector3(0.0, 0.85, 0.0)
+	pot.add_child(bloom_sparkles)
+	refs["bloom_sparkles"] = bloom_sparkles
+
 	markers["player_spawn"] = Vector3(14.5, 0.3, 0.6)
 	markers["companion_spawn"] = Vector3(13.3, 0.3, 0.9)
 	markers["deck_tap"] = Vector3(13.5, 0.3, -1.9)
@@ -308,10 +325,10 @@ func _build_backyard() -> void:
 
 	room_bounds["backyard"] = Rect2(17.0, FLOOR_Z_MIN, 17.0, 7.0)
 
-	# Lush sunny lawn
-	_add_box(root, "GrassLawn", Vector3(25.5, -0.25, 0.0), Vector3(17.5, 0.5, 8.0), Color(0.41, 0.78, 0.36), true)
-	_add_box(root, "BackFence", Vector3(25.5, 1.1, -3.8), Vector3(17.5, 2.2, 0.25), Color(0.75, 0.58, 0.39), true)
-	_add_box(root, "RightFence", Vector3(34.1, 1.1, 0.0), Vector3(0.3, 2.2, 8.0), Color(0.75, 0.58, 0.39), true)
+	# Lush textured grass lawn
+	_add_box(root, "GrassLawn", Vector3(25.5, -0.25, 0.0), Vector3(17.5, 0.5, 8.0), Color(0.41, 0.78, 0.36), true, _mat_grass)
+	_add_box(root, "BackFence", Vector3(25.5, 1.1, -3.8), Vector3(17.5, 2.2, 0.25), Color(0.75, 0.58, 0.39), true, _mat_wood)
+	_add_box(root, "RightFence", Vector3(34.1, 1.1, 0.0), Vector3(0.3, 2.2, 8.0), Color(0.75, 0.58, 0.39), true, _mat_wood)
 
 	# Poinciana Tree in far right
 	var tree := Node3D.new()
@@ -324,7 +341,7 @@ func _build_backyard() -> void:
 		var offset := Vector3(-1.1 + i * 0.75, 4.5 + (i % 2) * 0.4, 0.9)
 		_add_sphere(tree, "Blossom_%d" % i, offset, 0.58, Color(0.95, 0.30, 0.46), false)
 
-	# Dividing Garden Bushes Hedge at x = 24.5 (height = 1.78m so player needs the pushable bench to jump over!)
+	# Dividing Garden Bushes Hedge at x = 24.5
 	var hedge_top := Node3D.new()
 	hedge_top.name = "GardenBushesTop"
 	root.add_child(hedge_top)
@@ -343,8 +360,8 @@ func _build_backyard() -> void:
 		_add_sphere(bush_gate, "GateLeaf_%s" % str(gz), Vector3(0.0, 1.58, gz), 0.58, Color(0.30, 0.72, 0.34), false)
 	refs["bush_gate"] = bush_gate
 
-	# Dry Patio Pad where Uncle Rad stands safely
-	_add_cylinder(root, "RadPatioPad", Vector3(30.2, 0.03, 0.3), 1.45, 0.06, Color(0.88, 0.84, 0.74), false)
+	# Dry Stone Patio Pad where Uncle Rad stands safely
+	_add_cylinder(root, "RadPatioPad", Vector3(30.2, 0.03, 0.3), 1.45, 0.06, Color(0.88, 0.84, 0.74), false, _mat_stone)
 
 	# 3 Sprinklers (1 & 2 before bushes, 3 behind bushes)
 	var sprinkler_positions := [
@@ -382,7 +399,7 @@ func _build_sprinkler_node(node_name: String, pos: Vector3) -> Node3D:
 	sp.add_child(spray)
 
 	var wmat := StandardMaterial3D.new()
-	wmat.albedo_color = Color(0.45, 0.86, 1.0, 0.58)
+	wmat.albedo_color = Color(0.45, 0.86, 1.0, 0.52)
 	wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	wmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	for side in [-1.0, 1.0]:
@@ -396,7 +413,62 @@ func _build_sprinkler_node(node_name: String, pos: Vector3) -> Node3D:
 		jet.position = Vector3(side * 0.55, 0.45, 0.0)
 		jet.rotation.z = -side * 0.85
 		spray.add_child(jet)
+
+	# Sparkling Water Spray CPUParticles3D
+	var water_particles := CPUParticles3D.new()
+	water_particles.name = "WaterParticles"
+	water_particles.amount = 24
+	water_particles.lifetime = 0.85
+	water_particles.emitting = true
+	water_particles.position = Vector3(0.0, 0.32, 0.0)
+	var drop_mesh := SphereMesh.new()
+	drop_mesh.radius = 0.06
+	drop_mesh.height = 0.12
+	var drop_mat := StandardMaterial3D.new()
+	drop_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	drop_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	drop_mat.albedo_color = Color(0.58, 0.92, 1.0, 0.85)
+	drop_mesh.material = drop_mat
+	water_particles.mesh = drop_mesh
+	water_particles.direction = Vector3(0.0, 1.0, 0.0)
+	water_particles.spread = 52.0
+	water_particles.gravity = Vector3(0.0, -7.5, 0.0)
+	water_particles.initial_velocity_min = 2.6
+	water_particles.initial_velocity_max = 4.2
+	water_particles.scale_amount_min = 0.55
+	water_particles.scale_amount_max = 1.15
+	sp.add_child(water_particles)
+
 	return sp
+
+
+func _make_sparkle_particles(color_a: Color, color_b: Color) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = 22
+	p.lifetime = 0.9
+	p.one_shot = true
+	p.explosiveness = 0.85
+	p.emitting = false
+	var sph := SphereMesh.new()
+	sph.radius = 0.075
+	sph.height = 0.15
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = color_a
+	sph.material = mat
+	p.mesh = sph
+	var grad := Gradient.new()
+	grad.colors = PackedColorArray([color_a, color_b])
+	p.color_ramp = grad
+	p.direction = Vector3(0.0, 1.0, 0.0)
+	p.spread = 78.0
+	p.gravity = Vector3(0.0, -2.5, 0.0)
+	p.initial_velocity_min = 1.8
+	p.initial_velocity_max = 3.6
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.3
+	return p
 
 
 func _build_perimeter_walls() -> void:
@@ -431,7 +503,7 @@ func _build_stair_ramp(parent: Node3D, from_pos: Vector3, to_pos: Vector3, width
 	for i in range(step_count):
 		var t := (float(i) + 0.5) / float(step_count)
 		var step_pos := from_pos.lerp(to_pos, t)
-		_add_box(parent, "Step_%d" % i, step_pos + Vector3(0.0, -0.05, 0.0), Vector3(length / float(step_count) + 0.1, 0.16, width), Color(0.74, 0.53, 0.33), false)
+		_add_box(parent, "Step_%d" % i, step_pos + Vector3(0.0, -0.05, 0.0), Vector3(length / float(step_count) + 0.1, 0.16, width), Color(0.74, 0.53, 0.33), false, _mat_wood)
 
 
 func _add_wall_divider_with_arch(parent: Node3D, node_name: String, x_pos: float, y_base: float, height: float, color: Color) -> void:
@@ -452,13 +524,13 @@ func _add_window(parent: Node3D, node_name: String, pos: Vector3) -> void:
 	_add_box(win, "Glass", Vector3(0.0, 0.0, 0.03), Vector3(1.5, 1.05, 0.08), Color(0.66, 0.88, 0.99), false)
 
 
-func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, color: Color, has_collision: bool) -> MeshInstance3D:
+func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, color: Color, has_collision: bool, mat_override: Material = null) -> MeshInstance3D:
 	var mesh_inst := MeshInstance3D.new()
 	mesh_inst.name = node_name
 	var box := BoxMesh.new()
 	box.size = size
 	mesh_inst.mesh = box
-	mesh_inst.material_override = _make_toon_material(color)
+	mesh_inst.material_override = mat_override if mat_override != null else _make_toon_material(color)
 	mesh_inst.position = pos
 	parent.add_child(mesh_inst)
 
@@ -476,7 +548,7 @@ func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, co
 	return mesh_inst
 
 
-func _add_cylinder(parent: Node3D, node_name: String, pos: Vector3, radius: float, height: float, color: Color, has_collision: bool) -> MeshInstance3D:
+func _add_cylinder(parent: Node3D, node_name: String, pos: Vector3, radius: float, height: float, color: Color, has_collision: bool, mat_override: Material = null) -> MeshInstance3D:
 	var mesh_inst := MeshInstance3D.new()
 	mesh_inst.name = node_name
 	var cyl := CylinderMesh.new()
@@ -485,7 +557,7 @@ func _add_cylinder(parent: Node3D, node_name: String, pos: Vector3, radius: floa
 	cyl.height = height
 	cyl.radial_segments = 20
 	mesh_inst.mesh = cyl
-	mesh_inst.material_override = _make_toon_material(color)
+	mesh_inst.material_override = mat_override if mat_override != null else _make_toon_material(color)
 	mesh_inst.position = pos
 	parent.add_child(mesh_inst)
 

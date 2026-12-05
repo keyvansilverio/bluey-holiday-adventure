@@ -6,6 +6,11 @@ signal jumped()
 signal interacted_with(target: Node)
 signal push_attempted(pushable: Node, success: bool)
 
+const COYOTE_TIME := 0.12
+const JUMP_BUFFER_TIME := 0.12
+const ACCEL := 32.0
+const DECEL := 26.0
+
 @export var character_id: String = "bluey"
 @export var move_speed: float = 6.2
 @export var jump_velocity: float = 8.5
@@ -21,6 +26,10 @@ var current_push_target: Node = null
 var _visual: CharacterVisual
 var _interact_area: Area3D
 var _nearby_interactables: Array[Node] = []
+var _coyote_timer: float = 0.0
+var _jump_buffer_timer: float = 0.0
+var _was_on_floor: bool = true
+var _facing_right: bool = true
 
 
 func _ready() -> void:
@@ -40,10 +49,16 @@ func _physics_process(delta: float) -> void:
 	current_push_target = null
 	current_push_dir = Vector3.ZERO
 
-	if not is_on_floor():
-		velocity.y -= gravity * delta
-	else:
+	var floored := is_on_floor()
+	if floored:
+		if not _was_on_floor and velocity.y < -1.5 and _visual != null:
+			_visual.trigger_land_squash()
+		_coyote_timer = COYOTE_TIME
 		velocity.y = 0.0
+	else:
+		_coyote_timer = maxf(0.0, _coyote_timer - delta)
+		velocity.y -= gravity * delta
+	_was_on_floor = floored
 
 	var input_vec := Vector2.ZERO
 	if not movement_locked:
@@ -53,9 +68,18 @@ func _physics_process(delta: float) -> void:
 		if input_vec.length() > 1.0:
 			input_vec = input_vec.normalized()
 
-		if Input.is_action_just_pressed("jump") and is_on_floor():
+		if Input.is_action_just_pressed("jump"):
+			_jump_buffer_timer = JUMP_BUFFER_TIME
+		else:
+			_jump_buffer_timer = maxf(0.0, _jump_buffer_timer - delta)
+
+		if _jump_buffer_timer > 0.0 and _coyote_timer > 0.0:
+			_jump_buffer_timer = 0.0
+			_coyote_timer = 0.0
 			velocity.y = jump_velocity
 			jumped.emit()
+			if _visual != null:
+				_visual.trigger_jump_squash()
 			if has_node("/root/AudioManager"):
 				get_node("/root/AudioManager").play_sfx("jump")
 
@@ -68,19 +92,25 @@ func _physics_process(delta: float) -> void:
 		if Input.is_action_just_pressed("open_sticker_book"):
 			if has_node("/root/SceneRouter"):
 				get_node("/root/SceneRouter").open_sticker_book()
+	else:
+		_jump_buffer_timer = 0.0
 
-	velocity.x = input_vec.x * move_speed
-	velocity.z = input_vec.y * move_speed
+	var target_vx := input_vec.x * move_speed
+	var target_vz := input_vec.y * move_speed
+	var rate := ACCEL if input_vec.length_squared() > 0.01 else DECEL
+	velocity.x = move_toward(velocity.x, target_vx, rate * delta)
+	velocity.z = move_toward(velocity.z, target_vz, rate * delta)
 
 	move_and_slide()
 	_clamp_to_bounds()
 	_handle_push_collisions(input_vec)
 
+	if absf(input_vec.x) > 0.05:
+		_facing_right = input_vec.x >= 0.0
+
 	if _visual != null:
-		var flat_dir := Vector3(input_vec.x, 0.0, input_vec.y)
-		if flat_dir.length_squared() > 0.02:
-			_visual.set_facing_dir(flat_dir)
-		_visual.update_walk_anim(delta, Vector2(velocity.x, velocity.z).length(), not is_on_floor())
+		var flat_speed := Vector2(velocity.x, velocity.z).length()
+		_visual.update_motion(clampf(flat_speed / maxf(move_speed, 0.1), 0.0, 1.0), _facing_right, is_on_floor(), delta)
 
 
 func set_character(char_id: String) -> void:
@@ -172,10 +202,12 @@ func _ensure_visual() -> void:
 	for c in get_children():
 		if c is CharacterVisual:
 			_visual = c
+			_visual.name = "CharacterVisual"
 			_visual.set_character(character_id)
 			_visual.show_active_ring = true
 			return
 	_visual = CharacterVisual.new()
+	_visual.name = "CharacterVisual"
 	_visual.character_id = character_id
 	_visual.show_active_ring = true
 	add_child(_visual)

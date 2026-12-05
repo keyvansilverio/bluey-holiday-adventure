@@ -8,8 +8,16 @@ const FLOOR_Z_MIN := -3.5
 const FLOOR_Z_MAX := 3.5
 const NURSERY_Y := 3.4
 
+const BG_PLAYROOM_PATH := "res://assets/art/bg_heeler_playroom.png"
+const BG_BACKYARD_PATH := "res://assets/art/bg_backyard.png"
+
 var markers: Dictionary = {}
 var room_bounds: Dictionary = {}
+var backdrop: BackdropDiorama
+var _wood_mat: StandardMaterial3D
+var _grass_mat: StandardMaterial3D
+var _sand_mat: StandardMaterial3D
+var _stone_mat: StandardMaterial3D
 
 
 func build_house() -> Dictionary:
@@ -17,7 +25,11 @@ func build_house() -> Dictionary:
 	markers.clear()
 	room_bounds.clear()
 
-	_build_environment_lighting()
+	_wood_mat = BackdropDiorama.make_textured_floor_material("wood")
+	_grass_mat = BackdropDiorama.make_textured_floor_material("grass")
+	_sand_mat = BackdropDiorama.make_textured_floor_material("sand")
+	_stone_mat = BackdropDiorama.make_textured_floor_material("stone")
+
 	_build_parents_bedroom()
 	_build_playroom()
 	_build_living_room()
@@ -25,36 +37,19 @@ func build_house() -> Dictionary:
 	_build_backyard()
 	_build_perimeter_walls()
 
+	backdrop = BackdropDiorama.attach(self, BG_PLAYROOM_PATH, "house", -8.5)
+
 	return {
 		"markers": markers,
 		"room_bounds": room_bounds,
+		"backdrop": backdrop,
 	}
 
 
 func _clear_children() -> void:
+	backdrop = null
 	for child in get_children():
 		child.queue_free()
-
-
-func _build_environment_lighting() -> void:
-	var env_node := WorldEnvironment.new()
-	env_node.name = "WorldEnvironment"
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.54, 0.82, 0.98)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.98, 0.96, 0.92)
-	env.ambient_light_energy = 0.72
-	env_node.environment = env
-	add_child(env_node)
-
-	var sun := DirectionalLight3D.new()
-	sun.name = "SunLight"
-	sun.light_color = Color(1.0, 0.97, 0.88)
-	sun.light_energy = 1.15
-	sun.shadow_enabled = true
-	sun.rotation_degrees = Vector3(-48.0, 26.0, 0.0)
-	add_child(sun)
 
 
 func _build_parents_bedroom() -> void:
@@ -65,7 +60,7 @@ func _build_parents_bedroom() -> void:
 	room_bounds["parents_bedroom"] = Rect2(-24.0, FLOOR_Z_MIN, 12.0, 7.0)
 
 	# Warm hardwood floor & peach/cream back wall
-	_add_box(root, "Floor", Vector3(-18.0, -0.25, 0.0), Vector3(12.0, 0.5, 7.2), Color(0.82, 0.63, 0.43), true)
+	_add_box_mat(root, "Floor", Vector3(-18.0, -0.25, 0.0), Vector3(12.0, 0.5, 7.2), _wood_mat, true)
 	_add_box(root, "BackWall", Vector3(-18.0, 1.7, -3.55), Vector3(12.0, 3.4, 0.25), Color(0.98, 0.89, 0.78), true)
 	_add_box(root, "LeftWall", Vector3(-24.1, 1.7, 0.0), Vector3(0.3, 3.4, 7.2), Color(0.95, 0.84, 0.72), true)
 	_add_wall_divider_with_arch(root, "BedroomArch", -12.0, 0.0, 3.4, Color(0.98, 0.89, 0.78))
@@ -104,7 +99,7 @@ func _build_playroom() -> void:
 	room_bounds["playroom"] = Rect2(-12.0, FLOOR_Z_MIN, 14.0, 7.0)
 
 	# Buttercream walls + warm timber floor
-	_add_box(root, "Floor", Vector3(-5.0, -0.25, 0.0), Vector3(14.0, 0.5, 7.2), Color(0.86, 0.70, 0.49), true)
+	_add_box_mat(root, "Floor", Vector3(-5.0, -0.25, 0.0), Vector3(14.0, 0.5, 7.2), _wood_mat, true)
 	_add_box(root, "BackWall", Vector3(-5.0, 1.7, -3.55), Vector3(14.0, 3.4, 0.25), Color(0.99, 0.95, 0.74), true)
 	_add_wall_divider_with_arch(root, "PlayroomArch", 2.0, 0.0, 3.4, Color(0.99, 0.95, 0.74))
 
@@ -147,7 +142,7 @@ func _build_living_room() -> void:
 	room_bounds["living_room"] = Rect2(2.0, FLOOR_Z_MIN, 14.0, 7.0)
 
 	# Mint/cream walls & timber floor
-	_add_box(root, "Floor", Vector3(9.0, -0.25, 0.0), Vector3(14.0, 0.5, 7.2), Color(0.84, 0.67, 0.46), true)
+	_add_box_mat(root, "Floor", Vector3(9.0, -0.25, 0.0), Vector3(14.0, 0.5, 7.2), _wood_mat, true)
 	_add_box(root, "BackWall", Vector3(9.0, 1.7, -3.55), Vector3(14.0, 3.4, 0.25), Color(0.84, 0.94, 0.88), true)
 	_add_wall_divider_with_arch(root, "BackyardDoorway", 16.0, 0.0, 3.4, Color(0.84, 0.94, 0.88))
 
@@ -183,11 +178,11 @@ func _build_upstairs_nursery() -> void:
 
 	# Floor slab split so the stairwell (x = 8.5..14.8, z = -3.1..-1.0) stays open!
 	# Main Nursery Floor (left half: x = 2.0..8.5)
-	_add_box(root, "NurseryFloorLeft", Vector3(5.25, NURSERY_Y - 0.18, 0.0), Vector3(6.5, 0.36, 7.2), Color(0.88, 0.76, 0.56), true)
+	_add_box_mat(root, "NurseryFloorLeft", Vector3(5.25, NURSERY_Y - 0.18, 0.0), Vector3(6.5, 0.36, 7.2), _wood_mat, true)
 	# Front corridor past the stairwell (x = 8.5..16.0, z = -0.9..3.5)
-	_add_box(root, "NurseryFloorFront", Vector3(12.25, NURSERY_Y - 0.18, 1.3), Vector3(7.5, 0.36, 4.4), Color(0.88, 0.76, 0.56), true)
+	_add_box_mat(root, "NurseryFloorFront", Vector3(12.25, NURSERY_Y - 0.18, 1.3), Vector3(7.5, 0.36, 4.4), _wood_mat, true)
 	# Top landing at right of stairs (x = 14.5..16.0, z = -3.5..-0.9)
-	_add_box(root, "NurseryLanding", Vector3(15.25, NURSERY_Y - 0.18, -2.2), Vector3(1.5, 0.36, 2.6), Color(0.88, 0.76, 0.56), true)
+	_add_box_mat(root, "NurseryLanding", Vector3(15.25, NURSERY_Y - 0.18, -2.2), Vector3(1.5, 0.36, 2.6), _wood_mat, true)
 
 	# Soft pastel lavender/blue walls
 	_add_box(root, "NurseryBackWall", Vector3(9.0, NURSERY_Y + 1.6, -3.55), Vector3(14.0, 3.2, 0.25), Color(0.87, 0.89, 0.98), true)
@@ -226,7 +221,7 @@ func _build_backyard() -> void:
 	room_bounds["backyard"] = Rect2(16.0, FLOOR_Z_MIN, 18.0, 7.0)
 
 	# Veranda deck + gentle stairs to grass
-	_add_box(root, "VerandaDeck", Vector3(17.5, 0.0, 0.0), Vector3(3.0, 0.4, 7.2), Color(0.76, 0.56, 0.38), true)
+	_add_box_mat(root, "VerandaDeck", Vector3(17.5, 0.0, 0.0), Vector3(3.0, 0.4, 7.2), _wood_mat, true)
 	_add_box(root, "VerandaRoof", Vector3(17.5, 3.25, 0.0), Vector3(3.2, 0.22, 7.2), Color(0.90, 0.42, 0.35), false)
 	for z_post in [-3.1, 3.1]:
 		_add_box(root, "VerandaPost_%s" % str(z_post), Vector3(18.8, 1.65, z_post), Vector3(0.22, 3.1, 0.22), Color(0.96, 0.94, 0.90), true)
@@ -234,8 +229,10 @@ func _build_backyard() -> void:
 	# Gentle veranda ramp steps down to backyard grass
 	_build_stair_ramp(root, Vector3(20.4, 0.0, 0.0), Vector3(18.9, 0.2, 0.0), 4.6)
 
-	# Lush green backyard lawn
-	_add_box(root, "GrassLawn", Vector3(26.5, -0.25, 0.0), Vector3(15.5, 0.5, 8.0), Color(0.41, 0.78, 0.36), true)
+	# Lush textured backyard lawn & stone stepping path
+	_add_box_mat(root, "GrassLawn", Vector3(26.5, -0.25, 0.0), Vector3(15.5, 0.5, 8.0), _grass_mat, true)
+	for step_i in range(4):
+		_add_box_mat(root, "SteppingStone_%d" % step_i, Vector3(21.4 + float(step_i) * 1.4, 0.015, 0.0 + sin(float(step_i)) * 0.3), Vector3(0.85, 0.04, 0.65), _stone_mat, false)
 	_add_box(root, "BackFence", Vector3(25.0, 1.1, -3.8), Vector3(18.0, 2.2, 0.25), Color(0.75, 0.58, 0.39), true)
 	_add_box(root, "RightFence", Vector3(34.1, 1.1, 0.0), Vector3(0.3, 2.2, 8.0), Color(0.75, 0.58, 0.39), true)
 
@@ -256,9 +253,9 @@ func _build_backyard() -> void:
 		var col := Color(0.95, 0.28, 0.42) if i % 2 == 0 else Color(0.98, 0.45, 0.58)
 		_add_sphere(tree, "Blossom_%d" % i, blossom_offsets[i], 0.62, col, false)
 
-	# Sandbox with colorful sand rim
+	# Sandbox with colorful sand rim & textured sand
 	_add_box(root, "SandboxFrame", Vector3(23.5, 0.14, 1.5), Vector3(2.8, 0.28, 2.2), Color(0.88, 0.42, 0.28), true)
-	_add_box(root, "SandboxSand", Vector3(23.5, 0.18, 1.5), Vector3(2.4, 0.24, 1.8), Color(0.96, 0.88, 0.62), false)
+	_add_box_mat(root, "SandboxSand", Vector3(23.5, 0.18, 1.5), Vector3(2.4, 0.24, 1.8), _sand_mat, false)
 
 	markers["backyard_center"] = Vector3(24.0, 0.2, 0.2)
 	markers["keepy_backyard_balloon"] = Vector3(24.5, 2.2, 0.4)
@@ -300,7 +297,7 @@ func _build_stair_ramp(parent: Node3D, from_pos: Vector3, to_pos: Vector3, width
 	for i in range(step_count):
 		var t := (float(i) + 0.5) / float(step_count)
 		var step_pos := from_pos.lerp(to_pos, t)
-		_add_box(parent, "Step_%d" % i, step_pos + Vector3(0.0, -0.05, 0.0), Vector3(length / float(step_count) + 0.1, 0.16, width), Color(0.74, 0.53, 0.33), false)
+		_add_box_mat(parent, "Step_%d" % i, step_pos + Vector3(0.0, -0.05, 0.0), Vector3(length / float(step_count) + 0.1, 0.16, width), _wood_mat, false)
 
 
 func _add_wall_divider_with_arch(parent: Node3D, node_name: String, x_pos: float, y_base: float, height: float, color: Color) -> void:
@@ -319,16 +316,18 @@ func _add_window(parent: Node3D, node_name: String, pos: Vector3) -> void:
 	win.position = pos
 	parent.add_child(win)
 	_add_box(win, "Frame", Vector3.ZERO, Vector3(1.8, 1.35, 0.12), Color(0.97, 0.97, 0.99), false)
-	_add_box(win, "Glass", Vector3(0.0, 0.0, 0.03), Vector3(1.5, 1.05, 0.08), Color(0.66, 0.88, 0.99), false)
+	var glass := _add_box(win, "Glass", Vector3(0.0, 0.0, 0.03), Vector3(1.5, 1.05, 0.08), Color(0.66, 0.88, 0.99, 0.42), false)
+	if glass.material_override is StandardMaterial3D:
+		(glass.material_override as StandardMaterial3D).transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
 
-func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, color: Color, has_collision: bool) -> MeshInstance3D:
+func _add_box_mat(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, mat: Material, has_collision: bool) -> MeshInstance3D:
 	var mesh_inst := MeshInstance3D.new()
 	mesh_inst.name = node_name
 	var box := BoxMesh.new()
 	box.size = size
 	mesh_inst.mesh = box
-	mesh_inst.material_override = _make_toon_material(color)
+	mesh_inst.material_override = mat
 	mesh_inst.position = pos
 	parent.add_child(mesh_inst)
 
@@ -344,6 +343,10 @@ func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, co
 		parent.add_child(body)
 
 	return mesh_inst
+
+
+func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, color: Color, has_collision: bool) -> MeshInstance3D:
+	return _add_box_mat(parent, node_name, pos, size, _make_toon_material(color), has_collision)
 
 
 func _add_cylinder(parent: Node3D, node_name: String, pos: Vector3, radius: float, height: float, color: Color, has_collision: bool) -> MeshInstance3D:
@@ -442,6 +445,7 @@ func _add_invisible_wall(parent: Node3D, node_name: String, pos: Vector3, size: 
 func _make_toon_material(color: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
-	mat.roughness = 0.85
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	mat.specular_mode = BaseMaterial3D.SPECULAR_TOON
+	mat.roughness = 0.86
 	return mat

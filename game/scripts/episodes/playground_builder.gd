@@ -12,6 +12,11 @@ var markers: Dictionary = {}
 var spring_frog_pads: Array[Dictionary] = []
 var lava_visuals: Array[MeshInstance3D] = []
 var lava_area: Area3D = null
+var lava_particles: CPUParticles3D = null
+var _mat_grass: StandardMaterial3D = null
+var _mat_wood: StandardMaterial3D = null
+var _mat_stone: StandardMaterial3D = null
+var _mat_lava: StandardMaterial3D = null
 
 
 func build_playground() -> Dictionary:
@@ -20,8 +25,15 @@ func build_playground() -> Dictionary:
 	spring_frog_pads.clear()
 	lava_visuals.clear()
 	lava_area = null
+	lava_particles = null
+
+	_mat_grass = BackdropDiorama.make_textured_floor_material("grass")
+	_mat_wood = BackdropDiorama.make_textured_floor_material("wood")
+	_mat_stone = BackdropDiorama.make_textured_floor_material("stone")
+	_mat_lava = BackdropDiorama.make_textured_floor_material("lava")
 
 	_build_environment_lighting()
+	BackdropDiorama.attach(self, "res://assets/art/bg_playground.png", "playground", -8.5)
 	_build_slide_hill_zone()
 	_build_lava_and_climbing_zone()
 	_build_dressup_plaza()
@@ -33,6 +45,7 @@ func build_playground() -> Dictionary:
 		"spring_frog_pads": spring_frog_pads,
 		"lava_visuals": lava_visuals,
 		"lava_area": lava_area,
+		"lava_particles": lava_particles,
 	}
 
 
@@ -68,14 +81,14 @@ func _build_slide_hill_zone() -> void:
 	add_child(root)
 
 	# Lush park lawn (x = -24..-8)
-	_add_box(root, "ParkGrassLeft", Vector3(-16.0, -0.25, 0.0), Vector3(16.0, 0.5, 8.6), Color(0.42, 0.78, 0.36), true)
+	_add_box(root, "ParkGrassLeft", Vector3(-16.0, -0.25, 0.0), Vector3(16.0, 0.5, 8.6), Color(0.42, 0.78, 0.36), true, _mat_grass)
 	# Back wooden park fence
-	_add_box(root, "BackParkFence", Vector3(-16.0, 0.85, -3.95), Vector3(16.0, 1.7, 0.22), Color(0.76, 0.57, 0.36), true)
+	_add_box(root, "BackParkFence", Vector3(-16.0, 0.85, -3.95), Vector3(16.0, 1.7, 0.22), Color(0.76, 0.57, 0.36), true, _mat_wood)
 
 	# Grassy Slide Hill mound layers + walkable climb ramp up to y = 2.8
-	_add_box(root, "HillBase", Vector3(-13.8, 0.65, -0.2), Vector3(7.5, 1.3, 5.2), Color(0.36, 0.72, 0.32), true)
-	_add_box(root, "HillSummit", Vector3(-12.6, 1.95, -0.2), Vector3(3.4, 1.7, 4.2), Color(0.40, 0.76, 0.35), true)
-	_build_ramp(root, "HillClimbRamp", Vector3(-19.5, 0.0, 0.4), Vector3(-14.1, 2.8, 0.4), 2.5, Color(0.74, 0.53, 0.33), 9)
+	_add_box(root, "HillBase", Vector3(-13.8, 0.65, -0.2), Vector3(7.5, 1.3, 5.2), Color(0.36, 0.72, 0.32), true, _mat_grass)
+	_add_box(root, "HillSummit", Vector3(-12.6, 1.95, -0.2), Vector3(3.4, 1.7, 4.2), Color(0.40, 0.76, 0.35), true, _mat_grass)
+	_build_ramp(root, "HillClimbRamp", Vector3(-19.5, 0.0, 0.4), Vector3(-14.1, 2.8, 0.4), 2.5, Color(0.74, 0.53, 0.33), 9, _mat_wood)
 
 	# Colorful yellow & red slide descending to the right
 	_build_ramp(root, "SlideChute", Vector3(-11.2, 2.75, 0.9), Vector3(-8.2, 0.15, 0.9), 1.35, Color(0.98, 0.80, 0.22), 0)
@@ -104,8 +117,8 @@ func _build_lava_and_climbing_zone() -> void:
 	add_child(root)
 
 	# Safe grass entry strip (x = -8..-2)
-	_add_box(root, "SafeEntryGrass", Vector3(-5.0, -0.25, 0.0), Vector3(6.0, 0.5, 8.6), Color(0.42, 0.78, 0.36), true)
-	_add_box(root, "EntryEdgeBorder", Vector3(-2.1, 0.06, 0.0), Vector3(0.45, 0.24, 7.6), Color(0.76, 0.56, 0.35), true)
+	_add_box(root, "SafeEntryGrass", Vector3(-5.0, -0.25, 0.0), Vector3(6.0, 0.5, 8.6), Color(0.42, 0.78, 0.36), true, _mat_grass)
+	_add_box(root, "EntryEdgeBorder", Vector3(-2.1, 0.06, 0.0), Vector3(0.45, 0.24, 7.6), Color(0.76, 0.56, 0.35), true, _mat_wood)
 
 	# Park picnic table & bench on safe grass
 	_build_picnic_table(root, "EntryPicnicTable", Vector3(-5.6, 0.0, -2.2))
@@ -113,22 +126,19 @@ func _build_lava_and_climbing_zone() -> void:
 
 	# Lava basin solid sub-floor (so player never falls into void) + glowing lava layer (x = -2..10.5)
 	_add_box(root, "LavaSubFloor", Vector3(4.25, -0.35, 0.0), Vector3(12.5, 0.45, 8.6), Color(0.46, 0.12, 0.06), true)
-	var lava_mat := StandardMaterial3D.new()
-	lava_mat.albedo_color = Color(0.98, 0.34, 0.10)
-	lava_mat.emission_enabled = true
-	lava_mat.emission = Color(0.98, 0.38, 0.08)
-	lava_mat.emission_energy_multiplier = 0.85
-	lava_mat.roughness = 0.45
-
 	var lava_mesh := MeshInstance3D.new()
 	lava_mesh.name = "GlowingLavaSurface"
 	var lbox := BoxMesh.new()
 	lbox.size = Vector3(12.3, 0.14, 7.6)
 	lava_mesh.mesh = lbox
-	lava_mesh.material_override = lava_mat
+	lava_mesh.material_override = _mat_lava
 	lava_mesh.position = Vector3(4.25, 0.02, 0.0)
 	root.add_child(lava_mesh)
 	lava_visuals.append(lava_mesh)
+
+	# Rising glowing lava ember particles
+	lava_particles = _make_lava_particles(Vector3(4.25, 0.22, 0.0), Vector3(5.6, 0.15, 3.2))
+	root.add_child(lava_particles)
 
 	# Glowing lava bubble accents
 	for i in range(6):
@@ -153,9 +163,9 @@ func _build_lava_and_climbing_zone() -> void:
 
 	# Safe platforms over the lava
 	# 1. Entry wooden plank
-	_add_box(root, "LavaPlank_1", Vector3(-0.3, 0.36, 0.3), Vector3(2.2, 0.35, 2.5), Color(0.76, 0.56, 0.34), true)
+	_add_box(root, "LavaPlank_1", Vector3(-0.3, 0.36, 0.3), Vector3(2.2, 0.35, 2.5), Color(0.76, 0.56, 0.34), true, _mat_wood)
 	# 2. Spring-Rider Frog #1 on stepping pad
-	_add_box(root, "FrogPad_1", Vector3(1.7, 0.25, 0.3), Vector3(1.5, 0.35, 1.6), Color(0.62, 0.72, 0.44), true)
+	_add_box(root, "FrogPad_1", Vector3(1.7, 0.25, 0.3), Vector3(1.5, 0.35, 1.6), Color(0.62, 0.72, 0.44), true, _mat_stone)
 	_build_spring_frog(root, "SpringFrog_1", Vector3(1.7, 0.42, 0.3), 13.0)
 
 	# 3. Climbing Frame Tower Platform (mid-high, holds Dress-Up Tiara Prop)
@@ -163,11 +173,11 @@ func _build_lava_and_climbing_zone() -> void:
 	_add_box(root, "ClimbingDeck", Vector3(3.6, 1.45, -1.0), Vector3(2.7, 0.32, 2.4), Color(0.30, 0.64, 0.90), true)
 
 	# 4. Picnic Island (mid-low south path)
-	_add_box(root, "PicnicIsland", Vector3(3.8, 0.36, 1.8), Vector3(2.5, 0.52, 2.2), Color(0.45, 0.78, 0.40), true)
-	_add_box(root, "PicnicIslandTop", Vector3(3.8, 0.78, 1.8), Vector3(1.4, 0.16, 1.0), Color(0.84, 0.62, 0.38), true)
+	_add_box(root, "PicnicIsland", Vector3(3.8, 0.36, 1.8), Vector3(2.5, 0.52, 2.2), Color(0.45, 0.78, 0.40), true, _mat_grass)
+	_add_box(root, "PicnicIslandTop", Vector3(3.8, 0.78, 1.8), Vector3(1.4, 0.16, 1.0), Color(0.84, 0.62, 0.38), true, _mat_wood)
 
 	# 5. Spring-Rider Frog #2 on south-east pad
-	_add_box(root, "FrogPad_2", Vector3(6.1, 0.28, 1.5), Vector3(1.6, 0.38, 1.7), Color(0.62, 0.72, 0.44), true)
+	_add_box(root, "FrogPad_2", Vector3(6.1, 0.28, 1.5), Vector3(1.6, 0.38, 1.7), Color(0.62, 0.72, 0.44), true, _mat_stone)
 	_build_spring_frog(root, "SpringFrog_2", Vector3(6.1, 0.47, 1.5), 13.2)
 
 	# 6. Flying Fox Zipline Structure & High Platform (holds Dress-Up Cape Prop)
@@ -175,8 +185,8 @@ func _build_lava_and_climbing_zone() -> void:
 	_add_box(root, "FlyingFoxDeck", Vector3(7.1, 1.50, -1.1), Vector3(2.8, 0.34, 2.4), Color(0.95, 0.56, 0.28), true)
 
 	# 7. Stepping Stone bridge to Dress-Up Box Plaza (holds Dress-Up Wand Prop)
-	_add_box(root, "SteppingStone_A", Vector3(6.8, 0.40, 0.7), Vector3(1.9, 0.45, 1.8), Color(0.80, 0.74, 0.64), true)
-	_add_box(root, "SteppingStone_B", Vector3(9.1, 0.52, 0.2), Vector3(2.1, 0.55, 2.4), Color(0.76, 0.56, 0.35), true)
+	_add_box(root, "SteppingStone_A", Vector3(6.8, 0.40, 0.7), Vector3(1.9, 0.45, 1.8), Color(0.80, 0.74, 0.64), true, _mat_stone)
+	_add_box(root, "SteppingStone_B", Vector3(9.1, 0.52, 0.2), Vector3(2.1, 0.55, 2.4), Color(0.76, 0.56, 0.35), true, _mat_wood)
 
 	markers["lava_checkpoint"] = Vector3(-3.0, 0.25, 0.3)
 	markers["dressup_tiara_prop"] = Vector3(3.6, 1.75, -1.0)
@@ -190,9 +200,9 @@ func _build_dressup_plaza() -> void:
 	add_child(root)
 
 	# Safe grass plaza (x = 10.5..18.0)
-	_add_box(root, "PlazaGrass", Vector3(14.25, -0.25, 0.0), Vector3(7.5, 0.5, 8.6), Color(0.42, 0.78, 0.36), true)
-	_add_box(root, "PlazaDeck", Vector3(14.2, 0.12, 0.0), Vector3(4.8, 0.24, 4.8), Color(0.82, 0.64, 0.42), true)
-	_add_box(root, "PlazaBorder", Vector3(10.65, 0.08, 0.0), Vector3(0.45, 0.26, 7.6), Color(0.76, 0.56, 0.35), true)
+	_add_box(root, "PlazaGrass", Vector3(14.25, -0.25, 0.0), Vector3(7.5, 0.5, 8.6), Color(0.42, 0.78, 0.36), true, _mat_grass)
+	_add_box(root, "PlazaDeck", Vector3(14.2, 0.12, 0.0), Vector3(4.8, 0.24, 4.8), Color(0.82, 0.64, 0.42), true, _mat_wood)
+	_add_box(root, "PlazaBorder", Vector3(10.65, 0.08, 0.0), Vector3(0.45, 0.26, 7.6), Color(0.76, 0.56, 0.35), true, _mat_wood)
 
 	# Dress-Up Box (colorful open chest with lid & ribbon accents)
 	var box_root := Node3D.new()
@@ -218,14 +228,14 @@ func _build_castle_fort_zone() -> void:
 	add_child(root)
 
 	# Park grass right side (x = 18..34)
-	_add_box(root, "FortGrass", Vector3(26.0, -0.25, 0.0), Vector3(16.0, 0.5, 8.6), Color(0.42, 0.78, 0.36), true)
-	_add_box(root, "BackFenceRight", Vector3(25.5, 0.85, -3.95), Vector3(16.0, 1.7, 0.22), Color(0.76, 0.57, 0.36), true)
+	_add_box(root, "FortGrass", Vector3(26.0, -0.25, 0.0), Vector3(16.0, 0.5, 8.6), Color(0.42, 0.78, 0.36), true, _mat_grass)
+	_add_box(root, "BackFenceRight", Vector3(25.5, 0.85, -3.95), Vector3(16.0, 1.7, 0.22), Color(0.76, 0.57, 0.36), true, _mat_wood)
 
 	# Bridge ramp onto Fort Lower Deck (y = 0 -> 2.1)
-	_build_ramp(root, "FortEntryRamp", Vector3(18.6, 0.0, 0.7), Vector3(22.1, 2.1, 0.7), 2.2, Color(0.74, 0.52, 0.32), 7)
+	_build_ramp(root, "FortEntryRamp", Vector3(18.6, 0.0, 0.7), Vector3(22.1, 2.1, 0.7), 2.2, Color(0.74, 0.52, 0.32), 7, _mat_wood)
 
 	# Castle Fort Base Structure (top at y = 2.1)
-	_add_box(root, "FortBase", Vector3(24.9, 1.05, 0.0), Vector3(5.8, 2.1, 5.2), Color(0.70, 0.49, 0.30), true)
+	_add_box(root, "FortBase", Vector3(24.9, 1.05, 0.0), Vector3(5.8, 2.1, 5.2), Color(0.70, 0.49, 0.30), true, _mat_wood)
 	# Colorful castle wall trim
 	_add_box(root, "FortTrim", Vector3(24.9, 2.02, 2.62), Vector3(5.8, 0.22, 0.14), Color(0.95, 0.76, 0.24), false)
 
@@ -233,11 +243,11 @@ func _build_castle_fort_zone() -> void:
 	_build_spring_frog(root, "SpringFrog_Fort", Vector3(23.5, 2.12, 1.2), 12.8)
 
 	# Also a walkable stepped castle ramp from Lower Deck (2.1) up to Upper Tower (4.0)
-	_build_ramp(root, "FortUpperRamp", Vector3(22.8, 2.1, -1.4), Vector3(25.8, 4.0, -1.4), 1.8, Color(0.68, 0.47, 0.28), 6)
+	_build_ramp(root, "FortUpperRamp", Vector3(22.8, 2.1, -1.4), Vector3(25.8, 4.0, -1.4), 1.8, Color(0.68, 0.47, 0.28), 6, _mat_wood)
 
 	# Castle Fort Upper Tower (top at y = 4.0)
-	_add_box(root, "FortTower", Vector3(27.8, 2.0, -0.1), Vector3(4.4, 4.0, 4.6), Color(0.78, 0.58, 0.38), true)
-	_add_box(root, "TowerFloor", Vector3(27.8, 3.92, -0.1), Vector3(4.5, 0.20, 4.7), Color(0.88, 0.72, 0.48), false)
+	_add_box(root, "FortTower", Vector3(27.8, 2.0, -0.1), Vector3(4.4, 4.0, 4.6), Color(0.78, 0.58, 0.38), true, _mat_wood)
+	_add_box(root, "TowerFloor", Vector3(27.8, 3.92, -0.1), Vector3(4.5, 0.20, 4.7), Color(0.88, 0.72, 0.48), false, _mat_wood)
 
 	# Castle Battlements & Flags
 	for bx in [25.8, 27.1, 28.5, 29.8]:
@@ -363,7 +373,7 @@ func _build_park_tree(parent: Node3D, node_name: String, pos: Vector3, scale_val
 	_add_sphere(tree, "CanopyR", Vector3(1.1, 2.95, -0.2), 1.2, leaf_col.darkened(0.06), false)
 
 
-func _build_ramp(parent: Node3D, node_name: String, from_pos: Vector3, to_pos: Vector3, width: float, color: Color, step_count: int) -> void:
+func _build_ramp(parent: Node3D, node_name: String, from_pos: Vector3, to_pos: Vector3, width: float, color: Color, step_count: int, override_mat: Material = null) -> void:
 	var diff := to_pos - from_pos
 	var length := diff.length()
 	var mid := (from_pos + to_pos) * 0.5
@@ -386,22 +396,50 @@ func _build_ramp(parent: Node3D, node_name: String, from_pos: Vector3, to_pos: V
 		var box := BoxMesh.new()
 		box.size = Vector3(length, 0.18, width)
 		mesh_inst.mesh = box
-		mesh_inst.material_override = _make_toon_material(color)
+		mesh_inst.material_override = override_mat if override_mat != null else _make_toon_material(color)
 		body.add_child(mesh_inst)
 	else:
 		for i in range(step_count):
 			var t := (float(i) + 0.5) / float(step_count)
 			var step_pos := from_pos.lerp(to_pos, t)
-			_add_box(parent, "%s_Step_%d" % [node_name, i], step_pos + Vector3(0.0, -0.05, 0.0), Vector3(length / float(step_count) + 0.12, 0.18, width), color, false)
+			_add_box(parent, "%s_Step_%d" % [node_name, i], step_pos + Vector3(0.0, -0.05, 0.0), Vector3(length / float(step_count) + 0.12, 0.18, width), color, false, override_mat)
 
 
-func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, color: Color, has_collision: bool) -> MeshInstance3D:
+func _make_lava_particles(pos: Vector3, extents: Vector3) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.name = "LavaEmberParticles"
+	p.amount = 24
+	p.lifetime = 1.6
+	p.preprocess = 1.0
+	p.position = pos
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = extents
+	var sph := SphereMesh.new()
+	sph.radius = 0.09
+	sph.height = 0.18
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.68, 0.16, 0.92)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sph.material = mat
+	p.mesh = sph
+	p.direction = Vector3(0.0, 1.0, 0.0)
+	p.spread = 25.0
+	p.gravity = Vector3(0.0, 0.35, 0.0)
+	p.initial_velocity_min = 0.6
+	p.initial_velocity_max = 1.5
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.3
+	return p
+
+
+func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, color: Color, has_collision: bool, override_mat: Material = null) -> MeshInstance3D:
 	var mesh_inst := MeshInstance3D.new()
 	mesh_inst.name = node_name
 	var box := BoxMesh.new()
 	box.size = size
 	mesh_inst.mesh = box
-	mesh_inst.material_override = _make_toon_material(color)
+	mesh_inst.material_override = override_mat if override_mat != null else _make_toon_material(color)
 	mesh_inst.position = pos
 	parent.add_child(mesh_inst)
 

@@ -9,6 +9,10 @@ const COMPANION_SCRIPT := preload("res://scripts/core/companion_ai.gd")
 const CAMERA_SCRIPT := preload("res://scripts/core/camera_diorama.gd")
 const INTERACTABLE_SCRIPT := preload("res://scripts/core/interactable.gd")
 const PUSHABLE_SCRIPT := preload("res://scripts/core/pushable_object.gd")
+const CHARACTER_VISUAL_SCRIPT := preload("res://scripts/core/character_visual.gd")
+
+const BG_PLAYROOM_PATH := "res://assets/art/bg_heeler_playroom.png"
+const BG_BACKYARD_PATH := "res://assets/art/bg_backyard.png"
 
 enum Stage {
 	STAGE_1_SPRINKLERS,
@@ -38,9 +42,14 @@ var _dialogue_done_cb: Callable = Callable()
 
 # NPCs & shared props
 var _uncle_rad: Node3D
+var _uncle_rad_vis: CharacterVisual
 var _chattermax_perch: Node3D
+var _chattermax_perch_vis: CharacterVisual
 var _chattermax_feed_area: Area3D
 var _carried_item_root: Node3D
+var _bg_tex_house: Texture2D
+var _bg_tex_backyard: Texture2D
+var _current_bg_zone: String = "backyard"
 
 # Stage 1: Backyard Sprinklers
 var _sprinklers: Array = []
@@ -97,9 +106,13 @@ func _ready() -> void:
 	var layout: Dictionary = _builder.call("build_house")
 	_markers = layout.get("markers", {})
 	_refs = layout.get("refs", {})
+	_bg_tex_house = _load_texture_safe(BG_PLAYROOM_PATH)
+	_bg_tex_backyard = _load_texture_safe(BG_BACKYARD_PATH)
 
 	_configure_player_and_camera()
 	_start_episode_3()
+	if DisplayServer.get_name() != "headless":
+		AudioManager.play_music("house")
 
 
 func _process(delta: float) -> void:
@@ -287,9 +300,13 @@ func _on_valve_interacted(_by_player: Node, vid: String, valve_node: Area3D) -> 
 		sp_idx = 2
 		_open_bush_gate()
 	if sp_idx < _sprinklers.size() and is_instance_valid(_sprinklers[sp_idx]):
-		var spray := (_sprinklers[sp_idx] as Node3D).get_node_or_null("WaterSpray")
+		var sp_node := _sprinklers[sp_idx] as Node3D
+		var spray := sp_node.get_node_or_null("WaterSpray")
 		if spray != null:
 			spray.visible = false
+		var particles := sp_node.get_node_or_null("WaterParticles") as CPUParticles3D
+		if particles != null:
+			particles.emitting = false
 
 	var closed_count := 0
 	for k in _valves_closed.keys():
@@ -308,6 +325,9 @@ func _on_valve_interacted(_by_player: Node, vid: String, valve_node: Area3D) -> 
 				_bench_ring.visible = false
 		_open_bush_gate()
 		AudioManager.play_sfx("fanfare")
+		if is_instance_valid(_uncle_rad_vis):
+			_uncle_rad_vis.show_emote("heart", 2.4)
+		_show_player_emote("star", 2.0)
 		_play_dialogue_sequence(_get_ep3_dialogue("sprinkler_final_off"), Callable(self, "_enter_stage_2_fetch_healthy"))
 
 
@@ -555,6 +575,10 @@ func _on_deck_tap_used(_by_player: Node) -> void:
 	if is_instance_valid(bloomed):
 		bloomed.visible = true
 		bloomed.scale = Vector3.ONE * 0.25
+	var bloom_sparkles := _refs.get("bloom_sparkles", null) as CPUParticles3D
+	if is_instance_valid(bloom_sparkles):
+		bloom_sparkles.restart()
+		bloom_sparkles.emitting = true
 	_flower_bloom_anim = 0.0
 
 	if is_instance_valid(_flower_area):
@@ -596,8 +620,10 @@ func _spawn_chattermax_on_perch() -> void:
 	var cmesh := _build_chattermax_mesh(true, false)
 	cmesh.name = "ChattermaxVisual"
 	cmesh.position = Vector3(0.0, 0.44, 0.0)
-	cmesh.rotation_degrees.y = -45.0
 	_chattermax_perch.add_child(cmesh)
+	_chattermax_perch_vis = cmesh as CharacterVisual
+	if is_instance_valid(_chattermax_perch_vis):
+		_chattermax_perch_vis.show_emote("exclamation", 2.0)
 
 	_chattermax_feed_area = INTERACTABLE_SCRIPT.new()
 	_chattermax_feed_area.name = "FeedChattermaxArea"
@@ -720,6 +746,8 @@ func _on_cupboard_opened(_by_player: Node) -> void:
 	_cupboard_open_t = 0.0
 	if is_instance_valid(_blue_decoy):
 		_blue_decoy.visible = true
+		if _blue_decoy is CharacterVisual:
+			(_blue_decoy as CharacterVisual).show_emote("exclamation", 2.2)
 	AudioManager.play_sfx("bop")
 	GameState.mark_objective_item("open_cupboard")
 	_play_dialogue_sequence(_get_ep3_dialogue("cupboard_decoy"), Callable(self, "_enter_stage_6_catch_chattermax"))
@@ -779,6 +807,9 @@ func _on_red_chattermax_caught(_by_player: Node) -> void:
 	current_stage = Stage.STAGE_7_RAD_REWARD
 	AudioManager.play_sfx("fanfare")
 	AudioManager.play_sfx("sparkle")
+	if _camera != null and _camera.has_method("add_trauma"):
+		_camera.call("add_trauma", 0.16)
+	_show_player_emote("star", 2.6)
 	GameState.mark_objective_item("catch_chattermax")
 
 	if is_instance_valid(_red_chase_node):
@@ -787,7 +818,8 @@ func _on_red_chattermax_caught(_by_player: Node) -> void:
 	# Move Uncle Rad to Living Room for the Map Piece 3/3 celebration!
 	if is_instance_valid(_uncle_rad):
 		_uncle_rad.position = Vector3(4.2, 0.2, -0.3)
-		_uncle_rad.rotation_degrees.y = 10.0
+		if is_instance_valid(_uncle_rad_vis):
+			_uncle_rad_vis.show_emote("heart", 3.0)
 
 	GameState.unlock_map_piece("rad")
 	GameState.unlock_location("creek")
@@ -814,6 +846,12 @@ func _finish_episode_3() -> void:
 # ==============================================================================
 
 func _tick_stage_logic(delta: float) -> void:
+	_update_dynamic_backdrop()
+	if is_instance_valid(_uncle_rad_vis) and is_instance_valid(_player):
+		_uncle_rad_vis.update_motion(0.0, _player.global_position.x >= _uncle_rad.global_position.x, true, delta)
+	if is_instance_valid(_chattermax_perch_vis) and _chattermax_perch_vis.visible and is_instance_valid(_player):
+		_chattermax_perch_vis.update_motion(0.0, _player.global_position.x >= _chattermax_perch.global_position.x, true, delta)
+
 	# Spin active sprinkler water sprays
 	for sp in _sprinklers:
 		if is_instance_valid(sp):
@@ -886,6 +924,9 @@ func _tick_stage_logic(delta: float) -> void:
 		if _chase_pause_timer > 0.0:
 			_chase_pause_timer -= delta
 			_red_chase_node.position.y = 0.25 + absf(sin(Time.get_ticks_msec() * 0.01)) * 0.16
+			var chase_vis := _red_chase_node.get_node_or_null("ChattermaxSprite") as CharacterVisual
+			if chase_vis != null:
+				chase_vis.update_motion(0.0, true, true, delta)
 		elif not _chase_waypoints.is_empty():
 			var target: Vector3 = _chase_waypoints[_chase_wp_idx]
 			var diff := target - _red_chase_node.position
@@ -898,7 +939,9 @@ func _tick_stage_logic(delta: float) -> void:
 				var dir := diff / dist
 				_red_chase_node.position += dir * (3.1 * delta)
 				_red_chase_node.position.y = 0.25 + absf(sin(Time.get_ticks_msec() * 0.014)) * 0.22
-				_red_chase_node.rotation.y = atan2(dir.x, dir.z)
+				var chase_vis := _red_chase_node.get_node_or_null("ChattermaxSprite") as CharacterVisual
+				if chase_vis != null:
+					chase_vis.update_motion(0.75, dir.x >= 0.0, true, delta)
 
 	# Stage 7 fallback finish timer
 	if current_stage == Stage.STAGE_7_RAD_REWARD and _finish_timer > 0.0:
@@ -980,46 +1023,65 @@ func _spawn_uncle_rad() -> void:
 	_uncle_rad = Node3D.new()
 	_uncle_rad.name = "UncleRadNPC"
 	_uncle_rad.position = _markers.get("rad_backyard", Vector3(30.2, 0.2, 0.3))
-	_uncle_rad.rotation_degrees.y = -70.0
 	_dynamic_props.add_child(_uncle_rad)
 
-	# Taller surfer Heeler body (golden-amber + cream + blue spots)
-	_add_part_box(_uncle_rad, Vector3(0.0, 0.68, 0.0), Vector3(0.64, 0.72, 0.46), Color(0.92, 0.64, 0.30))
-	_add_part_box(_uncle_rad, Vector3(0.0, 0.62, 0.22), Vector3(0.42, 0.50, 0.08), Color(0.98, 0.90, 0.72))
-	_add_part_box(_uncle_rad, Vector3(0.0, 1.32, 0.02), Vector3(0.64, 0.56, 0.48), Color(0.92, 0.64, 0.30))
-	_add_part_box(_uncle_rad, Vector3(0.0, 1.24, 0.26), Vector3(0.42, 0.22, 0.24), Color(0.98, 0.90, 0.72))
-	# Famous luscious golden-cream blowout hair!
-	_add_part_sphere(_uncle_rad, Vector3(0.0, 1.68, 0.02), 0.30, Color(0.99, 0.88, 0.54))
-	_add_part_sphere(_uncle_rad, Vector3(0.16, 1.62, -0.04), 0.22, Color(0.96, 0.82, 0.45))
-	_add_part_sphere(_uncle_rad, Vector3(-0.16, 1.62, -0.04), 0.22, Color(0.96, 0.82, 0.45))
-	# Cool shades & legs
-	_add_part_box(_uncle_rad, Vector3(0.0, 1.40, 0.27), Vector3(0.48, 0.12, 0.08), Color(0.14, 0.18, 0.26))
-	_add_part_box(_uncle_rad, Vector3(-0.18, 0.20, 0.0), Vector3(0.18, 0.40, 0.18), Color(0.88, 0.58, 0.24))
-	_add_part_box(_uncle_rad, Vector3(0.18, 0.20, 0.0), Vector3(0.18, 0.40, 0.18), Color(0.88, 0.58, 0.24))
+	_uncle_rad_vis = CHARACTER_VISUAL_SCRIPT.new()
+	_uncle_rad_vis.name = "UncleRadVisual"
+	_uncle_rad_vis.character_id = "uncle_rad"
+	_uncle_rad_vis.show_active_ring = false
+	_uncle_rad.add_child(_uncle_rad_vis)
+	_uncle_rad_vis.show_emote("exclamation", 2.4)
 
 
 func _build_chattermax_mesh(is_red: bool, with_wallet: bool) -> Node3D:
-	var root := Node3D.new()
-	var main_col := Color(0.94, 0.24, 0.30) if is_red else Color(0.24, 0.58, 0.94)
-	var belly_col := Color(0.98, 0.76, 0.24) if is_red else Color(0.76, 0.92, 0.99)
-	var wing_col := Color(0.98, 0.48, 0.18) if is_red else Color(0.18, 0.40, 0.78)
-
-	# Round furby/owl body + belly + tuft crest + googly eyes + beak
-	_add_part_sphere(root, Vector3(0.0, 0.30, 0.0), 0.28, main_col)
-	_add_part_sphere(root, Vector3(0.0, 0.26, 0.14), 0.18, belly_col)
-	_add_part_box(root, Vector3(0.0, 0.62, 0.0), Vector3(0.16, 0.18, 0.12), wing_col)
-	_add_part_box(root, Vector3(-0.27, 0.30, 0.0), Vector3(0.12, 0.24, 0.18), wing_col)
-	_add_part_box(root, Vector3(0.27, 0.30, 0.0), Vector3(0.12, 0.24, 0.18), wing_col)
-	_add_part_sphere(root, Vector3(-0.10, 0.39, 0.22), 0.075, Color.WHITE)
-	_add_part_sphere(root, Vector3(0.10, 0.39, 0.22), 0.075, Color.WHITE)
-	_add_part_sphere(root, Vector3(-0.10, 0.39, 0.28), 0.036, Color.BLACK)
-	_add_part_sphere(root, Vector3(0.10, 0.39, 0.28), 0.036, Color.BLACK)
-	_add_part_box(root, Vector3(0.0, 0.31, 0.29), Vector3(0.11, 0.07, 0.12), Color(0.99, 0.80, 0.16))
+	var vis: CharacterVisual = CHARACTER_VISUAL_SCRIPT.new()
+	vis.name = "ChattermaxSprite"
+	vis.character_id = "chattermax"
+	vis.show_active_ring = false
+	vis.ready.connect(func() -> void:
+		if not is_red and vis._sprite != null:
+			vis._sprite.modulate = Color(0.42, 0.74, 1.0, 1.0)
+	, CONNECT_ONE_SHOT)
 
 	if with_wallet:
-		# Uncle Rad's brown wallet held in beak!
-		_add_part_box(root, Vector3(0.0, 0.24, 0.36), Vector3(0.26, 0.16, 0.06), Color(0.48, 0.28, 0.14))
-	return root
+		_add_part_box(vis, Vector3(0.28, 0.45, 0.10), Vector3(0.26, 0.16, 0.06), Color(0.48, 0.28, 0.14))
+	return vis
+
+
+func _update_dynamic_backdrop() -> void:
+	if not is_instance_valid(_player):
+		return
+	var want_zone := "house" if _player.global_position.x < 12.0 else "backyard"
+	if want_zone == _current_bg_zone:
+		return
+	_current_bg_zone = want_zone
+	var backdrop := _refs.get("backdrop", null) as BackdropDiorama
+	if is_instance_valid(backdrop) and backdrop._bg_sprite != null:
+		var target_tex := _bg_tex_house if want_zone == "house" else _bg_tex_backyard
+		if target_tex != null:
+			backdrop._bg_sprite.texture = target_tex
+
+
+func _show_player_emote(emote_name: String, duration: float = 1.6) -> void:
+	if not is_instance_valid(_player):
+		return
+	for c in _player.get_children():
+		if c is CharacterVisual:
+			(c as CharacterVisual).show_emote(emote_name, duration)
+			return
+
+
+func _load_texture_safe(res_path: String) -> Texture2D:
+	if ResourceLoader.exists(res_path):
+		var loaded := load(res_path)
+		if loaded is Texture2D:
+			return loaded as Texture2D
+	var abs_path := ProjectSettings.globalize_path(res_path)
+	if FileAccess.file_exists(abs_path):
+		var im := Image.load_from_file(abs_path)
+		if im != null and not im.is_empty():
+			return ImageTexture.create_from_image(im)
+	return null
 
 
 func _build_valve_mesh(wheel_col: Color) -> Node3D:

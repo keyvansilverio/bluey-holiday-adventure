@@ -3,13 +3,16 @@ extends Camera3D
 
 @export var target_path: NodePath
 @export var offset: Vector3 = Vector3(0.0, 4.6, 10.2)
-@export var look_ahead_x: float = 1.0
+@export var look_ahead_x: float = 1.25
 @export var follow_speed: float = 5.5
 @export var min_bounds: Vector3 = Vector3(-35.0, 2.5, 6.0)
 @export var max_bounds: Vector3 = Vector3(55.0, 15.0, 15.0)
 @export var pitch_degrees: float = -18.0
 
 var _target: Node3D = null
+var _look_ahead_curr: float = 0.0
+var _trauma: float = 0.0
+var _shake_phase: float = 0.0
 
 
 func _ready() -> void:
@@ -25,15 +28,27 @@ func _process(delta: float) -> void:
 
 	var vel_x := 0.0
 	if "velocity" in tgt:
-		vel_x = clampf(float(tgt.velocity.x) * 0.16, -look_ahead_x, look_ahead_x)
+		vel_x = clampf(float(tgt.velocity.x) * 0.20, -look_ahead_x, look_ahead_x)
+	_look_ahead_curr = lerpf(_look_ahead_curr, vel_x, clampf(delta * 4.2, 0.0, 1.0))
 
-	var desired := tgt.global_position + offset + Vector3(vel_x, 0.0, 0.0)
+	var desired := tgt.global_position + offset + Vector3(_look_ahead_curr, 0.0, 0.0)
 	desired.x = clampf(desired.x, min_bounds.x, max_bounds.x)
 	desired.y = clampf(desired.y, min_bounds.y, max_bounds.y)
 	desired.z = clampf(desired.z, min_bounds.z, max_bounds.z)
 
-	global_position = global_position.lerp(desired, clampf(delta * follow_speed, 0.0, 1.0))
+	var base_pos := global_position.lerp(desired, clampf(delta * follow_speed, 0.0, 1.0))
+	if _trauma > 0.0:
+		_trauma = maxf(0.0, _trauma - delta * 2.6)
+		_shake_phase += delta * 55.0
+		var shake := _trauma * _trauma * 0.24
+		base_pos += Vector3(sin(_shake_phase) * shake, cos(_shake_phase * 1.37) * shake * 0.75, 0.0)
+
+	global_position = base_pos
 	rotation_degrees.x = lerpf(rotation_degrees.x, pitch_degrees, clampf(delta * follow_speed, 0.0, 1.0))
+
+
+func add_trauma(amount: float) -> void:
+	_trauma = clampf(_trauma + amount, 0.0, 1.0)
 
 
 func set_room_bounds(new_min: Vector3, new_max: Vector3) -> void:

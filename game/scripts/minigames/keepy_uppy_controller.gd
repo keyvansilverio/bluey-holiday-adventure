@@ -1,6 +1,7 @@
 extends Node3D
 
 const BalloonActorScript := preload("res://scripts/minigames/balloon_actor.gd")
+const BackdropDioramaScript := preload("res://scripts/core/backdrop_diorama.gd")
 const ARENA_MIN := Vector3(-6.0, 0.48, -3.0)
 const ARENA_MAX := Vector3(6.0, 5.8, 3.0)
 const BACKYARD_STREAK_THRESHOLD := 5
@@ -51,6 +52,8 @@ func _ready() -> void:
 	_set_arena("playroom", false)
 	_refresh_objective()
 	_refresh_hud_texts()
+	if AudioManager.has_method("play_music"):
+		AudioManager.play_music("minigame")
 
 	GameState.emit_subtitle(
 		"Bluey",
@@ -58,6 +61,13 @@ func _ready() -> void:
 		"Don't let the red balloon touch the ground!",
 		3.5
 	)
+
+
+func _exit_tree() -> void:
+	if has_node("/root/AudioManager"):
+		var am := get_node("/root/AudioManager")
+		if am.has_method("play_music"):
+			am.call("play_music", "stop")
 
 
 func _setup_lighting_and_camera() -> void:
@@ -115,17 +125,16 @@ func _build_arenas() -> void:
 
 
 func _populate_playroom(root: Node3D) -> void:
-	# Warm timber playroom floor
-	_add_box(root, "Floor", Vector3(14.5, 0.4, 8.5), Vector3(0.0, -0.2, 0.0), Color(0.86, 0.72, 0.52), 0.72)
+	_attach_arena_backdrop(root, "res://assets/art/bg_heeler_playroom.png", "house")
 
-	# Back & side pastel walls
-	_add_box(root, "BackWall", Vector3(14.5, 6.2, 0.35), Vector3(0.0, 3.1, -3.7), Color(0.95, 0.93, 0.84), 0.88)
-	_add_box(root, "LeftWall", Vector3(0.35, 6.2, 8.2), Vector3(-6.75, 3.1, 0.0), Color(0.92, 0.90, 0.80), 0.88)
-	_add_box(root, "RightWall", Vector3(0.35, 6.2, 8.2), Vector3(6.75, 3.1, 0.0), Color(0.92, 0.90, 0.80), 0.88)
+	# Painterly timber playroom floor
+	var floor_mesh := _add_box(root, "Floor", Vector3(14.5, 0.4, 8.5), Vector3(0.0, -0.2, 0.0), Color(0.86, 0.72, 0.52), 0.72)
+	floor_mesh.material_override = BackdropDioramaScript.make_textured_floor_material("wood")
 
-	# Sunny playroom window on back wall
-	_add_box(root, "WindowFrame", Vector3(3.4, 2.2, 0.14), Vector3(0.6, 3.3, -3.52), Color(0.99, 0.98, 0.95), 0.6)
-	_add_box(root, "WindowGlass", Vector3(3.0, 1.8, 0.16), Vector3(0.6, 3.3, -3.49), Color(0.62, 0.88, 1.0), 0.15)
+	# Low cozy wainscoting baseboard & subtle side framing pillars (leaves painted backdrop visible!)
+	_add_box(root, "Baseboard", Vector3(14.5, 0.65, 0.28), Vector3(0.0, 0.32, -3.65), Color(0.95, 0.93, 0.84), 0.85)
+	_add_box(root, "LeftTrim", Vector3(0.32, 4.4, 0.45), Vector3(-6.7, 2.2, -3.6), Color(0.94, 0.91, 0.82), 0.85)
+	_add_box(root, "RightTrim", Vector3(0.32, 4.4, 0.45), Vector3(6.7, 2.2, -3.6), Color(0.94, 0.91, 0.82), 0.85)
 
 	# Signature circular Watermelon Rug in center of playroom
 	_add_cylinder(root, "RugRind", 2.35, 0.03, Vector3(0.0, 0.015, 0.25), Color(0.24, 0.67, 0.34), 0.9)
@@ -165,37 +174,56 @@ func _populate_playroom(root: Node3D) -> void:
 
 
 func _populate_backyard(root: Node3D) -> void:
-	# Lush sunny grass lawn
-	_add_box(root, "GrassLawn", Vector3(16.5, 0.4, 10.5), Vector3(0.0, -0.2, 0.0), Color(0.36, 0.74, 0.34), 0.92)
+	_attach_arena_backdrop(root, "res://assets/art/bg_backyard.png", "backyard")
+
+	# Lush painterly grass lawn
+	var lawn := _add_box(root, "GrassLawn", Vector3(16.5, 0.4, 10.5), Vector3(0.0, -0.2, 0.0), Color(0.36, 0.74, 0.34), 0.92)
+	lawn.material_override = BackdropDioramaScript.make_textured_floor_material("grass")
 
 	# Warm timber veranda deck & steps on back-left
-	_add_box(root, "VerandaDeck", Vector3(5.0, 0.5, 1.8), Vector3(-4.1, 0.25, -3.2), Color(0.74, 0.52, 0.32), 0.78)
-	_add_box(root, "VerandaStep", Vector3(2.4, 0.22, 0.65), Vector3(-3.6, 0.11, -2.1), Color(0.78, 0.56, 0.36), 0.78)
+	var deck := _add_box(root, "VerandaDeck", Vector3(5.0, 0.5, 1.8), Vector3(-4.1, 0.25, -3.2), Color(0.74, 0.52, 0.32), 0.78)
+	deck.material_override = BackdropDioramaScript.make_textured_floor_material("wood")
+	var step := _add_box(root, "VerandaStep", Vector3(2.4, 0.22, 0.65), Vector3(-3.6, 0.11, -2.1), Color(0.78, 0.56, 0.36), 0.78)
+	step.material_override = BackdropDioramaScript.make_textured_floor_material("wood")
 
-	# White/cream backyard picket fence along back & sides
+	# Low backyard picket fence along back so painted backyard backdrop shines
 	for i in range(-6, 7):
-		_add_box(root, "FencePost_%d" % i, Vector3(0.22, 1.15, 0.14), Vector3(float(i) * 1.05, 0.57, -3.75), Color(0.96, 0.95, 0.90), 0.75)
-	_add_box(root, "FenceRail", Vector3(13.6, 0.18, 0.12), Vector3(0.0, 0.78, -3.75), Color(0.94, 0.93, 0.88), 0.75)
+		_add_box(root, "FencePost_%d" % i, Vector3(0.20, 0.82, 0.12), Vector3(float(i) * 1.05, 0.41, -3.75), Color(0.96, 0.95, 0.90), 0.75)
+	_add_box(root, "FenceRail", Vector3(13.6, 0.14, 0.10), Vector3(0.0, 0.58, -3.75), Color(0.94, 0.93, 0.88), 0.75)
 
-	# Iconic Poinciana Tree in back-right with pink-red blossoms!
-	_add_cylinder(root, "TreeTrunk", 0.36, 2.7, Vector3(4.6, 1.35, -2.4), Color(0.52, 0.34, 0.20), 0.88)
-	_add_sphere(root, "CanopyMain", 1.75, Vector3(4.5, 3.1, -2.4), Color(0.24, 0.62, 0.26), 0.85)
-	_add_sphere(root, "CanopyLeft", 1.25, Vector3(3.3, 2.85, -2.2), Color(0.28, 0.66, 0.28), 0.85)
-	_add_sphere(root, "CanopyRight", 1.15, Vector3(5.6, 2.75, -2.3), Color(0.22, 0.58, 0.25), 0.85)
+	# Iconic Poinciana Tree in back-right corner with pink-red blossoms!
+	_add_cylinder(root, "TreeTrunk", 0.34, 2.7, Vector3(5.1, 1.35, -2.5), Color(0.52, 0.34, 0.20), 0.88)
+	_add_sphere(root, "CanopyMain", 1.65, Vector3(5.0, 3.1, -2.5), Color(0.24, 0.62, 0.26), 0.85)
+	_add_sphere(root, "CanopyLeft", 1.15, Vector3(3.9, 2.85, -2.3), Color(0.28, 0.66, 0.28), 0.85)
+	_add_sphere(root, "CanopyRight", 1.1, Vector3(6.0, 2.75, -2.4), Color(0.22, 0.58, 0.25), 0.85)
 
 	var blossom_positions := [
-		Vector3(3.6, 3.5, -1.6),
-		Vector3(4.4, 3.8, -1.5),
-		Vector3(5.2, 3.4, -1.7),
-		Vector3(4.0, 3.2, -1.3),
-		Vector3(4.9, 3.1, -1.4),
+		Vector3(4.2, 3.5, -1.7),
+		Vector3(4.9, 3.8, -1.6),
+		Vector3(5.7, 3.4, -1.8),
+		Vector3(4.5, 3.2, -1.4),
+		Vector3(5.4, 3.1, -1.5),
 	]
 	for i in blossom_positions.size():
-		_add_sphere(root, "Blossom_%d" % i, 0.42, blossom_positions[i], Color(0.95, 0.26, 0.40), 0.6)
+		_add_sphere(root, "Blossom_%d" % i, 0.40, blossom_positions[i], Color(0.95, 0.26, 0.40), 0.6)
 
 	# Cozy sandbox in front-left corner
-	_add_box(root, "SandboxFrame", Vector3(2.4, 0.24, 1.8), Vector3(-4.4, 0.12, 1.6), Color(0.76, 0.52, 0.30), 0.82)
-	_add_box(root, "SandboxSand", Vector3(2.1, 0.26, 1.5), Vector3(-4.4, 0.13, 1.6), Color(0.95, 0.86, 0.60), 0.95)
+	var sb_frame := _add_box(root, "SandboxFrame", Vector3(2.4, 0.24, 1.8), Vector3(-4.4, 0.12, 1.6), Color(0.76, 0.52, 0.30), 0.82)
+	sb_frame.material_override = BackdropDioramaScript.make_textured_floor_material("wood")
+	var sb_sand := _add_box(root, "SandboxSand", Vector3(2.1, 0.26, 1.5), Vector3(-4.4, 0.13, 1.6), Color(0.95, 0.86, 0.60), 0.95)
+	sb_sand.material_override = BackdropDioramaScript.make_textured_floor_material("sand")
+
+
+func _attach_arena_backdrop(root: Node3D, bg_path: String, theme: String) -> void:
+	var diorama: Node3D = BackdropDioramaScript.attach(root, bg_path, theme, -8.5)
+	if diorama == null:
+		return
+	var dup_env := diorama.get_node_or_null("DioramaWorldEnvironment")
+	if dup_env != null:
+		dup_env.queue_free()
+	var dup_sun := diorama.get_node_or_null("DioramaSunLight")
+	if dup_sun != null:
+		dup_sun.queue_free()
 
 
 func _build_arena_walls() -> void:
@@ -274,7 +302,7 @@ func _load_shared_hud() -> void:
 func _build_minigame_hud() -> void:
 	_hud_layer = CanvasLayer.new()
 	_hud_layer.name = "KeepyUppyHUD"
-	_hud_layer.layer = 15
+	_hud_layer.layer = 22
 	add_child(_hud_layer)
 
 	var top_bar := HBoxContainer.new()
@@ -282,25 +310,26 @@ func _build_minigame_hud() -> void:
 	top_bar.anchor_right = 0.5
 	top_bar.anchor_top = 0.0
 	top_bar.anchor_bottom = 0.0
-	top_bar.offset_left = -360.0
-	top_bar.offset_right = 360.0
-	top_bar.offset_top = 16.0
-	top_bar.offset_bottom = 78.0
+	top_bar.offset_left = -315.0
+	top_bar.offset_right = 175.0
+	top_bar.offset_top = 18.0
+	top_bar.offset_bottom = 74.0
 	top_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	top_bar.add_theme_constant_override("separation", 14)
+	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.add_theme_constant_override("separation", 8)
 	_hud_layer.add_child(top_bar)
 
 	var pill := PanelContainer.new()
 	var pill_style := StyleBoxFlat.new()
-	pill_style.bg_color = Color(0.11, 0.25, 0.48, 0.90)
-	pill_style.corner_radius_top_left = 22
-	pill_style.corner_radius_top_right = 22
-	pill_style.corner_radius_bottom_left = 22
-	pill_style.corner_radius_bottom_right = 22
-	pill_style.content_margin_left = 20
-	pill_style.content_margin_right = 20
-	pill_style.content_margin_top = 8
-	pill_style.content_margin_bottom = 8
+	pill_style.bg_color = Color(0.11, 0.25, 0.48, 0.92)
+	pill_style.corner_radius_top_left = 20
+	pill_style.corner_radius_top_right = 20
+	pill_style.corner_radius_bottom_left = 20
+	pill_style.corner_radius_bottom_right = 20
+	pill_style.content_margin_left = 14
+	pill_style.content_margin_right = 14
+	pill_style.content_margin_top = 6
+	pill_style.content_margin_bottom = 6
 	pill_style.border_width_left = 2
 	pill_style.border_width_right = 2
 	pill_style.border_width_top = 2
@@ -310,16 +339,16 @@ func _build_minigame_hud() -> void:
 	top_bar.add_child(pill)
 
 	var pill_row := HBoxContainer.new()
-	pill_row.add_theme_constant_override("separation", 18)
+	pill_row.add_theme_constant_override("separation", 12)
 	pill.add_child(pill_row)
 
 	_streak_label = Label.new()
-	_streak_label.add_theme_font_size_override("font_size", 24)
+	_streak_label.add_theme_font_size_override("font_size", 20)
 	_streak_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.28))
 	pill_row.add_child(_streak_label)
 
 	_best_label = Label.new()
-	_best_label.add_theme_font_size_override("font_size", 20)
+	_best_label.add_theme_font_size_override("font_size", 17)
 	_best_label.add_theme_color_override("font_color", Color(0.92, 0.97, 1.0))
 	pill_row.add_child(_best_label)
 
@@ -354,18 +383,18 @@ func _build_minigame_hud() -> void:
 
 func _make_hud_button(bg: Color) -> Button:
 	var btn := Button.new()
-	btn.add_theme_font_size_override("font_size", 18)
+	btn.add_theme_font_size_override("font_size", 15)
 	btn.add_theme_color_override("font_color", Color.WHITE)
 	var st := StyleBoxFlat.new()
 	st.bg_color = bg
-	st.corner_radius_top_left = 16
-	st.corner_radius_top_right = 16
-	st.corner_radius_bottom_left = 16
-	st.corner_radius_bottom_right = 16
-	st.content_margin_left = 14
-	st.content_margin_right = 14
-	st.content_margin_top = 8
-	st.content_margin_bottom = 8
+	st.corner_radius_top_left = 14
+	st.corner_radius_top_right = 14
+	st.corner_radius_bottom_left = 14
+	st.corner_radius_bottom_right = 14
+	st.content_margin_left = 10
+	st.content_margin_right = 10
+	st.content_margin_top = 6
+	st.content_margin_bottom = 6
 	btn.add_theme_stylebox_override("normal", st)
 	var st_hover := st.duplicate() as StyleBoxFlat
 	st_hover.bg_color = bg.lightened(0.12)
@@ -446,6 +475,7 @@ func _update_companion_assist(_delta: float) -> void:
 			_companion_save_cooldown = 4.0
 			var rescue_dir := Vector3(_player.global_position.x - b_pos.x, 2.2, _player.global_position.z - b_pos.z)
 			_balloon.bop(rescue_dir, 6.4, "companion")
+			_show_actor_emote(_companion, "heart", 1.5)
 			GameState.emit_subtitle(
 				"Bingo",
 				"Peguei! Vai, Bluey!",
@@ -454,10 +484,13 @@ func _update_companion_assist(_delta: float) -> void:
 			)
 
 
-func _on_balloon_bopped(_by_who: String) -> void:
+func _on_balloon_bopped(by_who: String) -> void:
 	streak += 1
 	_balloon.set_streak_difficulty(streak)
 	AudioManager.play_sfx("bop")
+	if _camera != null and _camera.has_method("add_trauma"):
+		_camera.call("add_trauma", 0.18)
+	_trigger_actor_squash(_companion if by_who == "companion" else _player)
 
 	if streak > best_score:
 		best_score = streak
@@ -468,6 +501,7 @@ func _on_balloon_bopped(_by_who: String) -> void:
 			_milestone_backyard_done = true
 			GameState.mark_objective_item("streak_5")
 		AudioManager.play_sfx("sparkle")
+		_show_actor_emote(_player, "star", 1.8)
 		if not manual_arena_locked and current_arena != "backyard":
 			_set_arena("backyard", true)
 
@@ -475,6 +509,8 @@ func _on_balloon_bopped(_by_who: String) -> void:
 		_milestone_ten_done = true
 		GameState.mark_objective_item("streak_10")
 		AudioManager.play_sfx("fanfare")
+		_show_actor_emote(_player, "heart", 2.0)
+		_show_actor_emote(_companion, "heart", 2.0)
 		GameState.emit_subtitle(
 			"Bandit",
 			"Dez toques seguidos! Vocês são demais!",
@@ -492,6 +528,9 @@ func _on_balloon_touched_ground() -> void:
 	_reset_timer = RESET_DELAY
 
 	AudioManager.play_sfx("oops")
+	if _camera != null and _camera.has_method("add_trauma"):
+		_camera.call("add_trauma", 0.28)
+	_show_actor_emote(_player, "oops", 1.5)
 	GameState.emit_subtitle(
 		"Bluey",
 		"Ops! O balão tocou o chão!",
@@ -505,6 +544,24 @@ func _on_balloon_touched_ground() -> void:
 		SaveSync.sync_with_cloud()
 
 	_refresh_hud_texts()
+
+
+func _show_actor_emote(actor: Node3D, emote_name: String, duration: float) -> void:
+	if actor == null:
+		return
+	for child in actor.get_children():
+		if child.has_method("show_emote"):
+			child.call("show_emote", emote_name, duration)
+			return
+
+
+func _trigger_actor_squash(actor: Node3D) -> void:
+	if actor == null:
+		return
+	for child in actor.get_children():
+		if child.has_method("trigger_jump_squash"):
+			child.call("trigger_jump_squash")
+			return
 
 
 func _reset_round() -> void:

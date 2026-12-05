@@ -35,6 +35,8 @@ var _markers: Dictionary = {}
 var _spring_frog_pads: Array[Dictionary] = []
 var _lava_visuals: Array[MeshInstance3D] = []
 var _lava_area: Area3D = null
+var _lava_particles: CPUParticles3D = null
+var _sparkle_burst: CPUParticles3D = null
 
 var _builder: Node3D
 var _player: CharacterBody3D
@@ -87,9 +89,13 @@ func _ready() -> void:
 	_spring_frog_pads = layout.get("spring_frog_pads", [])
 	_lava_visuals = layout.get("lava_visuals", [])
 	_lava_area = layout.get("lava_area", null)
+	_lava_particles = layout.get("lava_particles", null)
 
 	_configure_player_and_camera()
+	_build_sparkle_burst()
 	_build_dressup_modal()
+	if DisplayServer.get_name() != "headless":
+		AudioManager.play_music("playground")
 
 	var is_story := _consume_start_mode()
 	if is_story:
@@ -101,6 +107,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_tick_dialogue_queue(delta)
 	_tick_stage_logic(delta)
+	if is_instance_valid(_stripe_npc) and _stripe_npc.has_method("update_motion"):
+		_stripe_npc.call("update_motion", 0.0, false, true, delta)
+	if is_instance_valid(_muffin_npc) and _muffin_npc.has_method("update_motion"):
+		_muffin_npc.call("update_motion", 0.0, false, true, delta)
 
 
 func _physics_process(delta: float) -> void:
@@ -232,31 +242,29 @@ func _enter_stage_1_slide_hill() -> void:
 
 
 func _spawn_castle_npcs() -> void:
-	# Uncle Stripe (lighter silver-blue Heeler)
-	_stripe_npc = _build_custom_heeler_npc(
-		"UncleStripeNPC",
-		Color(0.56, 0.68, 0.80),
-		Color(0.84, 0.88, 0.94),
-		Color(0.32, 0.42, 0.56),
-		1.20,
-		"none"
-	)
+	# Uncle Stripe / Bandit using real CharacterVisual Sprite3D
+	_stripe_npc = CHARACTER_VISUAL_SCRIPT.new()
+	_stripe_npc.name = "BanditStripeNPC"
+	_stripe_npc.set("character_id", "bandit")
 	_stripe_npc.position = _markers.get("stripe_tower", Vector3(28.6, 4.05, -0.5))
-	_stripe_npc.rotation_degrees.y = -55.0
 	_dynamic_props.add_child(_stripe_npc)
+	_stripe_npc.call("set_facing_dir", Vector3(-1.0, 0.0, 0.0))
 
-	# Princess Muffin (white & grey Heeler pup wearing Princess Tiara!)
-	_muffin_npc = _build_custom_heeler_npc(
-		"PrincessMuffinNPC",
-		Color(0.95, 0.95, 0.97),
-		Color(0.99, 0.99, 1.0),
-		Color(0.35, 0.37, 0.42),
-		0.84,
-		"princess_tiara"
-	)
+	# Princess Muffin using real CharacterVisual Sprite3D + Princess Tiara
+	_muffin_npc = CHARACTER_VISUAL_SCRIPT.new()
+	_muffin_npc.name = "PrincessMuffinNPC"
+	_muffin_npc.set("character_id", "muffin")
 	_muffin_npc.position = _markers.get("muffin_tower", Vector3(27.2, 4.05, 0.4))
-	_muffin_npc.rotation_degrees.y = -45.0
 	_dynamic_props.add_child(_muffin_npc)
+	_muffin_npc.call("set_facing_dir", Vector3(-1.0, 0.0, 0.0))
+	_muffin_npc.call("set_hat", "princess_tiara")
+	if not GameState.state_changed.is_connected(_keep_muffin_tiara):
+		GameState.state_changed.connect(_keep_muffin_tiara)
+
+
+func _keep_muffin_tiara() -> void:
+	if is_instance_valid(_muffin_npc) and _muffin_npc.has_method("set_hat"):
+		_muffin_npc.call("set_hat", "princess_tiara")
 
 
 func _spawn_piggyback_interactable() -> void:
@@ -280,6 +288,11 @@ func _on_piggyback_scan_interacted(_by_player: Node) -> void:
 	AudioManager.play_sfx("sparkle")
 	GameState.mark_objective_item("climb_hill")
 	GameState.mark_objective_item("piggyback_scan")
+	_show_player_emote("alert", 2.0)
+	if is_instance_valid(_muffin_npc) and _muffin_npc.has_method("show_emote"):
+		_muffin_npc.call("show_emote", "alert", 3.0)
+	if is_instance_valid(_stripe_npc) and _stripe_npc.has_method("show_emote"):
+		_stripe_npc.call("show_emote", "alert", 3.0)
 
 	# Pan camera briefly toward the Castle Fort to spotlight Uncle Stripe & Muffin!
 	if _cam_look_target == null:
@@ -346,9 +359,11 @@ func _on_dressup_prop_picked(_by_player: Node, prop_id: String) -> void:
 	_collected_dressup.append(prop_id)
 	AudioManager.play_sfx("pickup")
 	GameState.mark_objective_item(prop_id)
+	_show_player_emote("star", 1.4)
 
 	var node: Node = _dressup_items.get(prop_id)
 	if is_instance_valid(node):
+		_emit_sparkle_burst(node.global_position + Vector3(0.0, 0.4, 0.0))
 		node.queue_free()
 
 	var pickups: Dictionary = _dialogues.get("episode_2", {}).get("dressup_item_pickups", {})
@@ -406,9 +421,11 @@ func _open_dressup_modal() -> void:
 func _on_hat_chosen(hat_id: String) -> void:
 	AudioManager.play_sfx("sparkle")
 	GameState.set_equipped_hat(GameState.active_character, hat_id)
-	var player_vis := _player.get_node_or_null("CharacterVisual")
+	var player_vis := _get_player_visual()
 	if player_vis != null and player_vis.has_method("sync_hat_from_state"):
 		player_vis.call("sync_hat_from_state")
+		player_vis.call("show_emote", "heart", 1.6)
+	_emit_sparkle_burst(_player.global_position + Vector3(0.0, 1.0, 0.0))
 	_hat_equipped_this_visit = true
 	_refresh_dressup_modal_texts()
 
@@ -470,6 +487,14 @@ func _on_rescue_muffin_interacted(_by_player: Node) -> void:
 	GameState.mark_objective_item("rescue_muffin")
 	AudioManager.play_sfx("fanfare")
 	AudioManager.play_sfx("sparkle")
+	_emit_sparkle_burst(_muffin_npc.global_position + Vector3(0.0, 1.0, 0.0))
+	_show_player_emote("heart", 2.4)
+	if is_instance_valid(_muffin_npc) and _muffin_npc.has_method("show_emote"):
+		_muffin_npc.call("show_emote", "heart", 2.8)
+	if is_instance_valid(_stripe_npc) and _stripe_npc.has_method("show_emote"):
+		_stripe_npc.call("show_emote", "star", 2.8)
+	if is_instance_valid(_camera) and _camera.has_method("add_trauma"):
+		_camera.call("add_trauma", 0.22)
 
 	GameState.unlock_map_piece("stripe")
 	GameState.unlock_location("playground")
@@ -524,6 +549,12 @@ func _check_spring_frog_pads() -> void:
 			AudioManager.play_sfx("jump")
 			AudioManager.play_sfx("bop")
 			_animate_spring_frog(pad)
+			var p_vis := _get_player_visual()
+			if p_vis != null and p_vis.has_method("trigger_jump_squash"):
+				p_vis.call("trigger_jump_squash")
+			if is_instance_valid(_camera) and _camera.has_method("add_trauma"):
+				_camera.call("add_trauma", 0.18)
+			_emit_sparkle_burst(area.global_position + Vector3(0.0, 0.3, 0.0))
 			if current_stage == Stage.STAGE_2_GROUND_IS_LAVA and not _first_frog_bounce_spoken:
 				_first_frog_bounce_spoken = true
 				_play_dialogue_sequence(_get_ep2_dialogue("spring_frog_first_bounce"))
@@ -548,6 +579,9 @@ func _check_lava_hazard() -> void:
 	if _lava_area.overlaps_body(_player) and _player.global_position.y < 0.35:
 		_lava_reset_cooldown = 0.95
 		AudioManager.play_sfx("oops")
+		_show_player_emote("alert", 1.8)
+		if is_instance_valid(_camera) and _camera.has_method("add_trauma"):
+			_camera.call("add_trauma", 0.28)
 		GameState.emit_subtitle(
 			"Bluey",
 			"Pare, você está na lava!",
@@ -576,11 +610,13 @@ func _start_free_roam_mode() -> void:
 	# Turn lava zone into a safe cool-blue rubber park mat in Free-Roam!
 	if is_instance_valid(_lava_area):
 		_lava_area.monitoring = false
+	if is_instance_valid(_lava_particles):
+		_lava_particles.emitting = false
+		_lava_particles.visible = false
+	var safe_mat := BackdropDiorama.make_textured_floor_material("water")
 	for lv in _lava_visuals:
-		if is_instance_valid(lv) and lv.material_override is StandardMaterial3D:
-			var mat := lv.material_override as StandardMaterial3D
-			mat.emission_enabled = false
-			mat.albedo_color = Color(0.32, 0.72, 0.86)
+		if is_instance_valid(lv):
+			lv.material_override = safe_mat
 
 	_spawn_castle_npcs()
 	_spawn_dressup_box_interactable(true)
@@ -802,6 +838,52 @@ func _advance_dialogue() -> void:
 		_dialogue_timer = 0.1
 
 
+func _build_sparkle_burst() -> void:
+	_sparkle_burst = CPUParticles3D.new()
+	_sparkle_burst.name = "SparkleBurst"
+	_sparkle_burst.emitting = false
+	_sparkle_burst.one_shot = true
+	_sparkle_burst.explosiveness = 0.9
+	_sparkle_burst.amount = 18
+	_sparkle_burst.lifetime = 0.65
+	var sph := SphereMesh.new()
+	sph.radius = 0.08
+	sph.height = 0.16
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.90, 0.26)
+	sph.material = mat
+	_sparkle_burst.mesh = sph
+	_sparkle_burst.direction = Vector3(0.0, 1.0, 0.0)
+	_sparkle_burst.spread = 80.0
+	_sparkle_burst.gravity = Vector3(0.0, -3.5, 0.0)
+	_sparkle_burst.initial_velocity_min = 2.0
+	_sparkle_burst.initial_velocity_max = 4.5
+	add_child(_sparkle_burst)
+
+
+func _emit_sparkle_burst(world_pos: Vector3) -> void:
+	if is_instance_valid(_sparkle_burst):
+		_sparkle_burst.global_position = world_pos
+		_sparkle_burst.restart()
+		_sparkle_burst.emitting = true
+
+
+func _get_player_visual() -> Node3D:
+	if not is_instance_valid(_player):
+		return null
+	for c in _player.get_children():
+		if c is CharacterVisual:
+			return c
+	return null
+
+
+func _show_player_emote(emote_name: String, duration: float = 1.6) -> void:
+	var vis := _get_player_visual()
+	if vis != null and vis.has_method("show_emote"):
+		vis.call("show_emote", emote_name, duration)
+
+
 func _build_dressup_prop_mesh(prop_id: String, color: Color) -> Node3D:
 	var root := Node3D.new()
 	root.name = "PropVisual_" + prop_id
@@ -817,43 +899,6 @@ func _build_dressup_prop_mesh(prop_id: String, color: Color) -> Node3D:
 		"wand_prop":
 			_add_part_box(root, Vector3(0.0, 0.28, 0.0), Vector3(0.08, 0.54, 0.08), Color(0.94, 0.86, 0.58))
 			_add_part_sphere(root, Vector3(0.0, 0.60, 0.0), 0.20, color)
-	return root
-
-
-func _build_custom_heeler_npc(
-	npc_name: String,
-	primary: Color,
-	belly: Color,
-	dark: Color,
-	scale_val: float,
-	hat_id: String
-) -> Node3D:
-	var root := Node3D.new()
-	root.name = npc_name
-	root.scale = Vector3.ONE * scale_val
-
-	# Torso & belly
-	_add_part_box(root, Vector3(0.0, 0.60, 0.0), Vector3(0.56, 0.62, 0.42), primary)
-	_add_part_box(root, Vector3(0.0, 0.54, 0.20), Vector3(0.38, 0.44, 0.08), belly)
-	_add_part_box(root, Vector3(0.0, 0.68, -0.20), Vector3(0.32, 0.22, 0.06), dark)
-	# Legs
-	for lx in [-0.18, 0.18]:
-		for lz in [-0.10, 0.10]:
-			_add_part_box(root, Vector3(lx, 0.18, lz), Vector3(0.14, 0.36, 0.14), primary)
-	# Head & snout
-	_add_part_box(root, Vector3(0.0, 1.18, 0.02), Vector3(0.58, 0.52, 0.46), primary)
-	_add_part_box(root, Vector3(0.0, 1.10, 0.26), Vector3(0.38, 0.22, 0.24), belly)
-	_add_part_sphere(root, Vector3(0.0, 1.17, 0.38), 0.075, Color(0.11, 0.13, 0.20))
-	# Eyes & ears
-	for side in [-1.0, 1.0]:
-		_add_part_sphere(root, Vector3(side * 0.13, 1.25, 0.24), 0.07, Color(0.99, 0.99, 1.0))
-		_add_part_sphere(root, Vector3(side * 0.13, 1.25, 0.28), 0.04, Color(0.11, 0.13, 0.20))
-		_add_part_box(root, Vector3(side * 0.20, 1.54, 0.0), Vector3(0.16, 0.24, 0.12), dark)
-
-	if hat_id == "princess_tiara":
-		_add_part_box(root, Vector3(0.0, 1.48, 0.04), Vector3(0.34, 0.10, 0.30), Color(1.0, 0.83, 0.20))
-		_add_part_box(root, Vector3(0.0, 1.58, 0.14), Vector3(0.10, 0.14, 0.08), Color(0.95, 0.25, 0.58))
-
 	return root
 
 

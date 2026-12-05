@@ -75,6 +75,15 @@ var _finish_timer: float = -1.0
 var _free_roam_remaining: int = 0
 var _free_roam_spawn_loc: String = "heeler_house"
 
+# Phase C visuals & audio state
+var _backdrop: BackdropDiorama
+var _tex_bg_playroom: Texture2D
+var _tex_bg_backyard: Texture2D
+var _in_backyard_sector: bool = false
+var _pickup_burst: CPUParticles3D
+var _bandit_npc: Node3D
+var _chilli_npc: Node3D
+
 
 func _ready() -> void:
 	_load_dialogues()
@@ -84,19 +93,25 @@ func _ready() -> void:
 	var layout: Dictionary = _builder.call("build_house")
 	_markers = layout.get("markers", {})
 	_room_bounds = layout.get("room_bounds", {})
+	_backdrop = layout.get("backdrop", null)
+	_init_backdrop_textures()
+	_init_sparkle_burst()
 
 	_configure_player_and_camera()
+	AudioManager.play_music("house")
 
 	var is_story := _consume_start_mode()
 	if is_story:
 		_start_story_mode()
 	else:
 		_start_free_roam_mode()
+	_update_sector_backdrop(true)
 
 
 func _process(delta: float) -> void:
 	_tick_dialogue_queue(delta)
 	_tick_stage_logic(delta)
+	_update_sector_backdrop(false)
 
 
 func _load_dialogues() -> void:
@@ -203,6 +218,9 @@ func _start_story_mode() -> void:
 
 	var intro_lines: Array = _get_ep1_dialogue("bedroom_intro")
 	_play_dialogue_sequence(intro_lines)
+	_show_actor_emote(_bandit_npc, "music", 2.2)
+	_show_actor_emote(_chilli_npc, "alert", 2.4)
+	_show_actor_emote(_player, "star", 2.0)
 	_enter_stage_2_critters()
 
 
@@ -215,8 +233,11 @@ func _spawn_bedroom_parents() -> void:
 		vis.name = entry["name"]
 		vis.set("character_id", entry["id"])
 		vis.position = entry["pos"]
-		vis.rotation_degrees.y = 45.0
 		_dynamic_props.add_child(vis)
+		if entry["name"] == "BanditNPC":
+			_bandit_npc = vis
+		elif entry["name"] == "ChilliNPC":
+			_chilli_npc = vis
 
 
 func _enter_stage_2_critters() -> void:
@@ -268,8 +289,10 @@ func _on_critter_collected(_by_player: Node, critter_id: String, node: Area3D) -
 	_collected_critters.append(critter_id)
 	AudioManager.play_sfx("pickup")
 	GameState.mark_objective_item(critter_id)
+	_show_actor_emote(_player, "star", 1.5)
 
 	if is_instance_valid(node):
+		_trigger_sparkle_burst(node.global_position + Vector3(0.0, 0.45, 0.0))
 		node.queue_free()
 
 	var pickups: Dictionary = _dialogues.get("episode_1", {}).get("critter_pickups", {})
@@ -384,6 +407,9 @@ func _on_story_balloon_bopped(_by_player: Node) -> void:
 	_balloon_vel_y = 3.8
 	AudioManager.play_sfx("bop")
 	_keepy_hits += 1
+	if is_instance_valid(_story_balloon):
+		_trigger_sparkle_burst(_story_balloon.global_position)
+	_show_actor_emote(_player, "heart", 1.2)
 
 	if current_stage == Stage.STAGE_3_KEEPY_PLAYROOM:
 		GameState.mark_objective_item("ku_p%d" % _keepy_hits)
@@ -404,6 +430,7 @@ func _enter_stage_3_keepy_backyard() -> void:
 	current_stage = Stage.STAGE_3_KEEPY_BACKYARD
 	_keepy_hits = 0
 	AudioManager.play_sfx("sparkle")
+	_show_actor_emote(_companion, "star", 1.8)
 	_play_dialogue_sequence(_get_ep1_dialogue("keepy_uppy_backyard"))
 
 	GameState.set_objective(
@@ -540,12 +567,15 @@ func _spawn_nursery_puzzle_props() -> void:
 
 func _on_pram_teamwork_needed(_by_player: Node) -> void:
 	AudioManager.play_sfx("oops")
+	_show_actor_emote(_player, "alert", 1.8)
 	_play_dialogue_sequence(_get_ep1_dialogue("nursery_pram_too_heavy"))
 
 
 func _on_pram_teamwork_pushed(_by_player: Node, _dir: Vector3) -> void:
 	if not _teamwork_line_spoken:
 		_teamwork_line_spoken = true
+		_show_actor_emote(_player, "heart", 1.8)
+		_show_actor_emote(_companion, "heart", 1.8)
 		_play_dialogue_sequence(_get_ep1_dialogue("nursery_teamwork_push"))
 
 
@@ -556,6 +586,10 @@ func _on_nursery_reward_collected(_by_player: Node) -> void:
 	GameState.mark_objective_item("grab_photo")
 	AudioManager.play_sfx("fanfare")
 	AudioManager.play_sfx("sparkle")
+	if is_instance_valid(_reward_interactable):
+		_trigger_sparkle_burst(_reward_interactable.global_position + Vector3(0.0, 0.7, 0.0))
+	_show_actor_emote(_player, "star", 2.5)
+	_show_actor_emote(_companion, "star", 2.5)
 
 	GameState.unlock_map_piece("bandit")
 	GameState.unlock_sticker("balloon_red")
@@ -617,6 +651,8 @@ func _tick_stage_logic(delta: float) -> void:
 			if _stripey_box.global_position.distance_to(_stripey_spawn) >= 1.35:
 				_stripey_cleared = true
 				AudioManager.play_sfx("sparkle")
+				_trigger_sparkle_burst(_stripey_box.global_position + Vector3(0.0, 0.5, 0.0))
+				_show_actor_emote(_player, "star", 1.5)
 				GameState.mark_objective_item("push_box")
 				_play_dialogue_sequence(_get_ep1_dialogue("nursery_stripey_box_cleared"))
 				if is_instance_valid(_baby_pram):
@@ -626,6 +662,8 @@ func _tick_stage_logic(delta: float) -> void:
 			if _baby_pram.global_position.distance_to(_pram_spawn) >= 1.35:
 				_pram_cleared = true
 				AudioManager.play_sfx("sparkle")
+				_trigger_sparkle_burst(_baby_pram.global_position + Vector3(0.0, 0.6, 0.0))
+				_show_actor_emote(_companion, "star", 1.8)
 				GameState.mark_objective_item("push_pram")
 				_play_dialogue_sequence(_get_ep1_dialogue("nursery_pram_cleared"))
 				if is_instance_valid(_reward_interactable):
@@ -695,10 +733,90 @@ func _spawn_free_roam_collectibles() -> void:
 
 func _on_free_roam_collectible_picked(_loc: String, ctype: String, _idx: int) -> void:
 	_free_roam_remaining = maxi(0, _free_roam_remaining - 1)
+	if is_instance_valid(_player):
+		_trigger_sparkle_burst(_player.global_position + Vector3(0.0, 0.8, 0.0))
+		_show_actor_emote(_player, "star", 1.3)
 	var lines_map: Dictionary = _dialogues.get("episode_1", {}).get("collectible_lines", {})
 	if lines_map.has(ctype):
 		_play_dialogue_sequence([lines_map[ctype]])
 	_update_free_roam_objective()
+
+
+func _init_backdrop_textures() -> void:
+	_tex_bg_playroom = _load_art_tex("res://assets/art/bg_heeler_playroom.png")
+	_tex_bg_backyard = _load_art_tex("res://assets/art/bg_backyard.png")
+
+
+func _load_art_tex(res_path: String) -> Texture2D:
+	if ResourceLoader.exists(res_path):
+		var res: Resource = load(res_path)
+		if res is Texture2D:
+			return res
+	var abs_path := ProjectSettings.globalize_path(res_path)
+	if FileAccess.file_exists(abs_path):
+		var im := Image.load_from_file(abs_path)
+		if im != null and not im.is_empty():
+			return ImageTexture.create_from_image(im)
+	return null
+
+
+func _update_sector_backdrop(force: bool) -> void:
+	if not is_instance_valid(_backdrop) or not is_instance_valid(_player):
+		return
+	var in_backyard := _player.global_position.x >= 16.0
+	if not force and in_backyard == _in_backyard_sector:
+		return
+	_in_backyard_sector = in_backyard
+	var bg_sprite := _backdrop.get_node_or_null("PaintedBackdrop") as Sprite3D
+	if bg_sprite == null:
+		return
+	var target_tex := _tex_bg_backyard if in_backyard else _tex_bg_playroom
+	if target_tex != null:
+		bg_sprite.texture = target_tex
+
+
+func _init_sparkle_burst() -> void:
+	_pickup_burst = CPUParticles3D.new()
+	_pickup_burst.name = "PickupSparkleBurst"
+	_pickup_burst.emitting = false
+	_pickup_burst.one_shot = true
+	_pickup_burst.explosiveness = 0.92
+	_pickup_burst.amount = 16
+	_pickup_burst.lifetime = 0.55
+	_pickup_burst.direction = Vector3(0.0, 1.0, 0.0)
+	_pickup_burst.spread = 85.0
+	_pickup_burst.initial_velocity_min = 2.0
+	_pickup_burst.initial_velocity_max = 4.2
+	_pickup_burst.gravity = Vector3(0.0, -5.5, 0.0)
+	var sph := SphereMesh.new()
+	sph.radius = 0.09
+	sph.height = 0.18
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.88, 0.24)
+	sph.material = mat
+	_pickup_burst.mesh = sph
+	_dynamic_props.add_child(_pickup_burst)
+
+
+func _trigger_sparkle_burst(pos: Vector3) -> void:
+	if not is_instance_valid(_pickup_burst):
+		return
+	_pickup_burst.global_position = pos
+	_pickup_burst.restart()
+	_pickup_burst.emitting = true
+
+
+func _show_actor_emote(actor: Node, emote_name: String, duration: float = 1.6) -> void:
+	if not is_instance_valid(actor):
+		return
+	if actor.has_method("show_emote"):
+		actor.call("show_emote", emote_name, duration)
+		return
+	for c in actor.get_children():
+		if c.has_method("show_emote"):
+			c.call("show_emote", emote_name, duration)
+			return
 
 
 func _update_free_roam_objective() -> void:

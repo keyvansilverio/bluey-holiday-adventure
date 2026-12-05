@@ -5,6 +5,7 @@ const ARENA_MIN := Vector3(-6.4, -1.0, -3.2)
 const ARENA_MAX := Vector3(6.4, 8.0, 3.2)
 
 const INTERACTABLE_SCRIPT := preload("res://scripts/core/interactable.gd")
+const CHARACTER_VISUAL_SCRIPT := preload("res://scripts/core/character_visual.gd")
 
 var score: int = 0
 var combo: int = 0
@@ -31,10 +32,12 @@ var _waypoints: Array[Vector3] = [
 ]
 
 var _red_node: Node3D
+var _red_vis: CharacterVisual
 var _red_area: Area3D
 var _red_target: Vector3 = Vector3(2.0, 0.25, 0.5)
 var _red_pause: float = 0.0
 var _red_catch_cooldown: float = 0.0
+var _catch_burst: CPUParticles3D
 
 var _decoys: Array[Dictionary] = []
 
@@ -67,6 +70,8 @@ func _ready() -> void:
 
 	best_score = int(GameState.minigame_high_scores.get("chattermax_chase", 0))
 	_start_new_round()
+	if DisplayServer.get_name() != "headless":
+		AudioManager.play_music("minigame")
 
 
 func _exit_tree() -> void:
@@ -115,6 +120,8 @@ func _setup_lighting_and_camera() -> void:
 	_sun_light.shadow_enabled = true
 	add_child(_sun_light)
 
+	BackdropDiorama.attach(self, "res://assets/art/bg_heeler_playroom.png", "house", -9.5)
+
 	var cam_script_path := "res://scripts/core/camera_diorama.gd"
 	if ResourceLoader.exists(cam_script_path):
 		var cam_script := load(cam_script_path)
@@ -139,8 +146,9 @@ func _build_arena() -> void:
 	root.name = "ChaseArena"
 	add_child(root)
 
-	# Warm timber floor & cheerful pastel walls
-	_add_box(root, "Floor", Vector3(15.5, 0.4, 9.0), Vector3(0.0, -0.2, 0.0), Color(0.86, 0.70, 0.50), false)
+	# Textured wood floor & cheerful pastel walls
+	var wood_mat := BackdropDiorama.make_textured_floor_material("wood")
+	_add_box(root, "Floor", Vector3(15.5, 0.4, 9.0), Vector3(0.0, -0.2, 0.0), Color(0.86, 0.70, 0.50), false, wood_mat)
 	_add_box(root, "BackWall", Vector3(15.5, 6.0, 0.35), Vector3(0.0, 3.0, -3.7), Color(0.98, 0.94, 0.78), false)
 	_add_box(root, "LeftWall", Vector3(0.35, 6.0, 8.6), Vector3(-7.0, 3.0, 0.0), Color(0.94, 0.90, 0.74), false)
 	_add_box(root, "RightWall", Vector3(0.35, 6.0, 8.6), Vector3(7.0, 3.0, 0.0), Color(0.94, 0.90, 0.74), false)
@@ -151,9 +159,9 @@ func _build_arena() -> void:
 
 	# Furniture obstacles Chattermax zips around (low/jumpable)
 	_add_box(root, "CoralSofa", Vector3(2.4, 0.65, 1.0), Vector3(3.4, 0.32, -2.5), Color(0.92, 0.48, 0.34), true)
-	_add_box(root, "CoffeeTable", Vector3(1.3, 0.42, 0.8), Vector3(0.0, 0.21, 1.8), Color(0.66, 0.46, 0.28), true)
+	_add_box(root, "CoffeeTable", Vector3(1.3, 0.42, 0.8), Vector3(0.0, 0.21, 1.8), Color(0.66, 0.46, 0.28), true, wood_mat)
 	_add_box(root, "ToyBox", Vector3(1.1, 0.55, 0.9), Vector3(-4.2, 0.27, 1.4), Color(0.96, 0.78, 0.24), true)
-	_add_box(root, "CupboardProp", Vector3(1.5, 2.2, 0.9), Vector3(-4.8, 1.1, -2.7), Color(0.84, 0.66, 0.44), true)
+	_add_box(root, "CupboardProp", Vector3(1.5, 2.2, 0.9), Vector3(-4.8, 1.1, -2.7), Color(0.84, 0.66, 0.44), true, wood_mat)
 
 
 func _build_arena_walls() -> void:
@@ -205,7 +213,11 @@ func _spawn_chattermax_actors() -> void:
 	_red_node.name = "RedChattermax"
 	_red_node.position = _waypoints[2]
 	add_child(_red_node)
-	_red_node.add_child(_build_chattermax_mesh(true))
+	_red_vis = _build_chattermax_mesh(true) as CharacterVisual
+	_red_node.add_child(_red_vis)
+
+	_catch_burst = _make_catch_burst()
+	add_child(_catch_burst)
 
 	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
@@ -240,7 +252,8 @@ func _spawn_chattermax_actors() -> void:
 		d_node.name = "BlueDecoy_%d" % i
 		d_node.position = _waypoints[(i * 2 + 1) % _waypoints.size()]
 		add_child(d_node)
-		d_node.add_child(_build_chattermax_mesh(false))
+		var d_vis := _build_chattermax_mesh(false) as CharacterVisual
+		d_node.add_child(d_vis)
 
 		var d_area := INTERACTABLE_SCRIPT.new()
 		d_area.name = "DecoyArea_%d" % i
@@ -255,6 +268,7 @@ func _spawn_chattermax_actors() -> void:
 
 		_decoys.append({
 			"node": d_node,
+			"vis": d_vis,
 			"target": _waypoints[(i + 3) % _waypoints.size()],
 			"pause": float(i) * 0.4,
 			"cooldown": 0.0,
@@ -274,6 +288,18 @@ func _on_red_caught(_by_player: Node) -> void:
 		AudioManager.play_sfx("fanfare")
 	else:
 		AudioManager.play_sfx("sparkle")
+
+	if is_instance_valid(_catch_burst) and is_instance_valid(_red_node):
+		_catch_burst.global_position = _red_node.global_position + Vector3(0.0, 0.5, 0.0)
+		_catch_burst.restart()
+		_catch_burst.emitting = true
+	if _camera != null and _camera.has_method("add_trauma"):
+		_camera.call("add_trauma", 0.16)
+	if is_instance_valid(_player):
+		for c in _player.get_children():
+			if c is CharacterVisual:
+				(c as CharacterVisual).show_emote("star", 1.1)
+				break
 
 	if score > best_score:
 		best_score = score
@@ -346,6 +372,8 @@ func _tick_red_chattermax(delta: float) -> void:
 	if _red_pause > 0.0:
 		_red_pause -= delta
 		_red_node.position.y = 0.25 + absf(sin(Time.get_ticks_msec() * 0.012)) * 0.20
+		if is_instance_valid(_red_vis):
+			_red_vis.update_motion(0.0, true, true, delta)
 		return
 
 	var diff := _red_target - _red_node.position
@@ -359,7 +387,8 @@ func _tick_red_chattermax(delta: float) -> void:
 		var speed := 3.6 + minf(float(combo) * 0.25, 1.6)
 		_red_node.position += dir * (speed * delta)
 		_red_node.position.y = 0.25 + absf(sin(Time.get_ticks_msec() * 0.014)) * 0.24
-		_red_node.rotation.y = atan2(dir.x, dir.z)
+		if is_instance_valid(_red_vis):
+			_red_vis.update_motion(0.85, dir.x >= 0.0, true, delta)
 
 
 func _tick_decoys(delta: float) -> void:
@@ -367,11 +396,14 @@ func _tick_decoys(delta: float) -> void:
 		if float(d.get("cooldown", 0.0)) > 0.0:
 			d["cooldown"] = maxf(0.0, float(d["cooldown"]) - delta)
 		var dn := d["node"] as Node3D
+		var dvis := d.get("vis", null) as CharacterVisual
 		if not is_instance_valid(dn):
 			continue
 		if float(d["pause"]) > 0.0:
 			d["pause"] = float(d["pause"]) - delta
 			dn.position.y = 0.25 + absf(sin(Time.get_ticks_msec() * 0.009)) * 0.12
+			if is_instance_valid(dvis):
+				dvis.update_motion(0.0, true, true, delta)
 			continue
 		var tgt: Vector3 = d["target"]
 		var diff := tgt - dn.position
@@ -384,7 +416,8 @@ func _tick_decoys(delta: float) -> void:
 			var dir := diff / dist
 			dn.position += dir * (2.6 * delta)
 			dn.position.y = 0.25 + absf(sin(Time.get_ticks_msec() * 0.011)) * 0.16
-			dn.rotation.y = atan2(dir.x, dir.z)
+			if is_instance_valid(dvis):
+				dvis.update_motion(0.65, dir.x >= 0.0, true, delta)
 
 
 func _start_new_round() -> void:
@@ -648,25 +681,43 @@ func _refresh_hud_texts() -> void:
 
 
 func _build_chattermax_mesh(is_red: bool) -> Node3D:
-	var root := Node3D.new()
-	var main_col := Color(0.94, 0.24, 0.30) if is_red else Color(0.24, 0.58, 0.94)
-	var belly_col := Color(0.98, 0.76, 0.24) if is_red else Color(0.76, 0.92, 0.99)
-	var wing_col := Color(0.98, 0.48, 0.18) if is_red else Color(0.18, 0.40, 0.78)
-
-	_add_sphere(root, "Body", 0.28, Vector3(0.0, 0.30, 0.0), main_col, 0.75)
-	_add_sphere(root, "Belly", 0.18, Vector3(0.0, 0.26, 0.14), belly_col, 0.75)
-	_add_box(root, "Crest", Vector3(0.16, 0.18, 0.12), Vector3(0.0, 0.62, 0.0), wing_col, false)
-	_add_box(root, "WingL", Vector3(0.12, 0.24, 0.18), Vector3(-0.27, 0.30, 0.0), wing_col, false)
-	_add_box(root, "WingR", Vector3(0.12, 0.24, 0.18), Vector3(0.27, 0.30, 0.0), wing_col, false)
-	_add_sphere(root, "EyeL", 0.075, Vector3(-0.10, 0.39, 0.22), Color.WHITE, 0.4)
-	_add_sphere(root, "EyeR", 0.075, Vector3(0.10, 0.39, 0.22), Color.WHITE, 0.4)
-	_add_sphere(root, "PupilL", 0.036, Vector3(-0.10, 0.39, 0.28), Color.BLACK, 0.4)
-	_add_sphere(root, "PupilR", 0.036, Vector3(0.10, 0.39, 0.28), Color.BLACK, 0.4)
-	_add_box(root, "Beak", Vector3(0.11, 0.07, 0.12), Vector3(0.0, 0.31, 0.29), Color(0.99, 0.80, 0.16), false)
-	return root
+	var vis: CharacterVisual = CHARACTER_VISUAL_SCRIPT.new()
+	vis.name = "ChattermaxSprite"
+	vis.character_id = "chattermax"
+	vis.show_active_ring = false
+	vis.ready.connect(func() -> void:
+		if not is_red and vis._sprite != null:
+			vis._sprite.modulate = Color(0.42, 0.74, 1.0, 1.0)
+	, CONNECT_ONE_SHOT)
+	return vis
 
 
-func _add_box(parent: Node3D, node_name: String, size: Vector3, pos: Vector3, color: Color, with_col: bool) -> MeshInstance3D:
+func _make_catch_burst() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.name = "CatchBurst"
+	p.amount = 20
+	p.lifetime = 0.7
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.emitting = false
+	var sph := SphereMesh.new()
+	sph.radius = 0.08
+	sph.height = 0.16
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(1.0, 0.86, 0.22, 0.95)
+	sph.material = mat
+	p.mesh = sph
+	p.direction = Vector3(0.0, 1.0, 0.0)
+	p.spread = 80.0
+	p.gravity = Vector3(0.0, -3.5, 0.0)
+	p.initial_velocity_min = 2.0
+	p.initial_velocity_max = 4.2
+	return p
+
+
+func _add_box(parent: Node3D, node_name: String, size: Vector3, pos: Vector3, color: Color, with_col: bool, mat_override: Material = null) -> MeshInstance3D:
 	var box := BoxMesh.new()
 	box.size = size
 	var mat := StandardMaterial3D.new()
@@ -675,7 +726,7 @@ func _add_box(parent: Node3D, node_name: String, size: Vector3, pos: Vector3, co
 	var mi := MeshInstance3D.new()
 	mi.name = node_name
 	mi.mesh = box
-	mi.material_override = mat
+	mi.material_override = mat_override if mat_override != null else mat
 	mi.position = pos
 	parent.add_child(mi)
 	if with_col:

@@ -30,6 +30,7 @@ var _spring_frogs: Array[Dictionary] = []
 var _moving_platforms: Array[Dictionary] = []
 var _star_nodes: Array[Area3D] = []
 var _stars_remaining: int = 0
+var _sparkle_burst: CPUParticles3D = null
 
 var _hud_layer: CanvasLayer
 var _score_label: Label
@@ -42,10 +43,14 @@ var _hint_label: Label
 
 func _ready() -> void:
 	_setup_lighting_and_camera()
+	BackdropDiorama.attach(self, "res://assets/art/bg_playground.png", "playground", -8.5)
 	_build_arena()
 	_spawn_characters()
+	_build_sparkle_burst()
 	_load_shared_hud()
 	_build_minigame_hud()
+	if DisplayServer.get_name() != "headless":
+		AudioManager.play_music("minigame")
 
 	best_score = int(GameState.minigame_high_scores.get("ground_is_lava", 0))
 	GameState.language_changed.connect(_on_language_changed)
@@ -137,26 +142,26 @@ func _build_arena() -> void:
 	arena.name = "LavaArena"
 	add_child(arena)
 
+	var mat_grass := BackdropDiorama.make_textured_floor_material("grass")
+	var mat_wood := BackdropDiorama.make_textured_floor_material("wood")
+	var mat_lava := BackdropDiorama.make_textured_floor_material("lava")
+
 	# Sub-floor beneath lava so physics bodies rest on it
 	_add_box(arena, "SubFloor", Vector3(0.0, -0.35, 0.0), Vector3(24.0, 0.5, 10.0), Color(0.36, 0.10, 0.06), true)
 
 	# Glowing Lava Surface
-	var lava_mat := StandardMaterial3D.new()
-	lava_mat.albedo_color = Color(0.98, 0.32, 0.09)
-	lava_mat.emission_enabled = true
-	lava_mat.emission = Color(0.99, 0.40, 0.08)
-	lava_mat.emission_energy_multiplier = 0.85
-	lava_mat.roughness = 0.45
-
 	var lava_mesh := MeshInstance3D.new()
 	lava_mesh.name = "LavaFloorMesh"
 	var lbox := BoxMesh.new()
 	lbox.size = Vector3(22.0, 0.14, 8.2)
 	lava_mesh.mesh = lbox
-	lava_mesh.material_override = lava_mat
+	lava_mesh.material_override = mat_lava
 	lava_mesh.position = Vector3(0.0, 0.02, 0.0)
 	arena.add_child(lava_mesh)
 	_lava_meshes.append(lava_mesh)
+
+	var embers := _make_lava_particles()
+	arena.add_child(embers)
 
 	for i in range(8):
 		var bx := -7.5 + float(i) * 2.1
@@ -185,10 +190,10 @@ func _build_arena() -> void:
 	_add_invisible_wall(arena, "RightWall", Vector3(10.5, 4.0, 0.0), Vector3(0.5, 10.0, 9.0))
 
 	# Tier 1: Safe Starting & Finish Decks
-	_add_box(arena, "StartDeck", Vector3(-7.8, 0.30, 0.0), Vector3(3.2, 0.6, 4.2), Color(0.42, 0.78, 0.38), true)
-	_add_box(arena, "MidSteppingA", Vector3(-4.2, 0.45, 1.2), Vector3(2.2, 0.6, 2.2), Color(0.80, 0.60, 0.36), true)
-	_add_box(arena, "MidSteppingB", Vector3(-1.2, 0.58, -1.2), Vector3(2.4, 0.75, 2.2), Color(0.80, 0.60, 0.36), true)
-	_add_box(arena, "EastDeck", Vector3(7.6, 0.48, 0.0), Vector3(3.0, 0.7, 4.0), Color(0.42, 0.78, 0.38), true)
+	_add_box(arena, "StartDeck", Vector3(-7.8, 0.30, 0.0), Vector3(3.2, 0.6, 4.2), Color(0.42, 0.78, 0.38), true, mat_grass)
+	_add_box(arena, "MidSteppingA", Vector3(-4.2, 0.45, 1.2), Vector3(2.2, 0.6, 2.2), Color(0.80, 0.60, 0.36), true, mat_wood)
+	_add_box(arena, "MidSteppingB", Vector3(-1.2, 0.58, -1.2), Vector3(2.4, 0.75, 2.2), Color(0.80, 0.60, 0.36), true, mat_wood)
+	_add_box(arena, "EastDeck", Vector3(7.6, 0.48, 0.0), Vector3(3.0, 0.7, 4.0), Color(0.42, 0.78, 0.38), true, mat_grass)
 
 	# Tier 2: Mid-High Playground Platforms
 	_add_box(arena, "HighLeftTower", Vector3(-4.0, 1.45, -1.3), Vector3(2.5, 0.38, 2.2), Color(0.32, 0.66, 0.92), true)
@@ -198,7 +203,7 @@ func _build_arena() -> void:
 	# Tier 3: Top Sky Bridge & Moving Platform
 	_add_box(arena, "SkyBridgeTop", Vector3(2.0, 3.05, -1.1), Vector3(3.0, 0.34, 2.1), Color(0.62, 0.44, 0.88), true)
 
-	var mover := _add_moving_platform(arena, "MovingPlank", Vector3(4.8, 0.95, -0.2), Vector3(2.1, 0.32, 2.0), Color(0.32, 0.78, 0.58))
+	var mover := _add_moving_platform(arena, "MovingPlank", Vector3(4.8, 0.95, -0.2), Vector3(2.1, 0.32, 2.0), Color(0.32, 0.78, 0.58), mat_wood)
 	_moving_platforms.append({
 		"node": mover,
 		"base_pos": Vector3(4.8, 0.95, -0.2),
@@ -282,7 +287,13 @@ func _on_star_collected(_by_player: Node, star: Area3D) -> void:
 	AudioManager.play_sfx("pickup")
 
 	if is_instance_valid(star):
+		_emit_sparkle_burst(star.global_position)
 		star.queue_free()
+	var p_vis := _get_player_visual()
+	if p_vis != null and p_vis.has_method("show_emote"):
+		p_vis.call("show_emote", "star", 1.1)
+	if is_instance_valid(_camera) and _camera.has_method("add_trauma"):
+		_camera.call("add_trauma", 0.12)
 
 	if score > best_score:
 		best_score = score
@@ -323,6 +334,12 @@ func _check_spring_frogs() -> void:
 				var tw := create_tween()
 				tw.tween_property(vis, "scale", Vector3(1.18, 0.72, 1.18), 0.08)
 				tw.tween_property(vis, "scale", Vector3.ONE, 0.14)
+			var p_vis := _get_player_visual()
+			if p_vis != null and p_vis.has_method("trigger_jump_squash"):
+				p_vis.call("trigger_jump_squash")
+			if is_instance_valid(_camera) and _camera.has_method("add_trauma"):
+				_camera.call("add_trauma", 0.18)
+			_emit_sparkle_burst(area.global_position + Vector3(0.0, 0.3, 0.0))
 			break
 
 
@@ -333,6 +350,11 @@ func _check_lava_touch() -> void:
 		_round_ending = true
 		_reset_timer = RESET_DELAY
 		AudioManager.play_sfx("oops")
+		var p_vis := _get_player_visual()
+		if p_vis != null and p_vis.has_method("show_emote"):
+			p_vis.call("show_emote", "alert", 1.6)
+		if is_instance_valid(_camera) and _camera.has_method("add_trauma"):
+			_camera.call("add_trauma", 0.30)
 		GameState.emit_subtitle(
 			"Bluey",
 			"Pare, você está na lava!",
@@ -569,7 +591,75 @@ func _build_star_mesh() -> Node3D:
 	return root
 
 
-func _add_moving_platform(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, color: Color) -> AnimatableBody3D:
+func _build_sparkle_burst() -> void:
+	_sparkle_burst = CPUParticles3D.new()
+	_sparkle_burst.name = "SparkleBurst"
+	_sparkle_burst.emitting = false
+	_sparkle_burst.one_shot = true
+	_sparkle_burst.explosiveness = 0.9
+	_sparkle_burst.amount = 18
+	_sparkle_burst.lifetime = 0.65
+	var sph := SphereMesh.new()
+	sph.radius = 0.08
+	sph.height = 0.16
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.90, 0.26)
+	sph.material = mat
+	_sparkle_burst.mesh = sph
+	_sparkle_burst.direction = Vector3(0.0, 1.0, 0.0)
+	_sparkle_burst.spread = 80.0
+	_sparkle_burst.gravity = Vector3(0.0, -3.5, 0.0)
+	_sparkle_burst.initial_velocity_min = 2.0
+	_sparkle_burst.initial_velocity_max = 4.5
+	add_child(_sparkle_burst)
+
+
+func _emit_sparkle_burst(world_pos: Vector3) -> void:
+	if is_instance_valid(_sparkle_burst):
+		_sparkle_burst.global_position = world_pos
+		_sparkle_burst.restart()
+		_sparkle_burst.emitting = true
+
+
+func _get_player_visual() -> Node3D:
+	if not is_instance_valid(_player):
+		return null
+	for c in _player.get_children():
+		if c is CharacterVisual:
+			return c
+	return null
+
+
+func _make_lava_particles() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.name = "LavaEmberParticles"
+	p.amount = 28
+	p.lifetime = 1.6
+	p.preprocess = 1.0
+	p.position = Vector3(0.0, 0.22, 0.0)
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(9.5, 0.15, 3.2)
+	var sph := SphereMesh.new()
+	sph.radius = 0.085
+	sph.height = 0.17
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.68, 0.16, 0.92)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sph.material = mat
+	p.mesh = sph
+	p.direction = Vector3(0.0, 1.0, 0.0)
+	p.spread = 25.0
+	p.gravity = Vector3(0.0, 0.35, 0.0)
+	p.initial_velocity_min = 0.6
+	p.initial_velocity_max = 1.5
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.3
+	return p
+
+
+func _add_moving_platform(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, color: Color, override_mat: Material = null) -> AnimatableBody3D:
 	var body := AnimatableBody3D.new()
 	body.name = node_name
 	body.position = pos
@@ -585,24 +675,30 @@ func _add_moving_platform(parent: Node3D, node_name: String, pos: Vector3, size:
 	var box := BoxMesh.new()
 	box.size = size
 	mi.mesh = box
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.82
-	mi.material_override = mat
+	if override_mat != null:
+		mi.material_override = override_mat
+	else:
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = color
+		mat.roughness = 0.82
+		mi.material_override = mat
 	body.add_child(mi)
 	return body
 
 
-func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, color: Color, has_collision: bool) -> MeshInstance3D:
+func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, color: Color, has_collision: bool, override_mat: Material = null) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = node_name
 	var box := BoxMesh.new()
 	box.size = size
 	mi.mesh = box
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.84
-	mi.material_override = mat
+	if override_mat != null:
+		mi.material_override = override_mat
+	else:
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = color
+		mat.roughness = 0.84
+		mi.material_override = mat
 	mi.position = pos
 	parent.add_child(mi)
 

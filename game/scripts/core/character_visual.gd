@@ -19,61 +19,38 @@ extends Node3D
 		if _active_ring != null:
 			_active_ring.visible = value
 
-const OUTLINE_SHADER := preload("res://shaders/toon_outline.gdshader")
-
-const PALETTES := {
-	"bluey": {
-		"primary": Color(0.30, 0.50, 0.78),
-		"secondary": Color(0.58, 0.79, 0.96),
-		"belly": Color(0.91, 0.80, 0.64),
-		"dark": Color(0.17, 0.27, 0.49),
-		"scale": 1.0,
-	},
-	"bingo": {
-		"primary": Color(0.92, 0.56, 0.24),
-		"secondary": Color(0.96, 0.75, 0.45),
-		"belly": Color(0.97, 0.89, 0.73),
-		"dark": Color(0.71, 0.32, 0.14),
-		"scale": 0.86,
-	},
-	"bandit": {
-		"primary": Color(0.33, 0.53, 0.82),
-		"secondary": Color(0.64, 0.82, 0.96),
-		"belly": Color(0.89, 0.91, 0.94),
-		"dark": Color(0.13, 0.21, 0.37),
-		"scale": 1.24,
-	},
-	"chilli": {
-		"primary": Color(0.85, 0.48, 0.23),
-		"secondary": Color(0.96, 0.72, 0.49),
-		"belly": Color(0.95, 0.87, 0.76),
-		"dark": Color(0.56, 0.26, 0.13),
-		"scale": 1.16,
-	},
+const CHAR_CONFIG := {
+	"bluey": {"height": 1.48, "faces_right": false, "hat_y": 1.38, "hat_x": -0.04, "color": Color(0.30, 0.56, 0.86)},
+	"bingo": {"height": 1.24, "faces_right": true, "hat_y": 1.15, "hat_x": 0.04, "color": Color(0.92, 0.56, 0.24)},
+	"bandit": {"height": 1.88, "faces_right": false, "hat_y": 1.76, "hat_x": -0.05, "color": Color(0.35, 0.52, 0.78)},
+	"chilli": {"height": 1.76, "faces_right": true, "hat_y": 1.65, "hat_x": 0.04, "color": Color(0.85, 0.46, 0.22)},
+	"muffin": {"height": 1.22, "faces_right": true, "hat_y": 1.13, "hat_x": 0.05, "color": Color(0.92, 0.93, 0.96)},
+	"uncle_rad": {"height": 1.85, "faces_right": false, "hat_y": 1.74, "hat_x": -0.05, "color": Color(0.36, 0.72, 0.94)},
+	"granddad": {"height": 1.82, "faces_right": true, "hat_y": 1.70, "hat_x": 0.04, "color": Color(0.76, 0.44, 0.24)},
+	"chattermax": {"height": 1.06, "faces_right": true, "hat_y": 0.98, "hat_x": 0.0, "color": Color(0.94, 0.22, 0.36)},
 }
 
-var _rig: Node3D
-var _body_pivot: Node3D
-var _head_pivot: Node3D
-var _hat_mount: Node3D
-var _tail_pivot: Node3D
-var _leg_fl: Node3D
-var _leg_fr: Node3D
-var _leg_bl: Node3D
-var _leg_br: Node3D
+var _hat_tex_cache: Dictionary = {}
+var _emote_tex_cache: Dictionary = {}
+
+var _sprite_pivot: Node3D
+var _sprite: Sprite3D
+var _hat_sprite: Sprite3D
+var _shadow_mesh: MeshInstance3D
 var _active_ring: MeshInstance3D
+var _dust_particles: CPUParticles3D
+var _emote_sprite: Sprite3D
+var _emote_timer: float = 0.0
 
 var _walk_phase: float = 0.0
-var _tail_phase: float = 0.0
-var _outline_mat: ShaderMaterial
+var _idle_phase: float = 0.0
+var _squash_scale: Vector2 = Vector2.ONE
+var _moving_right: bool = true
+var _base_sprite_scale: float = 1.0
 
 
 func _ready() -> void:
-	_outline_mat = ShaderMaterial.new()
-	_outline_mat.shader = OUTLINE_SHADER
-	_outline_mat.set_shader_parameter("outline_color", Color(0.16, 0.14, 0.22, 1.0))
-	_outline_mat.set_shader_parameter("outline_width", 0.022)
-	if Engine.has_singleton("GameState") or has_node("/root/GameState"):
+	if has_node("/root/GameState"):
 		var gs := get_node("/root/GameState")
 		if gs.has_signal("state_changed") and not gs.state_changed.is_connected(_on_game_state_changed):
 			gs.state_changed.connect(_on_game_state_changed)
@@ -81,8 +58,17 @@ func _ready() -> void:
 	sync_hat_from_state()
 
 
+func _process(delta: float) -> void:
+	if _emote_timer > 0.0:
+		_emote_timer -= delta
+		if _emote_sprite != null:
+			_emote_sprite.position.y += delta * 0.16
+			if _emote_timer <= 0.0:
+				_emote_sprite.visible = false
+
+
 func set_character(new_id: String) -> void:
-	if not PALETTES.has(new_id):
+	if not CHAR_CONFIG.has(new_id):
 		return
 	character_id = new_id
 	sync_hat_from_state()
@@ -104,49 +90,90 @@ func sync_hat_from_state() -> void:
 
 
 func set_facing_dir(dir: Vector3) -> void:
-	if _rig == null:
-		return
-	if dir.length_squared() < 0.001:
-		return
-	var target_yaw := atan2(dir.x, dir.z)
-	_rig.rotation.y = lerp_angle(_rig.rotation.y, target_yaw, 0.25)
+	if absf(dir.x) > 0.05:
+		_moving_right = dir.x >= 0.0
+		_apply_facing()
 
 
 func update_walk_anim(delta: float, horizontal_speed: float, is_airborne: bool) -> void:
-	_tail_phase += delta * (7.5 if horizontal_speed > 0.2 else 3.2)
-	if _tail_pivot != null:
-		_tail_pivot.rotation.y = sin(_tail_phase) * 0.35
+	update_motion(clampf(horizontal_speed / 6.2, 0.0, 1.25), _moving_right, not is_airborne, delta)
 
-	if _body_pivot == null:
+
+func update_motion(speed_ratio: float, moving_right: bool, is_on_floor: bool, delta: float) -> void:
+	_moving_right = moving_right
+	_apply_facing()
+
+	_idle_phase += delta * 3.0
+	_squash_scale = _squash_scale.lerp(Vector2.ONE, clampf(delta * 11.0, 0.0, 1.0))
+
+	if _sprite_pivot == null:
 		return
 
-	if is_airborne:
-		_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.06, delta * 12.0)
-		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, delta * 10.0)
-		if _leg_fl:
-			_leg_fl.rotation.x = -0.35
-			_leg_fr.rotation.x = -0.2
-			_leg_bl.rotation.x = 0.3
-			_leg_br.rotation.x = 0.25
-		return
+	var bob_y := 0.0
+	var tilt_z := 0.0
+	var breath := 1.0 + sin(_idle_phase) * 0.016
 
-	if horizontal_speed > 0.25:
-		_walk_phase += delta * clampf(horizontal_speed * 2.3, 6.0, 14.0)
-		var swing := sin(_walk_phase) * 0.55
-		if _leg_fl:
-			_leg_fl.rotation.x = swing
-			_leg_fr.rotation.x = -swing
-			_leg_bl.rotation.x = -swing * 0.85
-			_leg_br.rotation.x = swing * 0.85
-		_body_pivot.position.y = absf(sin(_walk_phase * 2.0)) * 0.05
-		_body_pivot.rotation.z = sin(_walk_phase) * 0.05
+	if not is_on_floor:
+		bob_y = 0.03
+		tilt_z = (-0.06 if _moving_right else 0.06)
+	elif speed_ratio > 0.08:
+		_walk_phase += delta * lerpf(7.5, 13.5, clampf(speed_ratio, 0.0, 1.0))
+		bob_y = absf(sin(_walk_phase * 2.0)) * 0.085 * clampf(speed_ratio, 0.25, 1.0)
+		tilt_z = sin(_walk_phase) * 0.075 * clampf(speed_ratio, 0.25, 1.0)
+		breath = 1.0
+		if _dust_particles != null:
+			_dust_particles.emitting = speed_ratio > 0.45
 	else:
 		_walk_phase = 0.0
-		for leg in [_leg_fl, _leg_fr, _leg_bl, _leg_br]:
-			if leg != null:
-				leg.rotation.x = lerpf(leg.rotation.x, 0.0, delta * 12.0)
-		_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.0, delta * 12.0)
-		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, delta * 12.0)
+		if _dust_particles != null:
+			_dust_particles.emitting = false
+
+	_sprite_pivot.position.y = bob_y
+	_sprite_pivot.rotation.z = lerpf(_sprite_pivot.rotation.z, tilt_z, clampf(delta * 14.0, 0.0, 1.0))
+	_sprite_pivot.scale = Vector3(
+		_squash_scale.x * _base_sprite_scale,
+		_squash_scale.y * breath * _base_sprite_scale,
+		_base_sprite_scale
+	)
+
+
+func trigger_jump_squash() -> void:
+	_squash_scale = Vector2(0.84, 1.22)
+	_emit_dust_burst()
+
+
+func trigger_land_squash() -> void:
+	_squash_scale = Vector2(1.22, 0.80)
+	_emit_dust_burst()
+
+
+func show_emote(emote_name: String, duration: float = 1.6) -> void:
+	if _emote_sprite == null:
+		return
+	var cfg: Dictionary = CHAR_CONFIG.get(character_id, CHAR_CONFIG["bluey"])
+	var h: float = float(cfg["height"])
+	_emote_sprite.texture = _get_emote_texture(emote_name)
+	_emote_sprite.position = Vector3(0.0, h + 0.42, 0.08)
+	_emote_sprite.visible = true
+	_emote_timer = duration
+
+
+func _emit_dust_burst() -> void:
+	if _dust_particles != null:
+		_dust_particles.restart()
+		_dust_particles.emitting = true
+
+
+func _apply_facing() -> void:
+	var cfg: Dictionary = CHAR_CONFIG.get(character_id, CHAR_CONFIG["bluey"])
+	var default_right := bool(cfg["faces_right"])
+	var should_flip := (_moving_right != default_right)
+	if _sprite != null:
+		_sprite.flip_h = should_flip
+	if _hat_sprite != null:
+		var hx: float = float(cfg["hat_x"])
+		_hat_sprite.position.x = hx if not should_flip else -hx
+		_hat_sprite.flip_h = should_flip
 
 
 func _on_game_state_changed() -> void:
@@ -157,280 +184,261 @@ func _rebuild_character() -> void:
 	for child in get_children():
 		child.queue_free()
 
-	var pal: Dictionary = PALETTES.get(character_id, PALETTES["bluey"])
-	var sc: float = float(pal["scale"])
-	var mat_primary := _toon_mat(pal["primary"], true)
-	var mat_secondary := _toon_mat(pal["secondary"], false)
-	var mat_belly := _toon_mat(pal["belly"], false)
-	var mat_dark := _toon_mat(pal["dark"], true)
-	var mat_nose := _toon_mat(Color(0.11, 0.13, 0.20), false)
-	var mat_white := _toon_mat(Color(0.99, 0.99, 1.0), false)
+	var cfg: Dictionary = CHAR_CONFIG.get(character_id, CHAR_CONFIG["bluey"])
+	var target_h: float = float(cfg["height"])
+	_base_sprite_scale = 1.0
 
-	_active_ring = _make_ring()
+	# Soft elliptical ground shadow
+	_shadow_mesh = MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = 0.46 * clampf(target_h / 1.48, 0.78, 1.28)
+	disc.bottom_radius = disc.top_radius
+	disc.height = 0.015
+	disc.radial_segments = 20
+	_shadow_mesh.mesh = disc
+	_shadow_mesh.scale = Vector3(1.0, 1.0, 0.65)
+	_shadow_mesh.position = Vector3(0.0, 0.014, 0.0)
+	var shadow_mat := StandardMaterial3D.new()
+	shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shadow_mat.albedo_color = Color(0.08, 0.12, 0.22, 0.34)
+	_shadow_mesh.material_override = shadow_mat
+	add_child(_shadow_mesh)
+
+	# Golden active character ring
+	_active_ring = _make_ring(clampf(target_h / 1.48, 0.85, 1.25))
 	_active_ring.visible = show_active_ring
 	add_child(_active_ring)
 
-	_rig = Node3D.new()
-	_rig.scale = Vector3.ONE * sc
-	add_child(_rig)
+	# Dust puffs
+	_dust_particles = _make_dust_particles()
+	add_child(_dust_particles)
 
-	_body_pivot = Node3D.new()
-	_rig.add_child(_body_pivot)
+	# Sprite pivot anchored at ground level
+	_sprite_pivot = Node3D.new()
+	add_child(_sprite_pivot)
 
-	# Blocky-rounded Bluey torso
-	var torso := _make_box(Vector3(0.56, 0.62, 0.42), mat_primary)
-	torso.position = Vector3(0.0, 0.60, 0.0)
-	_body_pivot.add_child(torso)
+	_sprite = Sprite3D.new()
+	_sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	_sprite.shaded = false
+	_sprite.transparent = true
+	_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+	_sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	_sprite.centered = true
+	_sprite.pixel_size = target_h / 440.0
+	_sprite.offset = Vector2(0.0, 224.0)
 
-	# Belly patch
-	var belly := _make_box(Vector3(0.38, 0.44, 0.08), mat_belly)
-	belly.position = Vector3(0.0, 0.54, 0.20)
-	_body_pivot.add_child(belly)
+	var sprite_path := "res://assets/sprites/char_%s.png" % character_id
+	var tex: Texture2D = null
+	if ResourceLoader.exists(sprite_path):
+		tex = load(sprite_path)
+	if tex == null:
+		var abs_path := ProjectSettings.globalize_path(sprite_path)
+		if FileAccess.file_exists(abs_path):
+			var im := Image.load_from_file(abs_path)
+			if im != null and not im.is_empty():
+				tex = ImageTexture.create_from_image(im)
+	if tex == null:
+		tex = _make_fallback_sprite_texture(cfg["color"])
+	_sprite.texture = tex
+	_sprite_pivot.add_child(_sprite)
 
-	# Back spots
-	var spot := _make_box(Vector3(0.32, 0.22, 0.06), mat_dark)
-	spot.position = Vector3(0.0, 0.68, -0.20)
-	_body_pivot.add_child(spot)
+	# Hat sprite mount
+	_hat_sprite = Sprite3D.new()
+	_hat_sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	_hat_sprite.shaded = false
+	_hat_sprite.transparent = true
+	_hat_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+	_hat_sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	_hat_sprite.pixel_size = 0.0052
+	_hat_sprite.position = Vector3(float(cfg["hat_x"]), float(cfg["hat_y"]), 0.05)
+	_sprite_pivot.add_child(_hat_sprite)
 
-	# Tail
-	_tail_pivot = Node3D.new()
-	_tail_pivot.position = Vector3(0.0, 0.42, -0.21)
-	_body_pivot.add_child(_tail_pivot)
-	var tail := _make_capsule(0.075, 0.34, mat_primary)
-	tail.rotation.x = -0.85
-	tail.position = Vector3(0.0, 0.08, -0.14)
-	_tail_pivot.add_child(tail)
-	var tail_tip := _make_sphere(0.08, mat_secondary)
-	tail_tip.position = Vector3(0.0, 0.17, -0.26)
-	_tail_pivot.add_child(tail_tip)
+	# Emote popup
+	_emote_sprite = Sprite3D.new()
+	_emote_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_emote_sprite.shaded = false
+	_emote_sprite.transparent = true
+	_emote_sprite.pixel_size = 0.006
+	_emote_sprite.visible = false
+	add_child(_emote_sprite)
 
-	# Legs
-	_leg_fl = _make_leg(Vector3(-0.18, 0.34, 0.10), mat_primary, mat_belly)
-	_leg_fr = _make_leg(Vector3(0.18, 0.34, 0.10), mat_primary, mat_belly)
-	_leg_bl = _make_leg(Vector3(-0.18, 0.34, -0.10), mat_primary, mat_belly)
-	_leg_br = _make_leg(Vector3(0.18, 0.34, -0.10), mat_primary, mat_belly)
-	for leg in [_leg_fl, _leg_fr, _leg_bl, _leg_br]:
-		_body_pivot.add_child(leg)
-
-	# Head
-	_head_pivot = Node3D.new()
-	_head_pivot.position = Vector3(0.0, 0.94, 0.02)
-	_body_pivot.add_child(_head_pivot)
-
-	var head := _make_box(Vector3(0.58, 0.52, 0.46), mat_primary)
-	head.position = Vector3(0.0, 0.24, 0.0)
-	_head_pivot.add_child(head)
-
-	# Muzzle / snout
-	var snout := _make_box(Vector3(0.38, 0.22, 0.24), mat_belly)
-	snout.position = Vector3(0.0, 0.16, 0.24)
-	_head_pivot.add_child(snout)
-
-	var nose := _make_sphere(0.075, mat_nose)
-	nose.scale = Vector3(1.25, 0.85, 0.9)
-	nose.position = Vector3(0.0, 0.23, 0.36)
-	_head_pivot.add_child(nose)
-
-	# Eyes & eyebrows
-	for side in [-1.0, 1.0]:
-		var eye_bg := _make_sphere(0.075, mat_white)
-		eye_bg.scale = Vector3(0.85, 1.2, 0.5)
-		eye_bg.position = Vector3(side * 0.13, 0.31, 0.22)
-		_head_pivot.add_child(eye_bg)
-
-		var pupil := _make_sphere(0.042, mat_nose)
-		pupil.scale = Vector3(0.85, 1.15, 0.5)
-		pupil.position = Vector3(side * 0.13, 0.31, 0.25)
-		_head_pivot.add_child(pupil)
-
-		var brow := _make_box(Vector3(0.13, 0.06, 0.05), mat_secondary)
-		brow.position = Vector3(side * 0.13, 0.42, 0.23)
-		brow.rotation.z = -side * 0.12
-		_head_pivot.add_child(brow)
-
-		# Pointy ears
-		var ear := _make_prism_ear(mat_primary, mat_dark)
-		ear.position = Vector3(side * 0.20, 0.54, -0.02)
-		ear.rotation.z = -side * 0.14
-		_head_pivot.add_child(ear)
-
-	_hat_mount = Node3D.new()
-	_hat_mount.position = Vector3(0.0, 0.52, 0.0)
-	_head_pivot.add_child(_hat_mount)
+	_apply_facing()
 	_rebuild_hat()
 
 
 func _rebuild_hat() -> void:
-	if _hat_mount == null:
+	if _hat_sprite == null:
 		return
-	for child in _hat_mount.get_children():
-		child.queue_free()
-
-	match hat_id:
-		"princess_tiara":
-			var gold := _toon_mat(Color(1.0, 0.83, 0.20), true)
-			var gem := _toon_mat(Color(0.95, 0.25, 0.58), false)
-			var band := _make_cylinder(0.18, 0.08, gold)
-			band.position.y = 0.04
-			_hat_mount.add_child(band)
-			for i in 3:
-				var spike := _make_cone(0.055, 0.14, gold)
-				spike.position = Vector3((i - 1) * 0.10, 0.13, 0.10 if i == 1 else 0.04)
-				_hat_mount.add_child(spike)
-			var jewel := _make_sphere(0.045, gem)
-			jewel.position = Vector3(0.0, 0.10, 0.17)
-			_hat_mount.add_child(jewel)
-		"floral_hat":
-			var straw := _toon_mat(Color(0.95, 0.85, 0.52), true)
-			var pink := _toon_mat(Color(0.98, 0.48, 0.68), false)
-			var brim := _make_cylinder(0.34, 0.04, straw)
-			brim.position.y = 0.02
-			_hat_mount.add_child(brim)
-			var crown := _make_cylinder(0.19, 0.14, straw)
-			crown.position.y = 0.09
-			_hat_mount.add_child(crown)
-			var flower := _make_sphere(0.065, pink)
-			flower.position = Vector3(0.16, 0.09, 0.12)
-			_hat_mount.add_child(flower)
-		"wizard_cone":
-			var purple := _toon_mat(Color(0.45, 0.27, 0.78), true)
-			var star_mat := _toon_mat(Color(1.0, 0.88, 0.25), false)
-			var brim := _make_cylinder(0.32, 0.035, purple)
-			brim.position.y = 0.02
-			_hat_mount.add_child(brim)
-			var cone := _make_cone(0.20, 0.42, purple)
-			cone.position.y = 0.22
-			_hat_mount.add_child(cone)
-			var star := _make_sphere(0.05, star_mat)
-			star.position = Vector3(0.0, 0.23, 0.12)
-			_hat_mount.add_child(star)
-		"camo_hat":
-			var olive := _toon_mat(Color(0.36, 0.49, 0.27), true)
-			var brown := _toon_mat(Color(0.45, 0.33, 0.20), false)
-			var brim := _make_cylinder(0.28, 0.04, olive)
-			brim.position.y = 0.02
-			_hat_mount.add_child(brim)
-			var cap := _make_cylinder(0.18, 0.15, olive)
-			cap.position.y = 0.09
-			_hat_mount.add_child(cap)
-			var patch := _make_box(Vector3(0.15, 0.07, 0.12), brown)
-			patch.position = Vector3(0.06, 0.10, 0.12)
-			_hat_mount.add_child(patch)
-		"bonnet":
-			var cream := _toon_mat(Color(0.98, 0.94, 0.84), true)
-			var ribbon := _toon_mat(Color(0.46, 0.76, 0.94), false)
-			var dome := _make_sphere(0.24, cream)
-			dome.scale = Vector3(1.05, 0.85, 1.0)
-			dome.position = Vector3(0.0, 0.08, -0.02)
-			_hat_mount.add_child(dome)
-			var bow := _make_box(Vector3(0.18, 0.07, 0.07), ribbon)
-			bow.position = Vector3(0.0, 0.12, 0.20)
-			_hat_mount.add_child(bow)
-		_:
-			pass
+	if hat_id == "none" or hat_id.is_empty():
+		_hat_sprite.visible = false
+		_hat_sprite.texture = null
+		return
+	_hat_sprite.texture = _get_hat_texture(hat_id)
+	_hat_sprite.visible = _hat_sprite.texture != null
 
 
-func _make_leg(pos: Vector3, mat_limb: Material, mat_paw: Material) -> Node3D:
-	var pivot := Node3D.new()
-	pivot.position = pos
-	var limb := _make_capsule(0.08, 0.26, mat_limb)
-	limb.position = Vector3(0.0, -0.15, 0.0)
-	pivot.add_child(limb)
-	var paw := _make_sphere(0.085, mat_paw)
-	paw.scale = Vector3(1.0, 0.7, 1.25)
-	paw.position = Vector3(0.0, -0.29, 0.03)
-	pivot.add_child(paw)
-	return pivot
-
-
-func _make_prism_ear(mat_outer: Material, mat_inner: Material) -> Node3D:
-	var pivot := Node3D.new()
-	var outer := _make_cone(0.11, 0.26, mat_outer)
-	outer.scale = Vector3(1.0, 1.0, 0.55)
-	outer.position.y = 0.08
-	pivot.add_child(outer)
-	var inner := _make_cone(0.065, 0.16, mat_inner)
-	inner.scale = Vector3(1.0, 1.0, 0.45)
-	inner.position = Vector3(0.0, 0.05, 0.03)
-	pivot.add_child(inner)
-	return pivot
-
-
-func _make_ring() -> MeshInstance3D:
+func _make_ring(scale_factor: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var torus := TorusMesh.new()
-	torus.inner_radius = 0.46
-	torus.outer_radius = 0.58
+	torus.inner_radius = 0.48 * scale_factor
+	torus.outer_radius = 0.60 * scale_factor
 	mi.mesh = torus
-	mi.position = Vector3(0.0, 0.03, 0.0)
+	mi.position = Vector3(0.0, 0.024, 0.0)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(1.0, 0.87, 0.22, 0.95)
+	mat.albedo_color = Color(1.0, 0.87, 0.22, 0.96)
 	mi.material_override = mat
 	return mi
 
 
-func _toon_mat(color: Color, with_outline: bool) -> StandardMaterial3D:
+func _make_dust_particles() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.emitting = false
+	p.amount = 10
+	p.lifetime = 0.42
+	p.one_shot = false
+	p.explosiveness = 0.35
+	p.position = Vector3(0.0, 0.06, 0.0)
+	var quad := SphereMesh.new()
+	quad.radius = 0.08
+	quad.height = 0.16
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	mat.specular_mode = BaseMaterial3D.SPECULAR_TOON
-	mat.roughness = 0.9
-	if with_outline and _outline_mat != null:
-		mat.next_pass = _outline_mat
-	return mat
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.98, 0.94, 0.86, 0.65)
+	quad.material = mat
+	p.mesh = quad
+	p.direction = Vector3(0.0, 1.0, 0.0)
+	p.spread = 70.0
+	p.gravity = Vector3(0.0, -1.2, 0.0)
+	p.initial_velocity_min = 0.6
+	p.initial_velocity_max = 1.4
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.15
+	return p
 
 
-func _make_box(size: Vector3, mat: Material) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mi.mesh = mesh
-	mi.material_override = mat
-	return mi
+func _make_fallback_sprite_texture(color: Color) -> Texture2D:
+	var im := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	im.fill(Color(0, 0, 0, 0))
+	for y in range(18, 118):
+		for x in range(34, 94):
+			im.set_pixel(x, y, color)
+	return ImageTexture.create_from_image(im)
 
 
-func _make_sphere(radius: float, mat: Material) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radius = radius
-	mesh.height = radius * 2.0
-	mesh.radial_segments = 16
-	mesh.rings = 10
-	mi.mesh = mesh
-	mi.material_override = mat
-	return mi
+func _get_hat_texture(hid: String) -> Texture2D:
+	if _hat_tex_cache.has(hid):
+		return _hat_tex_cache[hid]
+	var im := Image.create(128, 96, false, Image.FORMAT_RGBA8)
+	im.fill(Color(0, 0, 0, 0))
+	var outline := Color(0.12, 0.16, 0.25, 1.0)
+
+	match hid:
+		"princess_tiara":
+			var gold := Color(1.0, 0.84, 0.20, 1.0)
+			var gem := Color(0.95, 0.25, 0.62, 1.0)
+			_paint_poly(im, [Vector2(22, 82), Vector2(106, 82), Vector2(102, 46), Vector2(82, 62), Vector2(64, 24), Vector2(46, 62), Vector2(26, 46)], gold, outline)
+			_paint_circle(im, Vector2(64, 58), 8.0, gem, outline)
+			_paint_circle(im, Vector2(64, 22), 6.0, gold, outline)
+		"floral_hat":
+			var straw := Color(0.96, 0.85, 0.48, 1.0)
+			var pink := Color(0.98, 0.45, 0.68, 1.0)
+			_paint_ellipse(im, Vector2(64, 72), 56.0, 13.0, straw, outline)
+			_paint_ellipse(im, Vector2(64, 52), 34.0, 22.0, straw, outline)
+			_paint_circle(im, Vector2(88, 56), 11.0, pink, outline)
+			_paint_circle(im, Vector2(88, 56), 4.0, Color(1.0, 0.90, 0.30), outline)
+		"wizard_cone":
+			var purple := Color(0.45, 0.27, 0.82, 1.0)
+			var star_c := Color(1.0, 0.88, 0.24, 1.0)
+			_paint_ellipse(im, Vector2(64, 76), 54.0, 12.0, purple, outline)
+			_paint_poly(im, [Vector2(30, 74), Vector2(98, 74), Vector2(64, 10)], purple, outline)
+			_paint_circle(im, Vector2(64, 48), 9.0, star_c, outline)
+		"camo_hat":
+			var olive := Color(0.38, 0.52, 0.28, 1.0)
+			var brown := Color(0.46, 0.33, 0.19, 1.0)
+			_paint_ellipse(im, Vector2(64, 74), 52.0, 11.0, olive, outline)
+			_paint_ellipse(im, Vector2(64, 52), 34.0, 22.0, olive, outline)
+			_paint_ellipse(im, Vector2(54, 50), 12.0, 8.0, brown, brown)
+			_paint_ellipse(im, Vector2(78, 56), 10.0, 7.0, brown, brown)
+		"bonnet":
+			var cream := Color(0.98, 0.94, 0.84, 1.0)
+			var ribbon := Color(0.42, 0.74, 0.95, 1.0)
+			_paint_ellipse(im, Vector2(64, 58), 42.0, 28.0, cream, outline)
+			_paint_ellipse(im, Vector2(64, 74), 46.0, 10.0, ribbon, outline)
+			_paint_circle(im, Vector2(90, 72), 9.0, ribbon, outline)
+		_:
+			return null
+
+	var tex := ImageTexture.create_from_image(im)
+	_hat_tex_cache[hid] = tex
+	return tex
 
 
-func _make_capsule(radius: float, height: float, mat: Material) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var mesh := CapsuleMesh.new()
-	mesh.radius = radius
-	mesh.height = height
-	mi.mesh = mesh
-	mi.material_override = mat
-	return mi
+func _get_emote_texture(emote_name: String) -> Texture2D:
+	if _emote_tex_cache.has(emote_name):
+		return _emote_tex_cache[emote_name]
+	var im := Image.create(96, 96, false, Image.FORMAT_RGBA8)
+	im.fill(Color(0, 0, 0, 0))
+	var navy := Color(0.11, 0.24, 0.42, 1.0)
+	_paint_circle(im, Vector2(48, 46), 36.0, Color(1.0, 0.99, 0.95, 1.0), navy)
+	match emote_name:
+		"heart":
+			var pink := Color(0.95, 0.30, 0.48, 1.0)
+			_paint_circle(im, Vector2(39, 41), 11.0, pink, pink)
+			_paint_circle(im, Vector2(57, 41), 11.0, pink, pink)
+			_paint_poly(im, [Vector2(28, 45), Vector2(68, 45), Vector2(48, 66)], pink, pink)
+		"star":
+			_paint_circle(im, Vector2(48, 46), 18.0, Color(1.0, 0.84, 0.16), navy)
+		"music":
+			_paint_circle(im, Vector2(40, 56), 8.0, navy, navy)
+			_paint_circle(im, Vector2(58, 52), 8.0, navy, navy)
+			_paint_poly(im, [Vector2(44, 56), Vector2(48, 56), Vector2(48, 28), Vector2(64, 24), Vector2(64, 52), Vector2(60, 52), Vector2(60, 31), Vector2(44, 34)], navy, navy)
+		_:
+			_paint_poly(im, [Vector2(44, 26), Vector2(52, 26), Vector2(50, 52), Vector2(46, 52)], Color(0.94, 0.38, 0.20), navy)
+			_paint_circle(im, Vector2(48, 62), 5.0, Color(0.94, 0.38, 0.20), navy)
+	var tex := ImageTexture.create_from_image(im)
+	_emote_tex_cache[emote_name] = tex
+	return tex
 
 
-func _make_cylinder(radius: float, height: float, mat: Material) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = height
-	mesh.radial_segments = 16
-	mi.mesh = mesh
-	mi.material_override = mat
-	return mi
+func _paint_circle(im: Image, c: Vector2, r: float, fill: Color, stroke: Color) -> void:
+	_paint_ellipse(im, c, r, r, fill, stroke)
 
 
-func _make_cone(radius: float, height: float, mat: Material) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.01
-	mesh.bottom_radius = radius
-	mesh.height = height
-	mesh.radial_segments = 12
-	mi.mesh = mesh
-	mi.material_override = mat
-	return mi
+func _paint_ellipse(im: Image, c: Vector2, rx: float, ry: float, fill: Color, stroke: Color) -> void:
+	var x0 := maxi(0, int(floor(c.x - rx - 3.0)))
+	var x1 := mini(im.get_width() - 1, int(ceil(c.x + rx + 3.0)))
+	var y0 := maxi(0, int(floor(c.y - ry - 3.0)))
+	var y1 := mini(im.get_height() - 1, int(ceil(c.y + ry + 3.0)))
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			var d := ((float(x) - c.x) / rx) ** 2 + ((float(y) - c.y) / ry) ** 2
+			if d <= 1.0:
+				im.set_pixel(x, y, fill)
+			elif d <= 1.24:
+				im.set_pixel(x, y, stroke)
+
+
+func _paint_poly(im: Image, pts: Array, fill: Color, stroke: Color) -> void:
+	var poly := PackedVector2Array(pts)
+	var w := im.get_width()
+	var h := im.get_height()
+	for y in h:
+		for x in w:
+			var p := Vector2(float(x), float(y))
+			if Geometry2D.is_point_in_polygon(p, poly):
+				im.set_pixel(x, y, fill)
+	for i in poly.size():
+		var a := poly[i]
+		var b := poly[(i + 1) % poly.size()]
+		var steps := maxi(1, int(a.distance_to(b)))
+		for s in range(steps + 1):
+			var pt := a.lerp(b, float(s) / float(steps))
+			for dy in range(-2, 3):
+				for dx in range(-2, 3):
+					var px := int(round(pt.x)) + dx
+					var py := int(round(pt.y)) + dy
+					if px >= 0 and px < w and py >= 0 and py < h and (dx * dx + dy * dy) <= 5:
+						im.set_pixel(px, py, stroke)

@@ -8,6 +8,7 @@ const PLAYER_SCRIPT := preload("res://scripts/core/player_controller.gd")
 const CAMERA_SCRIPT := preload("res://scripts/core/camera_diorama.gd")
 const INTERACTABLE_SCRIPT := preload("res://scripts/core/interactable.gd")
 const CHARACTER_VISUAL_SCRIPT := preload("res://scripts/core/character_visual.gd")
+const BACKDROP_SCRIPT := preload("res://scripts/core/backdrop_diorama.gd")
 
 const ARENA_MIN := Vector2(-5.8, -2.8)
 const ARENA_MAX := Vector2(5.8, 2.8)
@@ -31,6 +32,7 @@ var _wave_ring: MeshInstance3D
 var _wave_progress: float = -1.0
 var _xylo_cooldown: float = 0.0
 var _unfreeze_combo: int = 0
+var _burst_particles: CPUParticles3D
 
 var _targets: Array[Dictionary] = []
 
@@ -45,12 +47,15 @@ var _hint_label: Label
 func _ready() -> void:
 	_load_dialogues()
 	_setup_environment_and_camera()
+	BACKDROP_SCRIPT.attach(self, "res://assets/art/bg_heeler_playroom.png", "house", -8.5)
 	_build_arena()
 	_spawn_player()
 	_spawn_xylophone()
 	_spawn_family_targets()
 	_mount_shared_hud()
 	_build_minigame_hud()
+	if DisplayServer.get_name() != "headless":
+		AudioManager.play_music("minigame")
 
 	best_score = int(GameState.minigame_high_scores.get("magic_xylophone", 0))
 	GameState.language_changed.connect(_on_language_changed)
@@ -172,7 +177,8 @@ func _build_arena() -> void:
 	add_child(arena)
 
 	# Warm timber floor + cheerful pastel walls
-	_add_box(arena, "Floor", Vector3(0.0, -0.25, 0.0), Vector3(15.0, 0.5, 9.0), Color(0.86, 0.70, 0.49), true)
+	var floor_mesh := _add_box(arena, "Floor", Vector3(0.0, -0.25, 0.0), Vector3(15.0, 0.5, 9.0), Color(0.86, 0.70, 0.49), true)
+	floor_mesh.material_override = BACKDROP_SCRIPT.make_textured_floor_material("wood")
 	_add_box(arena, "BackWall", Vector3(0.0, 2.5, -3.7), Vector3(15.0, 5.0, 0.35), Color(0.99, 0.94, 0.74), true)
 	_add_box(arena, "LeftWall", Vector3(-6.7, 2.5, 0.0), Vector3(0.35, 5.0, 9.0), Color(0.95, 0.90, 0.72), true)
 	_add_box(arena, "RightWall", Vector3(6.7, 2.5, 0.0), Vector3(0.35, 5.0, 9.0), Color(0.95, 0.90, 0.72), true)
@@ -264,6 +270,28 @@ func _spawn_xylophone() -> void:
 	_wave_ring.visible = false
 	_xylophone_node.add_child(_wave_ring)
 
+	_burst_particles = CPUParticles3D.new()
+	_burst_particles.name = "MagicBurstParticles"
+	_burst_particles.emitting = false
+	_burst_particles.one_shot = true
+	_burst_particles.amount = 18
+	_burst_particles.lifetime = 0.65
+	_burst_particles.explosiveness = 0.9
+	var sp := SphereMesh.new()
+	sp.radius = 0.08
+	sp.height = 0.16
+	var smat := StandardMaterial3D.new()
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smat.albedo_color = Color(0.55, 0.92, 1.0)
+	sp.material = smat
+	_burst_particles.mesh = sp
+	_burst_particles.direction = Vector3(0.0, 1.0, 0.0)
+	_burst_particles.spread = 85.0
+	_burst_particles.initial_velocity_min = 2.0
+	_burst_particles.initial_velocity_max = 4.2
+	_burst_particles.gravity = Vector3(0.0, -4.5, 0.0)
+	add_child(_burst_particles)
+
 
 func _spawn_family_targets() -> void:
 	_targets.clear()
@@ -286,9 +314,10 @@ func _spawn_family_targets() -> void:
 		var ice_overlay: MeshInstance3D
 		if cid == "mort":
 			var rig: Dictionary = CREEK_BUILDER_SCRIPT.create_granddad_mort_rig()
-			visual = rig["root"]
+			var rig_root: Node3D = rig["root"]
+			visual = rig["visual"]
 			ice_overlay = rig["ice_overlay"]
-			node.add_child(visual)
+			node.add_child(rig_root)
 		else:
 			visual = CHARACTER_VISUAL_SCRIPT.new()
 			visual.set("character_id", cid)
@@ -347,6 +376,9 @@ func strike_xylophone() -> void:
 
 	AudioManager.play_sfx("sparkle")
 	AudioManager.play_sfx("bop")
+	if is_instance_valid(_camera) and _camera.has_method("add_trauma"):
+		_camera.call("add_trauma", 0.15)
+	_trigger_burst(Vector3(0.0, 0.7, 0.0), Color(0.55, 0.92, 1.0))
 
 	var newly_frozen := 0
 	for i in _targets.size():
@@ -360,6 +392,12 @@ func strike_xylophone() -> void:
 			newly_frozen += 1
 			freeze_count += 1
 			score += 25
+			var vis: Node3D = tgt["visual"]
+			if is_instance_valid(vis):
+				if "_sprite" in vis and is_instance_valid(vis._sprite):
+					vis._sprite.modulate = Color(0.68, 0.90, 1.0)
+				if vis.has_method("show_emote"):
+					vis.call("show_emote", "music", 1.8)
 			var ice: MeshInstance3D = tgt["ice_overlay"]
 			if is_instance_valid(ice):
 				ice.visible = true
@@ -398,6 +436,15 @@ func _unfreeze_target(target_idx: int) -> void:
 
 	tgt["frozen"] = false
 	tgt["freeze_timer"] = 0.0
+	var vis: Node3D = tgt["visual"]
+	if is_instance_valid(vis):
+		if "_sprite" in vis and is_instance_valid(vis._sprite):
+			vis._sprite.modulate = Color.WHITE
+		if vis.has_method("show_emote"):
+			vis.call("show_emote", "heart", 1.8)
+	var tgt_node: Node3D = tgt["node"]
+	if is_instance_valid(tgt_node):
+		_trigger_burst(tgt_node.global_position + Vector3(0.0, 0.9, 0.0), Color(1.0, 0.86, 0.25))
 	var ice: MeshInstance3D = tgt["ice_overlay"]
 	if is_instance_valid(ice):
 		ice.visible = false
@@ -444,6 +491,9 @@ func _tick_targets(delta: float) -> void:
 			tgt["freeze_timer"] = float(tgt["freeze_timer"]) - delta
 			if float(tgt["freeze_timer"]) <= 0.0:
 				tgt["frozen"] = false
+				var vis_thaw: Node3D = tgt["visual"]
+				if is_instance_valid(vis_thaw) and "_sprite" in vis_thaw and is_instance_valid(vis_thaw._sprite):
+					vis_thaw._sprite.modulate = Color.WHITE
 				var ice: MeshInstance3D = tgt["ice_overlay"]
 				if is_instance_valid(ice):
 					ice.visible = false
@@ -517,6 +567,9 @@ func _restart_round() -> void:
 	for tgt in _targets:
 		tgt["frozen"] = false
 		tgt["freeze_timer"] = 0.0
+		var vis_rst: Node3D = tgt["visual"]
+		if is_instance_valid(vis_rst) and "_sprite" in vis_rst and is_instance_valid(vis_rst._sprite):
+			vis_rst._sprite.modulate = Color.WHITE
 		var ice: MeshInstance3D = tgt["ice_overlay"]
 		if is_instance_valid(ice):
 			ice.visible = false
@@ -719,3 +772,13 @@ func _add_col_box(parent: StaticBody3D, pos: Vector3, size: Vector3) -> void:
 	col.shape = shape
 	col.position = pos
 	parent.add_child(col)
+
+
+func _trigger_burst(pos: Vector3, col: Color) -> void:
+	if not is_instance_valid(_burst_particles):
+		return
+	_burst_particles.global_position = pos
+	if _burst_particles.mesh != null and _burst_particles.mesh.material is StandardMaterial3D:
+		(_burst_particles.mesh.material as StandardMaterial3D).albedo_color = col
+	_burst_particles.restart()
+	_burst_particles.emitting = true

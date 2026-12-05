@@ -3,6 +3,14 @@ extends Control
 const SKY_BLUE := Color(0.35, 0.77, 0.95)
 const SKY_GLOW := Color(0.56, 0.87, 0.99)
 const NAVY := Color(0.11, 0.24, 0.42)
+const CREAM := Color(0.99, 0.97, 0.91)
+
+const EP_BG := {
+	"ep1_holidays": "res://assets/art/bg_heeler_playroom.png",
+	"ep2_rescue": "res://assets/art/bg_playground.png",
+	"ep3_chattermax": "res://assets/art/bg_backyard.png",
+	"ep4_treasure": "res://assets/art/bg_creek.png",
+}
 
 var _ep_id: String = "ep1_holidays"
 var _minigame_id: String = "keepy_uppy"
@@ -10,12 +18,13 @@ var _anim_time: float = 0.0
 
 var _headline_label: Label
 var _reward_label: Label
+var _subtitle_portrait: TextureRect
 var _subtitle_label: Label
 var _next_btn: Button
 var _play_minigame_btn: Button
 var _sticker_btn: Button
 var _menu_btn: Button
-var _dance_stage: Control
+var _dancers: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -44,14 +53,20 @@ func _on_language_changed(_lang: String) -> void:
 func _process(delta: float) -> void:
 	_anim_time += delta
 	queue_redraw()
-	if is_instance_valid(_dance_stage):
-		_dance_stage.queue_redraw()
+	for d in _dancers:
+		var node: TextureRect = d["node"]
+		if is_instance_valid(node):
+			var phase: float = float(d["phase"])
+			var base_y: float = float(d["base_y"])
+			var bounce := absf(sin(_anim_time * 5.2 + phase)) * 22.0
+			node.position.y = base_y - bounce
+			node.rotation = sin(_anim_time * 4.2 + phase) * 0.07
 
 
 func _draw() -> void:
 	var sz := size
-	draw_rect(Rect2(Vector2.ZERO, sz), SKY_BLUE)
-	draw_circle(Vector2(sz.x * 0.5, sz.y * 0.36), sz.y * 0.46, SKY_GLOW)
+	draw_rect(Rect2(Vector2.ZERO, sz), Color(SKY_BLUE.r, SKY_BLUE.g, SKY_BLUE.b, 0.84))
+	draw_circle(Vector2(sz.x * 0.5, sz.y * 0.36), sz.y * 0.45, Color(SKY_GLOW.r, SKY_GLOW.g, SKY_GLOW.b, 0.72))
 
 	var confetti_colors := [
 		Color(0.95, 0.32, 0.32),
@@ -60,31 +75,62 @@ func _draw() -> void:
 		Color(0.96, 0.56, 0.76),
 		Color(1.0, 1.0, 1.0),
 	]
-	for i in 24:
+	for i in 28:
 		var x := fmod(float(i * 173 + 60) + sin(_anim_time * 1.4 + float(i)) * 32.0, sz.x)
 		var y := fmod(float(i * 97) + _anim_time * (55.0 + float(i % 4) * 18.0), sz.y)
 		var col: Color = confetti_colors[i % confetti_colors.size()]
-		draw_rect(Rect2(x, y, 12.0, 7.0), col)
+		draw_rect(Rect2(x, y, 13.0, 8.0), col)
 
 
 func _build_ui() -> void:
+	var bg_path := str(EP_BG.get(_ep_id, EP_BG["ep1_holidays"]))
+	if ResourceLoader.exists(bg_path):
+		var bg := TextureRect.new()
+		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bg.show_behind_parent = true
+		bg.texture = load(bg_path) as Texture2D
+		bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		bg.modulate = Color(1.0, 1.0, 1.0, 0.24)
+		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(bg)
+
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", 48)
 	margin.add_theme_constant_override("margin_right", 48)
-	margin.add_theme_constant_override("margin_top", 28)
-	margin.add_theme_constant_override("margin_bottom", 26)
+	margin.add_theme_constant_override("margin_top", 24)
+	margin.add_theme_constant_override("margin_bottom", 24)
 	add_child(margin)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
+	vbox.add_theme_constant_override("separation", 12)
 	margin.add_child(vbox)
 
-	_dance_stage = Control.new()
-	_dance_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_dance_stage.custom_minimum_size = Vector2(0, 270)
-	_dance_stage.draw.connect(_on_draw_dancing_family)
-	vbox.add_child(_dance_stage)
+	# Dancing real character sprite stage
+	var dance_stage := Control.new()
+	dance_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	dance_stage.custom_minimum_size = Vector2(0, 290)
+	vbox.add_child(dance_stage)
+
+	var specs := [
+		{"id": "bandit", "x": 220.0, "y": 24.0, "w": 210.0, "h": 260.0, "phase": 0.0},
+		{"id": "bluey", "x": 455.0, "y": 64.0, "w": 180.0, "h": 220.0, "phase": 1.1},
+		{"id": "bingo", "x": 655.0, "y": 78.0, "w": 165.0, "h": 205.0, "phase": 2.2},
+		{"id": "chilli", "x": 850.0, "y": 28.0, "w": 205.0, "h": 255.0, "phase": 3.3},
+	]
+	for sp in specs:
+		var tr := TextureRect.new()
+		tr.position = Vector2(float(sp["x"]), float(sp["y"]))
+		tr.size = Vector2(float(sp["w"]), float(sp["h"]))
+		tr.pivot_offset = tr.size * Vector2(0.5, 0.85)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		var p := "res://assets/sprites/char_%s.png" % sp["id"]
+		if ResourceLoader.exists(p):
+			tr.texture = load(p) as Texture2D
+		dance_stage.add_child(tr)
+		_dancers.append({"node": tr, "base_y": float(sp["y"]), "phase": float(sp["phase"])})
 
 	_headline_label = Label.new()
 	_headline_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -97,7 +143,7 @@ func _build_ui() -> void:
 
 	_reward_label = Label.new()
 	_reward_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_reward_label.add_theme_font_size_override("font_size", 23)
+	_reward_label.add_theme_font_size_override("font_size", 22)
 	_reward_label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.72))
 	_reward_label.add_theme_color_override("font_outline_color", NAVY)
 	_reward_label.add_theme_constant_override("outline_size", 5)
@@ -109,45 +155,73 @@ func _build_ui() -> void:
 	vbox.add_child(btn_row)
 
 	_next_btn = Button.new()
-	_next_btn.custom_minimum_size = Vector2(270, 72)
-	_next_btn.add_theme_font_size_override("font_size", 21)
+	_next_btn.custom_minimum_size = Vector2(270, 68)
+	_next_btn.add_theme_font_size_override("font_size", 20)
 	_style_btn(_next_btn, Color(0.95, 0.62, 0.20), Color(0.74, 0.42, 0.08))
 	btn_row.add_child(_next_btn)
 
 	_play_minigame_btn = Button.new()
-	_play_minigame_btn.custom_minimum_size = Vector2(280, 72)
-	_play_minigame_btn.add_theme_font_size_override("font_size", 21)
+	_play_minigame_btn.custom_minimum_size = Vector2(280, 68)
+	_play_minigame_btn.add_theme_font_size_override("font_size", 20)
 	_style_btn(_play_minigame_btn, Color(0.95, 0.36, 0.28), Color(0.72, 0.18, 0.12))
 	btn_row.add_child(_play_minigame_btn)
 
 	_sticker_btn = Button.new()
-	_sticker_btn.custom_minimum_size = Vector2(270, 72)
-	_sticker_btn.add_theme_font_size_override("font_size", 21)
+	_sticker_btn.custom_minimum_size = Vector2(260, 68)
+	_sticker_btn.add_theme_font_size_override("font_size", 20)
 	_style_btn(_sticker_btn, Color(0.42, 0.77, 0.36), Color(0.24, 0.54, 0.20))
 	btn_row.add_child(_sticker_btn)
 
 	_menu_btn = Button.new()
-	_menu_btn.custom_minimum_size = Vector2(220, 72)
-	_menu_btn.add_theme_font_size_override("font_size", 21)
+	_menu_btn.custom_minimum_size = Vector2(200, 68)
+	_menu_btn.add_theme_font_size_override("font_size", 20)
 	_style_btn(_menu_btn, Color(0.22, 0.52, 0.82), Color(0.13, 0.34, 0.58))
 	btn_row.add_child(_menu_btn)
 
+	# Bottom subtitle bar with speaking character portrait
 	var sub_panel := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.08, 0.12, 0.18, 0.72)
-	sb.set_corner_radius_all(14)
-	sb.content_margin_left = 24
-	sb.content_margin_right = 24
-	sb.content_margin_top = 12
-	sb.content_margin_bottom = 12
+	sb.bg_color = Color(0.08, 0.12, 0.18, 0.84)
+	sb.border_color = Color(0.98, 0.87, 0.42, 0.72)
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(20)
+	sb.content_margin_left = 16
+	sb.content_margin_right = 22
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
 	sub_panel.add_theme_stylebox_override("panel", sb)
 	vbox.add_child(sub_panel)
 
+	var sub_hbox := HBoxContainer.new()
+	sub_hbox.add_theme_constant_override("separation", 16)
+	sub_panel.add_child(sub_hbox)
+
+	var p_badge := PanelContainer.new()
+	p_badge.custom_minimum_size = Vector2(62, 62)
+	var pb_sb := StyleBoxFlat.new()
+	pb_sb.bg_color = CREAM
+	pb_sb.border_color = Color(0.32, 0.72, 0.94)
+	pb_sb.set_border_width_all(3)
+	pb_sb.set_corner_radius_all(31)
+	pb_sb.content_margin_left = 6
+	pb_sb.content_margin_right = 6
+	pb_sb.content_margin_top = 6
+	pb_sb.content_margin_bottom = 6
+	p_badge.add_theme_stylebox_override("panel", pb_sb)
+	sub_hbox.add_child(p_badge)
+
+	_subtitle_portrait = TextureRect.new()
+	_subtitle_portrait.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_subtitle_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_subtitle_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	p_badge.add_child(_subtitle_portrait)
+
 	_subtitle_label = Label.new()
-	_subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_subtitle_label.add_theme_font_size_override("font_size", 23)
+	_subtitle_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_subtitle_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_subtitle_label.add_theme_font_size_override("font_size", 22)
 	_subtitle_label.add_theme_color_override("font_color", Color.WHITE)
-	sub_panel.add_child(_subtitle_label)
+	sub_hbox.add_child(_subtitle_label)
 
 	_next_btn.pressed.connect(_on_next_pressed)
 	_play_minigame_btn.pressed.connect(_on_play_minigame_pressed)
@@ -183,54 +257,6 @@ func _on_menu_pressed() -> void:
 	SceneRouter.goto_main_menu()
 
 
-func _on_draw_dancing_family() -> void:
-	if not is_instance_valid(_dance_stage):
-		return
-	var c := _dance_stage
-	var sz := c.size
-	if sz.x < 10.0 or sz.y < 10.0:
-		return
-
-	var dancers := [
-		{"x": 0.22, "sc": 1.32, "body": Color(0.42, 0.68, 0.84), "dark": Color(0.15, 0.22, 0.32), "muzzle": Color(0.91, 0.75, 0.47), "phase": 0.0},
-		{"x": 0.42, "sc": 0.96, "body": Color(0.45, 0.75, 0.92), "dark": Color(0.22, 0.33, 0.48), "muzzle": Color(0.94, 0.77, 0.49), "phase": 1.2},
-		{"x": 0.56, "sc": 0.88, "body": Color(0.90, 0.58, 0.27), "dark": Color(0.61, 0.31, 0.12), "muzzle": Color(0.96, 0.85, 0.65), "phase": 2.4},
-		{"x": 0.76, "sc": 1.28, "body": Color(0.83, 0.52, 0.29), "dark": Color(0.49, 0.25, 0.11), "muzzle": Color(0.94, 0.81, 0.63), "phase": 3.5},
-	]
-	for d in dancers:
-		var phase := float(d["phase"])
-		var bounce := absf(sin(_anim_time * 5.2 + phase)) * 24.0
-		var tilt := sin(_anim_time * 4.0 + phase) * 10.0
-		var pos := Vector2(sz.x * float(d["x"]) + tilt, sz.y * 0.64 - bounce)
-		var sc := float(d["sc"])
-		var b_col: Color = d["body"]
-		var d_col: Color = d["dark"]
-		var m_col: Color = d["muzzle"]
-
-		c.draw_circle(Vector2(pos.x, sz.y * 0.88), 28.0 * sc, Color(0.08, 0.28, 0.45, 0.18))
-		c.draw_colored_polygon(PackedVector2Array([
-			pos + Vector2(-24 * sc, -30 * sc),
-			pos + Vector2(-13 * sc, -66 * sc),
-			pos + Vector2(-2 * sc, -34 * sc),
-		]), d_col)
-		c.draw_colored_polygon(PackedVector2Array([
-			pos + Vector2(2 * sc, -34 * sc),
-			pos + Vector2(13 * sc, -66 * sc),
-			pos + Vector2(24 * sc, -30 * sc),
-		]), d_col)
-		var wave := sin(_anim_time * 7.0 + phase) * 14.0
-		c.draw_line(pos + Vector2(-24 * sc, 2 * sc), pos + Vector2(-42 * sc, -16 * sc + wave), b_col, 9.0 * sc)
-		c.draw_line(pos + Vector2(24 * sc, 2 * sc), pos + Vector2(42 * sc, -16 * sc - wave), b_col, 9.0 * sc)
-		c.draw_rect(Rect2(pos.x - 26 * sc, pos.y - 38 * sc, 52 * sc, 72 * sc), b_col)
-		c.draw_rect(Rect2(pos.x - 26 * sc, pos.y - 38 * sc, 52 * sc, 22 * sc), d_col)
-		c.draw_rect(Rect2(pos.x - 17 * sc, pos.y - 10 * sc, 34 * sc, 20 * sc), m_col)
-		c.draw_circle(pos + Vector2(0, -8 * sc), 5.0 * sc, Color(0.15, 0.15, 0.2))
-		c.draw_circle(pos + Vector2(-10 * sc, -21 * sc), 6.0 * sc, Color.WHITE)
-		c.draw_circle(pos + Vector2(10 * sc, -21 * sc), 6.0 * sc, Color.WHITE)
-		c.draw_circle(pos + Vector2(-9 * sc, -21 * sc), 3.0 * sc, Color.BLACK)
-		c.draw_circle(pos + Vector2(9 * sc, -21 * sc), 3.0 * sc, Color.BLACK)
-
-
 func _refresh_texts() -> void:
 	_headline_label.text = GameState.tr_text(
 		"EPISÓDIO TERMINADO E JOGO DESBLOQUEADO!",
@@ -239,59 +265,67 @@ func _refresh_texts() -> void:
 
 	var mg_name_pt := "Keepy Uppy"
 	var mg_name_en := "Keepy Uppy"
+	var speaker_sprite := "res://assets/sprites/char_chilli.png"
 	match _ep_id:
 		"ep2_rescue":
 			mg_name_pt = "O Chão é Lava"
 			mg_name_en = "The Ground is Lava"
+			speaker_sprite = "res://assets/sprites/char_muffin.png"
 			_reward_label.text = GameState.tr_text(
-				"🌋 Minigame O Chão é Lava + 🗺️ Pedaço do Mapa do Tio Stripe desbloqueados!",
-				"🌋 The Ground is Lava + 🗺️ Uncle Stripe's Map Piece unlocked!"
+				"Minigame O Chão é Lava + Pedaço do Mapa do Tio Stripe desbloqueados!",
+				"The Ground is Lava + Uncle Stripe's Map Piece unlocked!"
 			)
 			_subtitle_label.text = GameState.tr_text(
 				"Tio Stripe: Vocês salvaram a Princesa Muffin! Aqui está a segunda parte do mapa!",
 				"Uncle Stripe: You saved Princess Muffin! Here's the second map piece!"
 			)
-			_next_btn.text = GameState.tr_text("▶ Próximo Episódio!", "▶ Next Episode!")
+			_next_btn.text = GameState.tr_text("Próximo Episódio!", "Next Episode!")
 		"ep3_chattermax":
 			mg_name_pt = "Caça ao Chattermax"
 			mg_name_en = "Chattermax Chase"
+			speaker_sprite = "res://assets/sprites/char_uncle_rad.png"
 			_reward_label.text = GameState.tr_text(
-				"🦜 Minigame Caça ao Chattermax + 🗺️ Pedaço do Mapa do Tio Rad desbloqueados!",
-				"🦜 Chattermax Chase + 🗺️ Uncle Rad's Map Piece unlocked!"
+				"Minigame Caça ao Chattermax + Pedaço do Mapa do Tio Rad desbloqueados!",
+				"Chattermax Chase + Uncle Rad's Map Piece unlocked!"
 			)
 			_subtitle_label.text = GameState.tr_text(
 				"Tio Rad: Meu cabelo está salvo! O mapa completo leva até o Riacho!",
 				"Uncle Rad: My blowout is saved! The full map leads to The Creek!"
 			)
-			_next_btn.text = GameState.tr_text("▶ Próximo Episódio!", "▶ Next Episode!")
+			_next_btn.text = GameState.tr_text("Próximo Episódio!", "Next Episode!")
 		"ep4_treasure":
 			mg_name_pt = "Xilofone Mágico"
 			mg_name_en = "Magic Xylophone"
+			speaker_sprite = "res://assets/sprites/char_chilli.png"
 			_reward_label.text = GameState.tr_text(
-				"🎶 Xilofone Mágico + 🏆 Power Bloke + 🏖️ Praia ao Pôr do Sol desbloqueados!",
-				"🎶 Magic Xylophone + 🏆 Power Bloke + 🏖️ Sunset Beach unlocked!"
+				"Xilofone Mágico + Power Bloke + Praia ao Pôr do Sol desbloqueados!",
+				"Magic Xylophone + Power Bloke + Sunset Beach unlocked!"
 			)
 			_subtitle_label.text = GameState.tr_text(
 				"Chilli: O verdadeiro tesouro são as memórias que fazemos em família!",
 				"Chilli: The real treasure is the memories we make as a family!"
 			)
-			_next_btn.text = GameState.tr_text("🏖️ Ir para a Praia!", "🏖️ Go to the Beach!")
+			_next_btn.text = GameState.tr_text("Ir para a Praia!", "Go to the Beach!")
 		_:
 			mg_name_pt = "Keepy Uppy"
 			mg_name_en = "Keepy Uppy"
+			speaker_sprite = "res://assets/sprites/char_chilli.png"
 			_reward_label.text = GameState.tr_text(
-				"🎈 Minigame Keepy Uppy + 🗺️ Pedaço do Mapa do Bandit desbloqueados!",
-				"🎈 Keepy Uppy Minigame + 🗺️ Bandit's Map Piece unlocked!"
+				"Minigame Keepy Uppy + Pedaço do Mapa do Bandit desbloqueados!",
+				"Keepy Uppy Minigame + Bandit's Map Piece unlocked!"
 			)
 			_subtitle_label.text = GameState.tr_text(
 				"Chilli: Muito bem, você terminou o episódio!",
 				"Chilli: Well done, you finished the episode!"
 			)
-			_next_btn.text = GameState.tr_text("▶ Próximo Episódio!", "▶ Next Episode!")
+			_next_btn.text = GameState.tr_text("Próximo Episódio!", "Next Episode!")
 
-	_play_minigame_btn.text = GameState.tr_text("🎮 Jogar %s" % mg_name_pt, "🎮 Play %s" % mg_name_en)
-	_sticker_btn.text = GameState.tr_text("📒 Livro de Adesivos", "📒 Sticker Book")
-	_menu_btn.text = GameState.tr_text("🏠 Menu", "🏠 Menu")
+	if ResourceLoader.exists(speaker_sprite):
+		_subtitle_portrait.texture = load(speaker_sprite) as Texture2D
+
+	_play_minigame_btn.text = GameState.tr_text("Jogar %s" % mg_name_pt, "Play %s" % mg_name_en)
+	_sticker_btn.text = GameState.tr_text("Livro de Adesivos", "Sticker Book")
+	_menu_btn.text = "Menu"
 
 
 func _style_btn(btn: Button, bg: Color, border: Color) -> void:
@@ -303,8 +337,8 @@ func _style_btn(btn: Button, bg: Color, border: Color) -> void:
 	normal.set_corner_radius_all(20)
 	normal.content_margin_left = 14
 	normal.content_margin_right = 14
-	normal.content_margin_top = 10
-	normal.content_margin_bottom = 10
+	normal.content_margin_top = 8
+	normal.content_margin_bottom = 8
 	var hover := normal.duplicate() as StyleBoxFlat
 	hover.bg_color = bg.lightened(0.08)
 	var pressed := normal.duplicate() as StyleBoxFlat

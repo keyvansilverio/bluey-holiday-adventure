@@ -56,6 +56,8 @@ func _build_visuals() -> void:
 
 	var balloon_mat := StandardMaterial3D.new()
 	balloon_mat.albedo_color = Color(0.95, 0.14, 0.17)
+	balloon_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	balloon_mat.specular_mode = BaseMaterial3D.SPECULAR_TOON
 	balloon_mat.roughness = 0.14
 	balloon_mat.metallic = 0.04
 	balloon_mat.rim_enabled = true
@@ -175,30 +177,44 @@ func _build_visuals() -> void:
 	_hit_area.add_child(col)
 	add_child(_hit_area)
 
-	# Sparkle burst on hit (CPUParticles3D works reliably across gl_compatibility & mobile)
+	# Colorful confetti & sparkle burst on hit (CPUParticles3D works across gl_compatibility & mobile)
 	_sparkles = CPUParticles3D.new()
 	_sparkles.name = "SparkleBurst"
 	_sparkles.emitting = false
 	_sparkles.one_shot = true
-	_sparkles.explosiveness = 0.92
-	_sparkles.amount = 16
-	_sparkles.lifetime = 0.55
+	_sparkles.explosiveness = 0.94
+	_sparkles.amount = 22
+	_sparkles.lifetime = 0.62
 	_sparkles.direction = Vector3(0.0, 1.0, 0.0)
 	_sparkles.spread = 180.0
-	_sparkles.gravity = Vector3(0.0, -4.0, 0.0)
-	_sparkles.initial_velocity_min = 2.4
-	_sparkles.initial_velocity_max = 4.6
-	_sparkles.scale_amount_min = 0.6
-	_sparkles.scale_amount_max = 1.25
+	_sparkles.gravity = Vector3(0.0, -4.4, 0.0)
+	_sparkles.initial_velocity_min = 2.8
+	_sparkles.initial_velocity_max = 5.2
+	_sparkles.scale_amount_min = 0.65
+	_sparkles.scale_amount_max = 1.35
+
+	var init_ramp := Gradient.new()
+	init_ramp.offsets = PackedFloat32Array([0.0, 0.33, 0.66, 1.0])
+	init_ramp.colors = PackedColorArray([
+		Color(1.0, 0.90, 0.22),
+		Color(0.98, 0.36, 0.56),
+		Color(0.32, 0.78, 1.0),
+		Color(0.45, 0.92, 0.52),
+	])
+	_sparkles.color_initial_ramp = init_ramp
+
+	var fade_ramp := Gradient.new()
+	fade_ramp.offsets = PackedFloat32Array([0.0, 0.7, 1.0])
+	fade_ramp.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.95), Color(1, 1, 1, 0)])
+	_sparkles.color_ramp = fade_ramp
 
 	var spark_mesh := SphereMesh.new()
-	spark_mesh.radius = 0.055
-	spark_mesh.height = 0.11
+	spark_mesh.radius = 0.058
+	spark_mesh.height = 0.115
 	var spark_mat := StandardMaterial3D.new()
-	spark_mat.albedo_color = Color(1.0, 0.92, 0.28)
-	spark_mat.emission_enabled = true
-	spark_mat.emission = Color(1.0, 0.88, 0.25)
-	spark_mat.emission_energy_multiplier = 1.2
+	spark_mat.vertex_color_use_as_albedo = true
+	spark_mat.albedo_color = Color.WHITE
+	spark_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	spark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	spark_mesh.material = spark_mat
 	_sparkles.mesh = spark_mesh
@@ -257,7 +273,7 @@ func bop(impulse_dir: Vector3, power: float = 6.2, by_who: String = "player") ->
 	velocity.z = clampf(dir.z * power * horiz_scale + _rng.randf_range(-0.35, 0.35), -4.2, 4.2)
 	velocity.y = clampf(dir.y * power, 4.6, 8.2)
 
-	_squash_timer = 0.26
+	_squash_timer = 0.34
 	if _sparkles != null:
 		_sparkles.restart()
 		_sparkles.emitting = true
@@ -279,8 +295,9 @@ func _physics_process(delta: float) -> void:
 
 	if _squash_timer > 0.0:
 		_squash_timer = maxf(_squash_timer - delta, 0.0)
-		var t := _squash_timer / 0.26
-		var stretch := 1.0 + sin(t * PI) * 0.24
+		var progress := 1.0 - (_squash_timer / 0.34)
+		var elastic := sin(progress * TAU * 1.45) * exp(-progress * 3.4) * 0.34
+		var stretch := maxf(1.0 + elastic, 0.68)
 		var squash := 1.0 / sqrt(stretch)
 		if _visual_root != null:
 			_visual_root.scale = Vector3(squash, stretch, squash)

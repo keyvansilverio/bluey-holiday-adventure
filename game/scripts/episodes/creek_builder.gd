@@ -6,11 +6,14 @@ extends Node3D
 
 const FLOOR_Z_MIN := -4.0
 const FLOOR_Z_MAX := 4.0
+const BACKDROP_SCRIPT := preload("res://scripts/core/backdrop_diorama.gd")
+const CHARACTER_VISUAL_SCRIPT := preload("res://scripts/core/character_visual.gd")
 
 var markers: Dictionary = {}
 var room_bounds: Dictionary = {}
 var water_material: StandardMaterial3D
 var stepping_stones: Array[Node3D] = []
+var _backdrop: Node3D
 
 
 func build_creek() -> Dictionary:
@@ -20,6 +23,7 @@ func build_creek() -> Dictionary:
 	stepping_stones.clear()
 
 	_build_environment_lighting()
+	_backdrop = BACKDROP_SCRIPT.attach(self, "res://assets/art/bg_creek.png", "creek", -9.5)
 	_build_cabin_porch()
 	_build_creek_water_and_crossing()
 	_build_east_creek_bank()
@@ -68,7 +72,8 @@ func _build_cabin_porch() -> void:
 	room_bounds["cabin_porch"] = Rect2(-25.0, FLOOR_Z_MIN, 18.5, 8.0)
 
 	# Cabin timber deck & rustic back wall
-	_add_box(root, "PorchFloor", Vector3(-15.75, -0.25, 0.0), Vector3(18.5, 0.5, 8.4), Color(0.76, 0.56, 0.36), true)
+	var porch_floor := _add_box(root, "PorchFloor", Vector3(-15.75, -0.25, 0.0), Vector3(18.5, 0.5, 8.4), Color(0.76, 0.56, 0.36), true)
+	porch_floor.material_override = BACKDROP_SCRIPT.make_textured_floor_material("wood")
 	_add_box(root, "CabinBackWall", Vector3(-18.5, 1.9, -4.05), Vector3(13.0, 3.8, 0.3), Color(0.64, 0.44, 0.28), true)
 	_add_box(root, "CabinLeftWall", Vector3(-24.85, 1.9, 0.0), Vector3(0.35, 3.8, 8.4), Color(0.58, 0.39, 0.24), true)
 	_add_box(root, "CabinWindowFrame", Vector3(-20.2, 2.1, -3.85), Vector3(2.1, 1.4, 0.14), Color(0.95, 0.92, 0.82), false)
@@ -79,7 +84,8 @@ func _build_cabin_porch() -> void:
 		_add_box(root, "PorchPost_%s" % str(x_post), Vector3(x_post, 1.8, -3.6), Vector3(0.26, 3.6, 0.26), Color(0.52, 0.34, 0.20), true)
 
 	# 1. High Shelf for Garbage Bags (reachable with movable stool)
-	_add_box(root, "SupplyShelf", Vector3(-12.4, 1.32, -1.6), Vector3(2.3, 0.22, 1.5), Color(0.84, 0.63, 0.40), true)
+	var shelf := _add_box(root, "SupplyShelf", Vector3(-12.4, 1.32, -1.6), Vector3(2.3, 0.22, 1.5), Color(0.84, 0.63, 0.40), true)
+	shelf.material_override = BACKDROP_SCRIPT.make_textured_floor_material("wood")
 	_add_box(root, "ShelfBracketL", Vector3(-13.3, 0.65, -2.15), Vector3(0.18, 1.25, 0.18), Color(0.54, 0.36, 0.22), false)
 	_add_box(root, "ShelfBracketR", Vector3(-11.5, 0.65, -2.15), Vector3(0.18, 1.25, 0.18), Color(0.54, 0.36, 0.22), false)
 
@@ -121,8 +127,8 @@ func _build_creek_water_and_crossing() -> void:
 	_add_box(root, "CreekBed", Vector3(10.5, -0.78, 0.0), Vector3(36.0, 0.3, 9.5), Color(0.44, 0.39, 0.28), true)
 
 	# Water surface spanning crossing AND curving behind east bank (initially murky!)
-	water_material = StandardMaterial3D.new()
-	water_material.albedo_color = Color(0.40, 0.42, 0.25, 0.86)
+	water_material = BACKDROP_SCRIPT.make_textured_floor_material("water")
+	water_material.albedo_color = Color(0.50, 0.48, 0.30, 0.88)
 	water_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	water_material.roughness = 0.22
 	water_material.metallic = 0.06
@@ -158,6 +164,7 @@ func _build_creek_water_and_crossing() -> void:
 		root.add_child(stone_root)
 
 		var mesh := _add_cylinder(stone_root, "StoneMesh", Vector3.ZERO, 0.96, 0.46, Color(0.62, 0.64, 0.62), false)
+		mesh.material_override = BACKDROP_SCRIPT.make_textured_floor_material("stone")
 		mesh.scale = Vector3(1.05, 1.0, 0.92)
 		var body := StaticBody3D.new()
 		body.name = "StoneBody"
@@ -210,8 +217,10 @@ func _build_east_creek_bank() -> void:
 	room_bounds["creek_bank"] = Rect2(7.2, FLOOR_Z_MIN, 22.8, 8.0)
 
 	# Lush riverbank grass & sandy shore edge along the creek
-	_add_box(root, "BankFloor", Vector3(18.5, -0.25, 0.9), Vector3(23.0, 0.5, 6.2), Color(0.42, 0.76, 0.35), true)
-	_add_box(root, "SandyShore", Vector3(18.5, -0.22, -2.05), Vector3(23.0, 0.44, 0.7), Color(0.84, 0.76, 0.54), true)
+	var bank_floor := _add_box(root, "BankFloor", Vector3(18.5, -0.25, 0.9), Vector3(23.0, 0.5, 6.2), Color(0.42, 0.76, 0.35), true)
+	bank_floor.material_override = BACKDROP_SCRIPT.make_textured_floor_material("grass")
+	var sandy_shore := _add_box(root, "SandyShore", Vector3(18.5, -0.22, -2.05), Vector3(23.0, 0.44, 0.7), Color(0.84, 0.76, 0.54), true)
+	sandy_shore.material_override = BACKDROP_SCRIPT.make_textured_floor_material("sand")
 
 	# Creek reeds, bushes & tall eucalyptus trees along back
 	for i in range(5):
@@ -252,9 +261,12 @@ func _build_treasure_ridge() -> void:
 	room_bounds["treasure_ridge"] = Rect2(29.8, FLOOR_Z_MIN, 12.2, 8.0)
 
 	# Elevated sunny ridge (top at y = 1.65)
-	_add_box(root, "RidgePlateau", Vector3(36.0, 0.825, 0.0), Vector3(12.4, 1.65, 8.4), Color(0.52, 0.78, 0.38), true)
-	_add_box(root, "RidgeRockFace", Vector3(29.9, 0.82, 0.0), Vector3(0.45, 1.64, 8.4), Color(0.58, 0.55, 0.50), false)
-	_add_box(root, "RidgeSandPatch", Vector3(34.2, 1.66, 0.2), Vector3(4.5, 0.04, 3.6), Color(0.90, 0.79, 0.54), false)
+	var ridge := _add_box(root, "RidgePlateau", Vector3(36.0, 0.825, 0.0), Vector3(12.4, 1.65, 8.4), Color(0.52, 0.78, 0.38), true)
+	ridge.material_override = BACKDROP_SCRIPT.make_textured_floor_material("grass")
+	var rock_face := _add_box(root, "RidgeRockFace", Vector3(29.9, 0.82, 0.0), Vector3(0.45, 1.64, 8.4), Color(0.58, 0.55, 0.50), false)
+	rock_face.material_override = BACKDROP_SCRIPT.make_textured_floor_material("stone")
+	var sand_patch := _add_box(root, "RidgeSandPatch", Vector3(34.2, 1.66, 0.2), Vector3(4.5, 0.04, 3.6), Color(0.90, 0.79, 0.54), false)
+	sand_patch.material_override = BACKDROP_SCRIPT.make_textured_floor_material("sand")
 
 	# Background boulders & wildflower bushes
 	_add_sphere(root, "RidgeBushA", Vector3(39.8, 2.1, -2.5), 1.1, Color(0.28, 0.64, 0.32), false)
@@ -280,66 +292,20 @@ static func create_granddad_mort_rig() -> Dictionary:
 	var root := Node3D.new()
 	root.name = "GranddadMortVisual"
 
-	var rust := _static_toon_mat(Color(0.84, 0.45, 0.22))
-	var cream := _static_toon_mat(Color(0.95, 0.89, 0.78))
-	var grey := _static_toon_mat(Color(0.76, 0.77, 0.80))
-	var dark := _static_toon_mat(Color(0.45, 0.22, 0.11))
-	var olive := _static_toon_mat(Color(0.38, 0.52, 0.28))
-	var nose_col := _static_toon_mat(Color(0.12, 0.14, 0.20))
-	var white := _static_toon_mat(Color(0.99, 0.99, 1.0))
-
-	var body_pivot := Node3D.new()
-	body_pivot.name = "BodyPivot"
-	root.add_child(body_pivot)
-
-	# Torso & belly
-	_static_box(body_pivot, Vector3(0.0, 0.66, 0.0), Vector3(0.62, 0.68, 0.46), rust)
-	_static_box(body_pivot, Vector3(0.0, 0.60, 0.22), Vector3(0.42, 0.48, 0.08), cream)
-	_static_box(body_pivot, Vector3(0.0, 0.74, -0.22), Vector3(0.36, 0.24, 0.06), dark)
-
-	# Legs
-	for lx in [-0.20, 0.20]:
-		for lz in [-0.11, 0.11]:
-			_static_box(body_pivot, Vector3(lx, 0.20, lz), Vector3(0.16, 0.40, 0.16), rust)
-
-	# Tail pivot (interactive target for tail-tickle unfreeze!)
-	var tail_pivot := Node3D.new()
-	tail_pivot.name = "TailPivot"
-	tail_pivot.position = Vector3(0.0, 0.46, -0.24)
-	body_pivot.add_child(tail_pivot)
-	var tail_mesh := _static_box(tail_pivot, Vector3(0.0, 0.12, -0.18), Vector3(0.14, 0.14, 0.34), rust)
-	tail_mesh.rotation.x = 0.55
-	_static_sphere(tail_pivot, Vector3(0.0, 0.22, -0.32), 0.09, grey)
-
-	# Head + distinguished grey muzzle & bushy eyebrows
-	var head := Node3D.new()
-	head.name = "HeadPivot"
-	head.position = Vector3(0.0, 1.04, 0.02)
-	body_pivot.add_child(head)
-	_static_box(head, Vector3(0.0, 0.26, 0.0), Vector3(0.62, 0.54, 0.48), rust)
-	_static_box(head, Vector3(0.0, 0.16, 0.25), Vector3(0.42, 0.23, 0.24), grey)
-	_static_sphere(head, Vector3(0.0, 0.23, 0.37), 0.075, nose_col)
-
-	for side in [-1.0, 1.0]:
-		_static_sphere(head, Vector3(side * 0.14, 0.33, 0.24), 0.072, white)
-		_static_sphere(head, Vector3(side * 0.14, 0.33, 0.27), 0.04, nose_col)
-		_static_box(head, Vector3(side * 0.14, 0.44, 0.25), Vector3(0.15, 0.06, 0.06), grey)
-		var ear := _static_box(head, Vector3(side * 0.21, 0.58, -0.02), Vector3(0.14, 0.24, 0.10), dark)
-		ear.rotation.z = -side * 0.16
-
-	# Granddad Mort's iconic camo bush cap
-	_static_cylinder(head, Vector3(0.0, 0.55, 0.03), 0.31, 0.04, olive)
-	_static_cylinder(head, Vector3(0.0, 0.64, 0.0), 0.21, 0.16, olive)
+	var visual: Node3D = CHARACTER_VISUAL_SCRIPT.new()
+	visual.name = "CharacterVisual"
+	visual.set("character_id", "granddad")
+	root.add_child(visual)
 
 	# Translucent ice cube overlay shown when frozen by Magic Xylophone
 	var ice_mesh := MeshInstance3D.new()
 	ice_mesh.name = "IceOverlay"
 	var ice_box := BoxMesh.new()
-	ice_box.size = Vector3(0.95, 1.75, 0.85)
+	ice_box.size = Vector3(1.15, 1.92, 0.95)
 	ice_mesh.mesh = ice_box
-	ice_mesh.position = Vector3(0.0, 0.88, 0.0)
+	ice_mesh.position = Vector3(0.0, 0.96, 0.0)
 	var ice_mat := StandardMaterial3D.new()
-	ice_mat.albedo_color = Color(0.58, 0.88, 1.0, 0.46)
+	ice_mat.albedo_color = Color(0.58, 0.88, 1.0, 0.44)
 	ice_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	ice_mat.roughness = 0.12
 	ice_mesh.material_override = ice_mat
@@ -348,8 +314,7 @@ static func create_granddad_mort_rig() -> Dictionary:
 
 	return {
 		"root": root,
-		"body_pivot": body_pivot,
-		"tail_pivot": tail_pivot,
+		"visual": visual,
 		"ice_overlay": ice_mesh,
 	}
 
@@ -449,48 +414,3 @@ func _make_toon_material(color: Color) -> StandardMaterial3D:
 	mat.roughness = 0.85
 	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	return mat
-
-
-static func _static_toon_mat(color: Color) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.85
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	return mat
-
-
-static func _static_box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
-	mi.mesh = box
-	mi.position = pos
-	mi.material_override = mat
-	parent.add_child(mi)
-	return mi
-
-
-static func _static_sphere(parent: Node3D, pos: Vector3, radius: float, mat: Material) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = radius
-	sph.height = radius * 2.0
-	mi.mesh = sph
-	mi.position = pos
-	mi.material_override = mat
-	parent.add_child(mi)
-	return mi
-
-
-static func _static_cylinder(parent: Node3D, pos: Vector3, radius: float, height: float, mat: Material) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = radius
-	cyl.bottom_radius = radius
-	cyl.height = height
-	cyl.radial_segments = 16
-	mi.mesh = cyl
-	mi.position = pos
-	mi.material_override = mat
-	parent.add_child(mi)
-	return mi

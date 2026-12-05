@@ -11,6 +11,7 @@ const CAMERA_SCRIPT := preload("res://scripts/core/camera_diorama.gd")
 const INTERACTABLE_SCRIPT := preload("res://scripts/core/interactable.gd")
 const PUSHABLE_SCRIPT := preload("res://scripts/core/pushable_object.gd")
 const CHARACTER_VISUAL_SCRIPT := preload("res://scripts/core/character_visual.gd")
+const BACKDROP_SCRIPT := preload("res://scripts/core/backdrop_diorama.gd")
 
 enum Stage {
 	FREE_ROAM,
@@ -43,13 +44,13 @@ var _dialogue_done_cb: Callable = Callable()
 
 # Stage 1: Magic Xylophone + Granddad Mort
 var _mort_node: Node3D
-var _mort_body_pivot: Node3D
-var _mort_tail_pivot: Node3D
+var _mort_visual: Node3D
 var _mort_ice_overlay: MeshInstance3D
 var _mort_frozen: bool = false
 var _xylophone_node: Node3D
 var _xylophone_interactable: Area3D
 var _mort_tail_interactable: Area3D
+var _burst_particles: CPUParticles3D
 
 # Stage 2: 3-Item Supply Hunt
 var _stool_pushable: CharacterBody3D
@@ -64,7 +65,7 @@ var _bandit_npc: Node3D
 
 # Stage 4: 5-Item Creek Cleanup
 var _rubbish_collected: int = 0
-var _water_target_color: Color = Color(0.40, 0.42, 0.25, 0.86)
+var _water_target_color: Color = Color(0.50, 0.48, 0.30, 0.88)
 
 # Stage 5: Stone Steps
 var _rock_1: CharacterBody3D
@@ -101,6 +102,9 @@ func _ready() -> void:
 	_stepping_stones = layout.get("stepping_stones", [])
 
 	_configure_player_and_camera()
+	_create_burst_particles()
+	if DisplayServer.get_name() != "headless":
+		AudioManager.play_music("creek")
 
 	if _consume_start_mode():
 		_start_story_mode()
@@ -212,7 +216,7 @@ func _start_story_mode() -> void:
 	if _camera.has_method("snap_to_target"):
 		_camera.call("snap_to_target")
 
-	_water_target_color = Color(0.40, 0.42, 0.25, 0.86)
+	_water_target_color = Color(0.50, 0.48, 0.30, 0.88)
 	_spawn_granddad_mort(_markers.get("mort_porch_pos", Vector3(-17.4, 0.2, 0.0)))
 	_enter_stage_1_xylophone()
 
@@ -225,9 +229,7 @@ func _spawn_granddad_mort(pos: Vector3) -> void:
 	_mort_node = rig["root"]
 	_mort_node.name = "GranddadMort"
 	_mort_node.position = pos
-	_mort_node.rotation_degrees.y = -45.0
-	_mort_body_pivot = rig["body_pivot"]
-	_mort_tail_pivot = rig["tail_pivot"]
+	_mort_visual = rig["visual"]
 	_mort_ice_overlay = rig["ice_overlay"]
 	_dynamic_props.add_child(_mort_node)
 
@@ -287,6 +289,15 @@ func _on_xylophone_struck(_by_player: Node) -> void:
 	_mort_frozen = true
 	AudioManager.play_sfx("sparkle")
 	AudioManager.play_sfx("bop")
+	if is_instance_valid(_camera) and _camera.has_method("add_trauma"):
+		_camera.call("add_trauma", 0.16)
+	if is_instance_valid(_mort_visual):
+		if "_sprite" in _mort_visual and is_instance_valid(_mort_visual._sprite):
+			_mort_visual._sprite.modulate = Color(0.68, 0.90, 1.0)
+		if _mort_visual.has_method("show_emote"):
+			_mort_visual.call("show_emote", "music", 2.0)
+	if is_instance_valid(_mort_node):
+		_trigger_burst(_mort_node.global_position + Vector3(0.0, 1.0, 0.0), Color(0.55, 0.90, 1.0))
 	if is_instance_valid(_mort_ice_overlay):
 		_mort_ice_overlay.visible = true
 	if is_instance_valid(_xylophone_interactable):
@@ -306,6 +317,13 @@ func _on_mort_tail_unfrozen(_by_player: Node) -> void:
 	AudioManager.play_sfx("fanfare")
 	if is_instance_valid(_mort_ice_overlay):
 		_mort_ice_overlay.visible = false
+	if is_instance_valid(_mort_visual):
+		if "_sprite" in _mort_visual and is_instance_valid(_mort_visual._sprite):
+			_mort_visual._sprite.modulate = Color.WHITE
+		if _mort_visual.has_method("show_emote"):
+			_mort_visual.call("show_emote", "heart", 2.0)
+	if is_instance_valid(_mort_node):
+		_trigger_burst(_mort_node.global_position + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.88, 0.30))
 	GameState.mark_objective_item("unfreeze_tail")
 	GameState.unlock_sticker("magic_xylophone")
 	_play_dialogue_sequence(_get_ep4_dialogue("xylophone_unfrozen"))
@@ -404,7 +422,8 @@ func _enter_stage_3_creek_mosquito() -> void:
 	# Move Granddad Mort ahead to the creek bank
 	if is_instance_valid(_mort_node):
 		_mort_node.position = _markers.get("mort_creek_pos", Vector3(10.6, 0.2, -0.3))
-		_mort_node.rotation_degrees.y = -60.0
+		if is_instance_valid(_mort_visual) and _mort_visual.has_method("show_emote"):
+			_mort_visual.call("show_emote", "alert", 3.5)
 
 	# Spawn Bandit with open garbage bag nearby
 	_bandit_npc = CHARACTER_VISUAL_SCRIPT.new()
@@ -457,6 +476,10 @@ func _on_mosquito_rescued(_by_player: Node) -> void:
 
 	AudioManager.play_sfx("sparkle")
 	GameState.mark_objective_item("rescue_mort")
+	if is_instance_valid(_mort_visual) and _mort_visual.has_method("show_emote"):
+		_mort_visual.call("show_emote", "heart", 2.2)
+	if is_instance_valid(_mort_node):
+		_trigger_burst(_mort_node.global_position + Vector3(0.0, 1.1, 0.0), Color(0.55, 0.96, 0.65))
 	if is_instance_valid(_mosquito_swarm):
 		_mosquito_swarm.queue_free()
 	if is_instance_valid(_mosquito_interactable):
@@ -514,7 +537,8 @@ func _on_rubbish_collected(_by_player: Node, rid: String, node: Area3D) -> void:
 
 	# Gradually brighten creek water toward crystal blue with every item collected
 	var frac := clampf(float(_rubbish_collected) / 5.0, 0.0, 1.0)
-	_water_target_color = Color(0.40, 0.42, 0.25, 0.86).lerp(Color(0.18, 0.74, 0.94, 0.80), frac)
+	_water_target_color = Color(0.50, 0.48, 0.30, 0.88).lerp(Color(0.95, 1.0, 1.0, 0.84), frac)
+	_trigger_burst(node.global_position + Vector3(0.0, 0.4, 0.0) if is_instance_valid(node) else Vector3(16.0, 0.4, 0.0), Color(0.45, 0.92, 1.0))
 
 	if _rubbish_collected < 5:
 		if _rubbish_collected == 2:
@@ -572,10 +596,7 @@ func _spawn_step_rock(node_name: String, spawn_pos: Vector3, tgt_pos: Vector3, s
 	box.size = sz
 	mesh.mesh = box
 	mesh.position = Vector3(0.0, sz.y * 0.5, 0.0)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.58, 0.60, 0.58)
-	mat.roughness = 0.88
-	mesh.material_override = mat
+	mesh.material_override = BACKDROP_SCRIPT.make_textured_floor_material("stone")
 	rock.add_child(mesh)
 
 	rock.connect("reached_target", _on_rock_step_placed.bind(rock, tgt_pos))
@@ -695,6 +716,9 @@ func _on_power_bloke_dug(_by_player: Node) -> void:
 	GameState.mark_objective_item("dig_treasure")
 	AudioManager.play_sfx("fanfare")
 	AudioManager.play_sfx("sparkle")
+	if is_instance_valid(_camera) and _camera.has_method("add_trauma"):
+		_camera.call("add_trauma", 0.22)
+	_trigger_burst(_markers.get("dig_spot", Vector3(33.7, 1.66, 0.2)) + Vector3(0.0, 0.6, 0.0), Color(1.0, 0.88, 0.28))
 
 	_power_bloke_visual = _build_power_bloke_mesh()
 	_power_bloke_visual.position = _markers.get("dig_spot", Vector3(33.7, 1.66, 0.2)) + Vector3(0.0, 0.25, 0.0)
@@ -704,8 +728,9 @@ func _on_power_bloke_dug(_by_player: Node) -> void:
 	_chilli_npc.name = "ChilliFinaleNPC"
 	_chilli_npc.set("character_id", "chilli")
 	_chilli_npc.position = _markers.get("chilli_creek_pos", Vector3(36.8, 1.66, -0.9))
-	_chilli_npc.rotation_degrees.y = -45.0
 	_dynamic_props.add_child(_chilli_npc)
+	if _chilli_npc.has_method("show_emote"):
+		_chilli_npc.call("show_emote", "heart", 3.5)
 
 	GameState.unlock_location("beach")
 	GameState.unlock_sticker("power_bloke")
@@ -737,8 +762,8 @@ func _tick_ambient_animations(delta: float) -> void:
 		if is_instance_valid(st):
 			st.position.y = 0.08 + sin(t * 2.2 + float(i) * 1.4) * 0.035
 
-	if is_instance_valid(_mort_tail_pivot) and not _mort_frozen:
-		_mort_tail_pivot.rotation.y = sin(t * 4.5) * 0.35
+	if is_instance_valid(_mort_visual) and _mort_visual.has_method("update_walk_anim"):
+		_mort_visual.call("update_walk_anim", delta, 0.0, false)
 
 	if is_instance_valid(_mosquito_swarm):
 		_mosquito_swarm.rotation.y += delta * 3.4
@@ -807,7 +832,7 @@ func _start_free_roam_mode() -> void:
 		_camera.call("snap_to_target")
 
 	# Crystal-blue creek water and stone steps already placed for exploration
-	_water_target_color = Color(0.18, 0.74, 0.94, 0.80)
+	_water_target_color = Color(0.95, 1.0, 1.0, 0.84)
 	if _water_material != null:
 		_water_material.albedo_color = _water_target_color
 
@@ -1088,3 +1113,37 @@ func _add_cylinder(parent: Node3D, pos: Vector3, radius: float, height: float, c
 	m.material_override = mat
 	parent.add_child(m)
 	return m
+
+
+func _create_burst_particles() -> void:
+	_burst_particles = CPUParticles3D.new()
+	_burst_particles.name = "SparkleBurst"
+	_burst_particles.emitting = false
+	_burst_particles.one_shot = true
+	_burst_particles.amount = 18
+	_burst_particles.lifetime = 0.65
+	_burst_particles.explosiveness = 0.9
+	var quad := SphereMesh.new()
+	quad.radius = 0.08
+	quad.height = 0.16
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.92, 0.35)
+	quad.material = mat
+	_burst_particles.mesh = quad
+	_burst_particles.direction = Vector3(0.0, 1.0, 0.0)
+	_burst_particles.spread = 85.0
+	_burst_particles.initial_velocity_min = 2.2
+	_burst_particles.initial_velocity_max = 4.4
+	_burst_particles.gravity = Vector3(0.0, -5.0, 0.0)
+	_dynamic_props.add_child(_burst_particles)
+
+
+func _trigger_burst(pos: Vector3, col: Color) -> void:
+	if not is_instance_valid(_burst_particles):
+		return
+	_burst_particles.global_position = pos
+	if _burst_particles.mesh != null and _burst_particles.mesh.material is StandardMaterial3D:
+		(_burst_particles.mesh.material as StandardMaterial3D).albedo_color = col
+	_burst_particles.restart()
+	_burst_particles.emitting = true
