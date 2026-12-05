@@ -40,6 +40,14 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
 /Applications/Godot.app/Contents/MacOS/Godot --headless --path game --export-debug "Android" build/bluey-holiday-adventure-debug.apk
 ```
 
+### Galaxy Tab S8+ ARM64 Emulator Quickstart
+```bash
+./scripts/tab-s8-emulator.sh create   # Create/update Bluey_Tab_S8_Plus AVD (2800x1752, 340dpi, landscape)
+./scripts/tab-s8-emulator.sh launch   # Boot AVD and wait for sys.boot_completed=1
+./scripts/tab-s8-emulator.sh run      # Install & launch APK (builds automatically if missing)
+./scripts/tab-s8-emulator.sh all      # Run create -> launch -> run in sequence
+```
+
 ### Backend & Audit Checks
 ```bash
 services/api/.venv/bin/pytest -v services/api/tests
