@@ -44,7 +44,7 @@ fi
 if command -v iptables >/dev/null 2>&1; then
   for port in 80 443; do
     if ! sudo iptables -C INPUT -p tcp --dport "$port" -j ACCEPT 2>/dev/null; then
-      sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport "$port" -j ACCEPT || true
+      sudo iptables -I INPUT 5 -m state --state NEW -p tcp --dport "$port" -j ACCEPT || true
     fi
   done
   if command -v netfilter-persistent >/dev/null 2>&1; then

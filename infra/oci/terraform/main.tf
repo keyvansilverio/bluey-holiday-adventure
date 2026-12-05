@@ -286,6 +286,7 @@ resource "oci_core_instance" "data_micro" {
 
   launch_options {
     is_pv_encryption_in_transit_enabled = true
+    network_type                        = "PARAVIRTUALIZED"
   }
 
   instance_options {
@@ -321,6 +322,7 @@ resource "oci_core_instance" "app_micro" {
 
   launch_options {
     is_pv_encryption_in_transit_enabled = true
+    network_type                        = "PARAVIRTUALIZED"
   }
 
   instance_options {
@@ -362,6 +364,7 @@ resource "oci_core_instance" "app" {
 
   launch_options {
     is_pv_encryption_in_transit_enabled = true
+    network_type                        = "PARAVIRTUALIZED"
   }
 
   instance_options {

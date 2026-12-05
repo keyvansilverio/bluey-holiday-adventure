@@ -40,10 +40,10 @@ runcmd:
       usermod -aG docker ubuntu || true
     fi
 
-    # Open HTTP/HTTPS ports in OCI Ubuntu iptables
+    # Open HTTP/HTTPS ports in OCI Ubuntu iptables (insert at 5, before default REJECT rule)
     for port in 80 443; do
       if ! iptables -C INPUT -p tcp --dport "$port" -j ACCEPT 2>/dev/null; then
-        iptables -I INPUT 6 -m state --state NEW -p tcp --dport "$port" -j ACCEPT || true
+        iptables -I INPUT 5 -m state --state NEW -p tcp --dport "$port" -j ACCEPT || true
       fi
     done
     netfilter-persistent save || true

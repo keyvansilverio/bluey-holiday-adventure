@@ -49,9 +49,9 @@ runcmd:
       usermod -aG docker ubuntu || true
     fi
 
-    # Allow PostgreSQL (5432) only from VCN private subnet
+    # Allow PostgreSQL (5432) only from VCN private subnet (insert at 5, before default REJECT rule)
     if ! iptables -C INPUT -s 10.0.1.0/24 -p tcp --dport 5432 -j ACCEPT 2>/dev/null; then
-      iptables -I INPUT 6 -m state --state NEW -s 10.0.1.0/24 -p tcp --dport 5432 -j ACCEPT || true
+      iptables -I INPUT 5 -m state --state NEW -s 10.0.1.0/24 -p tcp --dport 5432 -j ACCEPT || true
     fi
     netfilter-persistent save || true
 

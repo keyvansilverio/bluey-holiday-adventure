@@ -4,8 +4,10 @@ signal sync_status_changed(status: String)
 
 const LOCAL_SAVE_PATH := "user://bluey_save_v1.json"
 const META_SAVE_PATH := "user://bluey_cloud_meta_v1.json"
+const DEFAULT_BACKEND_URL := "https://143.47.116.241.nip.io"
 
-var backend_base_url: String = ""
+var backend_base_url: String = DEFAULT_BACKEND_URL
+var _backend_explicitly_configured: bool = false
 var device_id: String = ""
 var access_token: String = ""
 var profile_id: String = ""
@@ -52,6 +54,7 @@ func load_local() -> void:
 
 func configure_backend(base_url: String) -> void:
 	backend_base_url = base_url.strip_edges().trim_suffix("/")
+	_backend_explicitly_configured = true
 	_save_meta()
 	if backend_base_url.is_empty():
 		_set_status("offline")
@@ -210,6 +213,7 @@ func _set_status(status: String) -> void:
 func _save_meta() -> void:
 	var meta := {
 		"backend_base_url": backend_base_url,
+		"backend_url_configured": _backend_explicitly_configured,
 		"device_id": device_id,
 		"access_token": access_token,
 		"profile_id": profile_id,
@@ -224,14 +228,21 @@ func _save_meta() -> void:
 
 func _load_meta() -> void:
 	if not FileAccess.file_exists(META_SAVE_PATH):
+		backend_base_url = DEFAULT_BACKEND_URL
 		return
 	var file := FileAccess.open(META_SAVE_PATH, FileAccess.READ)
 	if file == null:
+		backend_base_url = DEFAULT_BACKEND_URL
 		return
 	var parsed: Variant = JSON.parse_string(file.get_as_text())
 	file.close()
 	if parsed is Dictionary:
-		backend_base_url = str(parsed.get("backend_base_url", ""))
+		var saved_url := str(parsed.get("backend_base_url", ""))
+		_backend_explicitly_configured = bool(parsed.get("backend_url_configured", false))
+		if not saved_url.is_empty() or _backend_explicitly_configured:
+			backend_base_url = saved_url
+		else:
+			backend_base_url = DEFAULT_BACKEND_URL
 		device_id = str(parsed.get("device_id", ""))
 		access_token = str(parsed.get("access_token", ""))
 		profile_id = str(parsed.get("profile_id", ""))
