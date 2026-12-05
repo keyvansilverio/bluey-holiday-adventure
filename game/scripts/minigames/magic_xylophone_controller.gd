@@ -47,7 +47,7 @@ var _hint_label: Label
 func _ready() -> void:
 	_load_dialogues()
 	_setup_environment_and_camera()
-	BACKDROP_SCRIPT.attach(self, "res://assets/art/bg_heeler_playroom.png", "house", -8.5)
+	BACKDROP_SCRIPT.attach(self, "res://assets/art/bg_heeler_playroom.png", "house", -4.3)
 	_build_arena()
 	_spawn_player()
 	_spawn_xylophone()
@@ -164,11 +164,11 @@ func _setup_environment_and_camera() -> void:
 		_camera.set_script(CAMERA_SCRIPT)
 		add_child(_camera)
 	_camera.current = true
-	_camera.position = Vector3(0.0, 5.2, 10.6)
+	_camera.position = Vector3(0.0, 3.0, 9.2)
 	if _camera.has_method("set_room_bounds"):
-		_camera.set("offset", Vector3(0.0, 5.0, 10.6))
-		_camera.set("pitch_degrees", -20.0)
-		_camera.call("set_room_bounds", Vector3(-1.5, 4.5, 9.8), Vector3(1.5, 6.2, 11.4))
+		_camera.set("offset", Vector3(0.0, 3.0, 9.2))
+		_camera.set("pitch_degrees", -13.0)
+		_camera.call("set_room_bounds", Vector3(-1.5, 2.4, 7.8), Vector3(1.5, 5.2, 10.2))
 
 
 func _build_arena() -> void:
@@ -176,20 +176,23 @@ func _build_arena() -> void:
 	arena.name = "Arena"
 	add_child(arena)
 
-	# Warm timber floor + cheerful pastel walls
+	# Warm timber floor + open-stage low timber baseboards (so painted backdrop fills background)
 	var floor_mesh := _add_box(arena, "Floor", Vector3(0.0, -0.25, 0.0), Vector3(15.0, 0.5, 9.0), Color(0.86, 0.70, 0.49), true)
 	floor_mesh.material_override = BACKDROP_SCRIPT.make_textured_floor_material("wood")
-	_add_box(arena, "BackWall", Vector3(0.0, 2.5, -3.7), Vector3(15.0, 5.0, 0.35), Color(0.99, 0.94, 0.74), true)
-	_add_box(arena, "LeftWall", Vector3(-6.7, 2.5, 0.0), Vector3(0.35, 5.0, 9.0), Color(0.95, 0.90, 0.72), true)
-	_add_box(arena, "RightWall", Vector3(6.7, 2.5, 0.0), Vector3(0.35, 5.0, 9.0), Color(0.95, 0.90, 0.72), true)
-
-	# Sunny window
-	_add_box(arena, "WindowFrame", Vector3(0.0, 2.8, -3.50), Vector3(3.4, 2.0, 0.14), Color(0.99, 0.98, 0.95), false)
-	_add_box(arena, "WindowGlass", Vector3(0.0, 2.8, -3.46), Vector3(3.0, 1.65, 0.10), Color(0.64, 0.88, 0.99), false)
+	var apron := _add_box(arena, "FloorFrontApron", Vector3(0.0, -0.82, 4.1), Vector3(16.0, 1.15, 0.6), Color(0.68, 0.50, 0.32), false)
+	apron.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.68, 0.50, 0.32), "soft")
+	var back_trim := _add_box(arena, "BackBaseboard", Vector3(0.0, 0.22, -3.7), Vector3(15.0, 0.45, 0.28), Color(0.92, 0.84, 0.68), true)
+	back_trim.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.92, 0.84, 0.68), "soft")
+	var left_trim := _add_box(arena, "LeftBaseboard", Vector3(-6.7, 0.22, 0.0), Vector3(0.28, 0.45, 9.0), Color(0.88, 0.80, 0.64), true)
+	left_trim.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.88, 0.80, 0.64), "soft")
+	var right_trim := _add_box(arena, "RightBaseboard", Vector3(6.7, 0.22, 0.0), Vector3(0.28, 0.45, 9.0), Color(0.88, 0.80, 0.64), true)
+	right_trim.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.88, 0.80, 0.64), "soft")
 
 	# Center star rug
-	_add_cylinder(arena, "CenterRug", Vector3(0.0, 0.02, 0.0), 2.5, 0.04, Color(0.38, 0.72, 0.92), false)
-	_add_cylinder(arena, "CenterRugInner", Vector3(0.0, 0.03, 0.0), 1.9, 0.04, Color(0.98, 0.88, 0.42), false)
+	var rug := _add_cylinder(arena, "CenterRug", Vector3(0.0, 0.02, 0.0), 2.5, 0.04, Color(0.38, 0.72, 0.92), false)
+	rug.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.38, 0.72, 0.92), "dots")
+	var rug_in := _add_cylinder(arena, "CenterRugInner", Vector3(0.0, 0.03, 0.0), 1.9, 0.04, Color(0.98, 0.88, 0.42), false)
+	rug_in.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.98, 0.88, 0.42), "soft")
 
 	# Invisible front/back boundaries
 	var bounds := StaticBody3D.new()
@@ -224,7 +227,8 @@ func _spawn_xylophone() -> void:
 	_xylophone_node.position = Vector3(0.0, 0.0, 0.0)
 	add_child(_xylophone_node)
 
-	_add_box(_xylophone_node, "Stand", Vector3(0.0, 0.25, 0.0), Vector3(1.5, 0.5, 0.7), Color(0.68, 0.48, 0.28), true)
+	var stand := _add_box(_xylophone_node, "Stand", Vector3(0.0, 0.25, 0.0), Vector3(1.5, 0.5, 0.7), Color(0.68, 0.48, 0.28), true)
+	stand.material_override = BACKDROP_SCRIPT.make_textured_floor_material("wood")
 	var bar_colors := [
 		Color(0.95, 0.26, 0.26),
 		Color(0.98, 0.58, 0.20),
@@ -236,12 +240,14 @@ func _spawn_xylophone() -> void:
 	for i in bar_colors.size():
 		var bx := -0.55 + float(i) * 0.22
 		var bl := 0.62 - float(i) * 0.03
-		_add_box(_xylophone_node, "Bar_%d" % i, Vector3(bx, 0.55, 0.0), Vector3(0.16, 0.07, bl), bar_colors[i], false)
+		var bar := _add_box(_xylophone_node, "Bar_%d" % i, Vector3(bx, 0.55, 0.0), Vector3(0.16, 0.07, bl), bar_colors[i], false)
+		bar.material_override = BACKDROP_SCRIPT.make_painted_prop_material(bar_colors[i], "soft")
 
 	_xylophone_interactable = INTERACTABLE_SCRIPT.new()
 	_xylophone_interactable.name = "XylophoneInteractable"
 	_xylophone_interactable.position = Vector3(0.0, 0.45, 0.0)
 	_xylophone_interactable.set("interact_id", "minigame_xylophone")
+	_xylophone_interactable.set("action_kind", "use")
 	_xylophone_interactable.set("prompt_pt", "Tocar!")
 	_xylophone_interactable.set("prompt_en", "Strike!")
 	_xylophone_interactable.set("show_objective_arrow", true)
@@ -340,6 +346,7 @@ func _spawn_family_targets() -> void:
 		tail_area.name = "TailInteractable_" + cid
 		tail_area.position = Vector3(0.0, 0.45, -0.58)
 		tail_area.set("interact_id", "tail_" + cid)
+		tail_area.set("action_kind", "play")
 		tail_area.set("prompt_pt", "Descongelar Rabo!")
 		tail_area.set("prompt_en", "Unfreeze Tail!")
 		tail_area.set("show_objective_arrow", false)

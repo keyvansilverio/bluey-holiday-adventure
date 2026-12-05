@@ -2,12 +2,12 @@ class_name CameraDiorama
 extends Camera3D
 
 @export var target_path: NodePath
-@export var offset: Vector3 = Vector3(0.0, 4.6, 10.2)
+@export var offset: Vector3 = Vector3(0.0, 2.75, 8.6)
 @export var look_ahead_x: float = 1.25
-@export var follow_speed: float = 5.5
-@export var min_bounds: Vector3 = Vector3(-35.0, 2.5, 6.0)
+@export var follow_speed: float = 7.0
+@export var min_bounds: Vector3 = Vector3(-35.0, 1.5, 5.0)
 @export var max_bounds: Vector3 = Vector3(55.0, 15.0, 15.0)
-@export var pitch_degrees: float = -18.0
+@export var pitch_degrees: float = -11.5
 
 var _target: Node3D = null
 var _look_ahead_curr: float = 0.0
@@ -16,7 +16,7 @@ var _shake_phase: float = 0.0
 
 
 func _ready() -> void:
-	fov = 44.0
+	fov = 40.0
 	rotation_degrees.x = pitch_degrees
 	snap_to_target()
 
@@ -29,7 +29,7 @@ func _process(delta: float) -> void:
 	var vel_x := 0.0
 	if "velocity" in tgt:
 		vel_x = clampf(float(tgt.velocity.x) * 0.20, -look_ahead_x, look_ahead_x)
-	_look_ahead_curr = lerpf(_look_ahead_curr, vel_x, clampf(delta * 4.2, 0.0, 1.0))
+	_look_ahead_curr = lerpf(_look_ahead_curr, vel_x, clampf(delta * 4.5, 0.0, 1.0))
 
 	var desired := tgt.global_position + offset + Vector3(_look_ahead_curr, 0.0, 0.0)
 	desired.x = clampf(desired.x, min_bounds.x, max_bounds.x)

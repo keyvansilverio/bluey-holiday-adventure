@@ -10,6 +10,7 @@ const COMPANION_SCRIPT := preload("res://scripts/core/companion_ai.gd")
 const CAMERA_SCRIPT := preload("res://scripts/core/camera_diorama.gd")
 const INTERACTABLE_SCRIPT := preload("res://scripts/core/interactable.gd")
 const CHARACTER_VISUAL_SCRIPT := preload("res://scripts/core/character_visual.gd")
+const FAMILY_NPC_SCRIPT := preload("res://scripts/core/family_npc.gd")
 
 const DRESSUP_HATS := [
 	{"id": "princess_tiara", "pt": "Coroa de Princesa", "en": "Princess Tiara", "color": Color(0.97, 0.82, 0.27)},
@@ -70,8 +71,8 @@ var _dressup_ready_btn: Button = null
 var _dressup_hat_buttons: Array[Dictionary] = []
 
 # Stage 4 & 5 state
-var _stripe_npc: Node3D
-var _muffin_npc: Node3D
+var _stripe_npc: CharacterBody3D
+var _muffin_npc: CharacterBody3D
 var _rescue_interactable: Area3D
 var _finish_timer: float = -1.0
 
@@ -107,10 +108,6 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_tick_dialogue_queue(delta)
 	_tick_stage_logic(delta)
-	if is_instance_valid(_stripe_npc) and _stripe_npc.has_method("update_motion"):
-		_stripe_npc.call("update_motion", 0.0, false, true, delta)
-	if is_instance_valid(_muffin_npc) and _muffin_npc.has_method("update_motion"):
-		_muffin_npc.call("update_motion", 0.0, false, true, delta)
 
 
 func _physics_process(delta: float) -> void:
@@ -189,8 +186,10 @@ func _configure_player_and_camera() -> void:
 	_player.set("bounds_max", Vector3(33.8, 14.0, 3.5))
 	_companion.set("target_player_path", _companion.get_path_to(_player))
 	_camera.set("target_path", _camera.get_path_to(_player))
+	_camera.set("offset", Vector3(0.0, 2.9, 9.0))
+	_camera.set("pitch_degrees", -12.0)
 	if _camera.has_method("set_room_bounds"):
-		_camera.call("set_room_bounds", Vector3(-18.5, 2.8, 7.2), Vector3(28.5, 13.5, 12.5))
+		_camera.call("set_room_bounds", Vector3(-19.5, 2.0, 7.2), Vector3(29.5, 11.5, 11.5))
 
 
 func _consume_start_mode() -> bool:
@@ -242,29 +241,75 @@ func _enter_stage_1_slide_hill() -> void:
 
 
 func _spawn_castle_npcs() -> void:
-	# Uncle Stripe / Bandit using real CharacterVisual Sprite3D
-	_stripe_npc = CHARACTER_VISUAL_SCRIPT.new()
-	_stripe_npc.name = "BanditStripeNPC"
+	# Living Uncle Stripe FamilyNPC on Castle Fort Tower
+	_stripe_npc = FAMILY_NPC_SCRIPT.new()
+	_stripe_npc.name = "UncleStripeNPC"
 	_stripe_npc.set("character_id", "bandit")
+	_stripe_npc.set("display_name_pt", "Tio Stripe")
+	_stripe_npc.set("display_name_en", "Uncle Stripe")
+	_stripe_npc.set("wander_radius", 0.7)
+	_stripe_npc.set("move_speed", 1.8)
 	_stripe_npc.position = _markers.get("stripe_tower", Vector3(28.6, 4.05, -0.5))
+	_stripe_npc.set("dialogue_lines", _build_stripe_banter())
+	_stripe_npc.set("hint_provider", Callable(self, "_get_stripe_stage_hint"))
 	_dynamic_props.add_child(_stripe_npc)
-	_stripe_npc.call("set_facing_dir", Vector3(-1.0, 0.0, 0.0))
+	_stripe_npc.call("move_to_anchor", _markers.get("stripe_tower", Vector3(28.6, 4.05, -0.5)))
 
-	# Princess Muffin using real CharacterVisual Sprite3D + Princess Tiara
-	_muffin_npc = CHARACTER_VISUAL_SCRIPT.new()
+	# Living Princess Muffin FamilyNPC on Castle Fort Tower (wearing Princess Tiara!)
+	_muffin_npc = FAMILY_NPC_SCRIPT.new()
 	_muffin_npc.name = "PrincessMuffinNPC"
 	_muffin_npc.set("character_id", "muffin")
+	_muffin_npc.set("display_name_pt", "Princesa Muffin")
+	_muffin_npc.set("display_name_en", "Princess Muffin")
+	_muffin_npc.set("wander_radius", 0.7)
+	_muffin_npc.set("move_speed", 1.8)
 	_muffin_npc.position = _markers.get("muffin_tower", Vector3(27.2, 4.05, 0.4))
+	_muffin_npc.set("dialogue_lines", _build_muffin_banter())
+	_muffin_npc.connect("talked", _on_muffin_talked)
 	_dynamic_props.add_child(_muffin_npc)
-	_muffin_npc.call("set_facing_dir", Vector3(-1.0, 0.0, 0.0))
-	_muffin_npc.call("set_hat", "princess_tiara")
+	_muffin_npc.call("move_to_anchor", _markers.get("muffin_tower", Vector3(27.2, 4.05, 0.4)))
+	_keep_muffin_tiara()
 	if not GameState.state_changed.is_connected(_keep_muffin_tiara):
 		GameState.state_changed.connect(_keep_muffin_tiara)
 
 
 func _keep_muffin_tiara() -> void:
-	if is_instance_valid(_muffin_npc) and _muffin_npc.has_method("set_hat"):
-		_muffin_npc.call("set_hat", "princess_tiara")
+	if is_instance_valid(_muffin_npc):
+		var vis := _muffin_npc.get_node_or_null("CharacterVisual")
+		if vis != null and vis.has_method("set_hat"):
+			vis.call("set_hat", "princess_tiara")
+
+
+func _build_stripe_banter() -> Array[Dictionary]:
+	return [
+		{"speaker": "Stripe", "pt": "Ufa! Ainda bem que vocês usaram os sapinhos de mola para chegar aqui!", "en": "Phew! Good thing you used the spring-rider frogs to get up here!"},
+		{"speaker": "Stripe", "pt": "A Princesa Muffin insiste que o Forte do Castelo é o palácio dela!", "en": "Princess Muffin insists the Castle Fort is her royal palace!"},
+		{"speaker": "Stripe", "pt": "O segundo pedaço do mapa do tesouro está bem guardado comigo!", "en": "The second piece of the treasure map is safe right here with me!"},
+	]
+
+
+func _build_muffin_banter() -> Array[Dictionary]:
+	return [
+		{"speaker": "Muffin", "pt": "EU SOU A PRINCESA MUFFIN! Olha a minha coroa brilhante!", "en": "I AM PRINCESS MUFFIN! Look at my sparkly tiara!"},
+		{"speaker": "Muffin", "pt": "Todo o chão do parquinho virou LAVA mágica!", "en": "The whole playground floor turned into magic LAVA!"},
+		{"speaker": "Muffin", "pt": "Adoro o Baú de Fantasias! Qual chapéu você escolheu?", "en": "I love the Dress-Up Box! Which hat did you pick?"},
+	]
+
+
+func _get_stripe_stage_hint() -> Dictionary:
+	match current_stage:
+		Stage.STAGE_2_GROUND_IS_LAVA:
+			return {"speaker": "Stripe", "pt": "Peguem as 3 fantasias na zona da lava usando os sapinhos de mola!", "en": "Grab the 3 dress-up items in the lava zone using the spring frogs!"}
+		Stage.STAGE_3_DRESS_UP_BOX:
+			return {"speaker": "Stripe", "pt": "Passem no Baú de Fantasias para escolher um chapéu incrível!", "en": "Stop by the Dress-Up Box to pick an awesome hat!"}
+		Stage.STAGE_4_RESCUE_MUFFIN:
+			return {"speaker": "Stripe", "pt": "Chegaram! Agora interajam com a Princesa Muffin para completar o resgate!", "en": "You made it! Now interact with Princess Muffin to complete the rescue!"}
+	return {}
+
+
+func _on_muffin_talked(_npc_id: String, by_player: Node) -> void:
+	if current_stage == Stage.STAGE_4_RESCUE_MUFFIN:
+		_on_rescue_muffin_interacted(by_player)
 
 
 func _spawn_piggyback_interactable() -> void:
@@ -289,10 +334,8 @@ func _on_piggyback_scan_interacted(_by_player: Node) -> void:
 	GameState.mark_objective_item("climb_hill")
 	GameState.mark_objective_item("piggyback_scan")
 	_show_player_emote("alert", 2.0)
-	if is_instance_valid(_muffin_npc) and _muffin_npc.has_method("show_emote"):
-		_muffin_npc.call("show_emote", "alert", 3.0)
-	if is_instance_valid(_stripe_npc) and _stripe_npc.has_method("show_emote"):
-		_stripe_npc.call("show_emote", "alert", 3.0)
+	_show_npc_emote(_muffin_npc, "alert", 3.0)
+	_show_npc_emote(_stripe_npc, "alert", 3.0)
 
 	# Pan camera briefly toward the Castle Fort to spotlight Uncle Stripe & Muffin!
 	if _cam_look_target == null:
@@ -452,6 +495,10 @@ func _enter_stage_4_rescue_muffin() -> void:
 	current_stage = Stage.STAGE_4_RESCUE_MUFFIN
 	if is_instance_valid(_dressup_box_interactable):
 		_dressup_box_interactable.set("show_objective_arrow", false)
+	if is_instance_valid(_muffin_npc):
+		var talk_node := _muffin_npc.get_node_or_null("TalkInteractable")
+		if talk_node != null and talk_node.has_method("set_enabled"):
+			talk_node.call("set_enabled", false)
 	if is_instance_valid(_rescue_interactable):
 		_rescue_interactable.call("set_enabled", true)
 		_rescue_interactable.set("show_objective_arrow", true)
@@ -489,10 +536,13 @@ func _on_rescue_muffin_interacted(_by_player: Node) -> void:
 	AudioManager.play_sfx("sparkle")
 	_emit_sparkle_burst(_muffin_npc.global_position + Vector3(0.0, 1.0, 0.0))
 	_show_player_emote("heart", 2.4)
-	if is_instance_valid(_muffin_npc) and _muffin_npc.has_method("show_emote"):
-		_muffin_npc.call("show_emote", "heart", 2.8)
-	if is_instance_valid(_stripe_npc) and _stripe_npc.has_method("show_emote"):
-		_stripe_npc.call("show_emote", "star", 2.8)
+	_show_npc_emote(_muffin_npc, "heart", 2.8)
+	_show_npc_emote(_stripe_npc, "star", 2.8)
+	var p_vis := _get_player_visual()
+	if p_vis != null and p_vis.has_method("trigger_happy_hop"):
+		p_vis.call("trigger_happy_hop", "heart")
+	_trigger_npc_happy_hop(_muffin_npc, "heart")
+	_trigger_npc_happy_hop(_stripe_npc, "star")
 	if is_instance_valid(_camera) and _camera.has_method("add_trauma"):
 		_camera.call("add_trauma", 0.22)
 
@@ -882,6 +932,22 @@ func _show_player_emote(emote_name: String, duration: float = 1.6) -> void:
 	var vis := _get_player_visual()
 	if vis != null and vis.has_method("show_emote"):
 		vis.call("show_emote", emote_name, duration)
+
+
+func _show_npc_emote(npc: Node, emote_name: String, duration: float = 1.6) -> void:
+	if not is_instance_valid(npc):
+		return
+	var vis := npc.get_node_or_null("CharacterVisual")
+	if vis != null and vis.has_method("show_emote"):
+		vis.call("show_emote", emote_name, duration)
+
+
+func _trigger_npc_happy_hop(npc: Node, emote_name: String = "heart") -> void:
+	if not is_instance_valid(npc):
+		return
+	var vis := npc.get_node_or_null("CharacterVisual")
+	if vis != null and vis.has_method("trigger_happy_hop"):
+		vis.call("trigger_happy_hop", emote_name)
 
 
 func _build_dressup_prop_mesh(prop_id: String, color: Color) -> Node3D:

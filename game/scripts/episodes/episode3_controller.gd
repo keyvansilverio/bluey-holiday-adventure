@@ -10,6 +10,7 @@ const CAMERA_SCRIPT := preload("res://scripts/core/camera_diorama.gd")
 const INTERACTABLE_SCRIPT := preload("res://scripts/core/interactable.gd")
 const PUSHABLE_SCRIPT := preload("res://scripts/core/pushable_object.gd")
 const CHARACTER_VISUAL_SCRIPT := preload("res://scripts/core/character_visual.gd")
+const FAMILY_NPC_SCRIPT := preload("res://scripts/core/family_npc.gd")
 
 const BG_PLAYROOM_PATH := "res://assets/art/bg_heeler_playroom.png"
 const BG_BACKYARD_PATH := "res://assets/art/bg_backyard.png"
@@ -41,8 +42,9 @@ var _dialogue_timer: float = 0.0
 var _dialogue_done_cb: Callable = Callable()
 
 # NPCs & shared props
-var _uncle_rad: Node3D
-var _uncle_rad_vis: CharacterVisual
+var _uncle_rad: FamilyNPC
+var _bandit_npc: FamilyNPC
+var _chilli_npc: FamilyNPC
 var _chattermax_perch: Node3D
 var _chattermax_perch_vis: CharacterVisual
 var _chattermax_feed_area: Area3D
@@ -111,7 +113,7 @@ func _ready() -> void:
 
 	_configure_player_and_camera()
 	_start_episode_3()
-	if DisplayServer.get_name() != "headless":
+	if DisplayServer.get_name() != "headless" and AudioServer.get_driver_name() != "Dummy":
 		AudioManager.play_music("house")
 
 
@@ -187,8 +189,10 @@ func _configure_player_and_camera() -> void:
 	_player.set("bounds_max", Vector3(33.8, 12.0, 3.2))
 	_companion.set("target_player_path", _companion.get_path_to(_player))
 	_camera.set("target_path", _camera.get_path_to(_player))
+	_camera.set("offset", Vector3(0.0, 2.75, 8.6))
+	_camera.set("pitch_degrees", -11.5)
 	if _camera.has_method("set_room_bounds"):
-		_camera.call("set_room_bounds", Vector3(-18.5, 2.8, 7.2), Vector3(28.5, 11.0, 12.0))
+		_camera.call("set_room_bounds", Vector3(-19.5, 2.2, 7.2), Vector3(30.5, 9.2, 10.6))
 
 
 func _start_episode_3() -> void:
@@ -203,6 +207,7 @@ func _start_episode_3() -> void:
 	_player.add_child(_carried_item_root)
 
 	_spawn_uncle_rad()
+	_spawn_parents()
 	_setup_stage_1_sprinklers()
 
 
@@ -325,8 +330,8 @@ func _on_valve_interacted(_by_player: Node, vid: String, valve_node: Area3D) -> 
 				_bench_ring.visible = false
 		_open_bush_gate()
 		AudioManager.play_sfx("fanfare")
-		if is_instance_valid(_uncle_rad_vis):
-			_uncle_rad_vis.show_emote("heart", 2.4)
+		if is_instance_valid(_uncle_rad) and _uncle_rad._visual != null:
+			_uncle_rad._visual.show_emote("heart", 2.4)
 		_show_player_emote("star", 2.0)
 		_play_dialogue_sequence(_get_ep3_dialogue("sprinkler_final_off"), Callable(self, "_enter_stage_2_fetch_healthy"))
 
@@ -351,8 +356,8 @@ func _enter_stage_2_fetch_healthy() -> void:
 
 	# Move Uncle Rad near deck edge so backyard lawn becomes social hub
 	if is_instance_valid(_uncle_rad):
-		_uncle_rad.position = Vector3(19.2, 0.2, -1.6)
-		_uncle_rad.rotation_degrees.y = -25.0
+		_uncle_rad.move_to_anchor(Vector3(19.2, 0.2, -1.6))
+		_uncle_rad.wander_radius = 1.6
 
 	_spawn_chattermax_on_perch()
 
@@ -817,9 +822,10 @@ func _on_red_chattermax_caught(_by_player: Node) -> void:
 
 	# Move Uncle Rad to Living Room for the Map Piece 3/3 celebration!
 	if is_instance_valid(_uncle_rad):
-		_uncle_rad.position = Vector3(4.2, 0.2, -0.3)
-		if is_instance_valid(_uncle_rad_vis):
-			_uncle_rad_vis.show_emote("heart", 3.0)
+		_uncle_rad.move_to_anchor(Vector3(4.2, 0.2, -0.3))
+		_uncle_rad.wander_radius = 1.4
+		if _uncle_rad._visual != null:
+			_uncle_rad._visual.show_emote("heart", 3.0)
 
 	GameState.unlock_map_piece("rad")
 	GameState.unlock_location("creek")
@@ -847,8 +853,6 @@ func _finish_episode_3() -> void:
 
 func _tick_stage_logic(delta: float) -> void:
 	_update_dynamic_backdrop()
-	if is_instance_valid(_uncle_rad_vis) and is_instance_valid(_player):
-		_uncle_rad_vis.update_motion(0.0, _player.global_position.x >= _uncle_rad.global_position.x, true, delta)
 	if is_instance_valid(_chattermax_perch_vis) and _chattermax_perch_vis.visible and is_instance_valid(_player):
 		_chattermax_perch_vis.update_motion(0.0, _player.global_position.x >= _chattermax_perch.global_position.x, true, delta)
 
@@ -1020,17 +1024,84 @@ func _clear_carried_item() -> void:
 # ==============================================================================
 
 func _spawn_uncle_rad() -> void:
-	_uncle_rad = Node3D.new()
+	_uncle_rad = FAMILY_NPC_SCRIPT.new()
 	_uncle_rad.name = "UncleRadNPC"
+	_uncle_rad.character_id = "uncle_rad"
+	_uncle_rad.display_name_pt = "Tio Rad"
+	_uncle_rad.display_name_en = "Uncle Rad"
 	_uncle_rad.position = _markers.get("rad_backyard", Vector3(30.2, 0.2, 0.3))
+	_uncle_rad.wander_radius = 0.65
+	_uncle_rad.dialogue_lines = [
+		{"speaker": "Tio Rad", "pt": "Meu topete levou duas horas de secador! Não posso molhar!", "en": "My blowout took two hours! I can't get wet!"},
+		{"speaker": "Tio Rad", "pt": "Esse Chattermax não para de piar um segundo!", "en": "That Chattermax won't stop squawking for one second!"},
+		{"speaker": "Tio Rad", "pt": "Ainda bem que meu pedaço do mapa está bem guardado na carteira!", "en": "Good thing my map piece is safe inside my wallet!"},
+	]
+	_uncle_rad.hint_provider = Callable(self, "_get_uncle_rad_hint")
 	_dynamic_props.add_child(_uncle_rad)
+	if _uncle_rad._visual != null:
+		_uncle_rad._visual.show_emote("exclamation", 2.4)
 
-	_uncle_rad_vis = CHARACTER_VISUAL_SCRIPT.new()
-	_uncle_rad_vis.name = "UncleRadVisual"
-	_uncle_rad_vis.character_id = "uncle_rad"
-	_uncle_rad_vis.show_active_ring = false
-	_uncle_rad.add_child(_uncle_rad_vis)
-	_uncle_rad_vis.show_emote("exclamation", 2.4)
+
+func _spawn_parents() -> void:
+	_bandit_npc = FAMILY_NPC_SCRIPT.new()
+	_bandit_npc.name = "BanditNPC"
+	_bandit_npc.character_id = "bandit"
+	_bandit_npc.display_name_pt = "Papai"
+	_bandit_npc.display_name_en = "Dad"
+	_bandit_npc.position = Vector3(3.2, 0.2, 0.6)
+	_bandit_npc.wander_radius = 2.0
+	_bandit_npc.dialogue_lines = [
+		{"speaker": "Papai", "pt": "Aquele Chattermax faz mais barulho que o Bingo no xilofone!", "en": "That Chattermax is louder than Bingo on the xylophone!"},
+		{"speaker": "Papai", "pt": "O nosso Chattermax antigo azul ficava lá em cima no armário!", "en": "Our old blue Chattermax used to live in the upstairs cupboard!"},
+	]
+	_bandit_npc.hint_provider = Callable(self, "_get_parent_hint").bind("Papai")
+	_dynamic_props.add_child(_bandit_npc)
+
+	_chilli_npc = FAMILY_NPC_SCRIPT.new()
+	_chilli_npc.name = "ChilliNPC"
+	_chilli_npc.character_id = "chilli"
+	_chilli_npc.display_name_pt = "Mamãe"
+	_chilli_npc.display_name_en = "Mum"
+	_chilli_npc.position = Vector3(-14.0, 0.2, 0.5)
+	_chilli_npc.wander_radius = 2.2
+	_chilli_npc.dialogue_lines = [
+		{"speaker": "Mamãe", "pt": "Tem morangos fresquinhos na ilha da cozinha!", "en": "There are fresh strawberries on the kitchen island!"},
+		{"speaker": "Mamãe", "pt": "Empurrem o banquinho do banheiro para alcançar a torneira da banheira!", "en": "Push the bath step stool to reach the bathtub tap!"},
+	]
+	_chilli_npc.hint_provider = Callable(self, "_get_parent_hint").bind("Mamãe")
+	_dynamic_props.add_child(_chilli_npc)
+
+
+func _get_uncle_rad_hint() -> Dictionary:
+	match current_stage:
+		Stage.STAGE_1_SPRINKLERS:
+			return {"speaker": "Tio Rad", "pt": "Fechem os registros e empurrem o banco para pular os arbustos!", "en": "Shut off the valves and push the bench to jump over the bushes!"}
+		Stage.STAGE_2_FETCH_HEALTHY:
+			return {"speaker": "Tio Rad", "pt": "Chattermax quer algo saudável! Procurem morangos na Cozinha!", "en": "Chattermax wants something healthy! Check the Kitchen for strawberries!"}
+		Stage.STAGE_3_FETCH_SQUEAKY:
+			return {"speaker": "Tio Rad", "pt": "Algo que faz barulho? O Patinho está na banheira lá no Banheiro!", "en": "Something squeaky? Check the Rubber Ducky in the Bathroom tub!"}
+		Stage.STAGE_4_FETCH_PRETTY:
+			return {"speaker": "Tio Rad", "pt": "Usem o regador e a torneira no Deck para a florzinha florescer!", "en": "Use the tap on the Back Deck to make that wilted flower bloom!"}
+		Stage.STAGE_5_CUPBOARD_DECOY:
+			return {"speaker": "Tio Rad", "pt": "Minha carteira! Subam a escada e olhem dentro do armário!", "en": "My wallet! Head upstairs and check inside the hallway cupboard!"}
+		Stage.STAGE_6_CATCH_CHATTERMAX:
+			return {"speaker": "Tio Rad", "pt": "Sigam o barulho lá embaixo na sala para pegar o Chattermax vermelho!", "en": "Follow the chirps downstairs in the living room to catch Red Chattermax!"}
+		_:
+			return {}
+
+
+func _get_parent_hint(speaker_name: String) -> Dictionary:
+	match current_stage:
+		Stage.STAGE_2_FETCH_HEALTHY:
+			return {"speaker": speaker_name, "pt": "Os morangos estão na ilha da Cozinha, bem à esquerda!", "en": "The strawberries are on the Kitchen island to the left!"}
+		Stage.STAGE_3_FETCH_SQUEAKY:
+			return {"speaker": speaker_name, "pt": "No Banheiro, empurrem o banquinho até a banheira e abram a torneira!", "en": "In the Bathroom, push the step stool to the tub and turn the tap!"}
+		Stage.STAGE_5_CUPBOARD_DECOY:
+			return {"speaker": speaker_name, "pt": "Subam a escada da sala para olhar no armário do corredor!", "en": "Go up the living room stairs to check the upstairs cupboard!"}
+		Stage.STAGE_6_CATCH_CHATTERMAX:
+			return {"speaker": speaker_name, "pt": "Olha o Chattermax vermelho correndo aqui embaixo com a carteira!", "en": "Look! Red Chattermax is zooming around downstairs with the wallet!"}
+		_:
+			return {}
 
 
 func _build_chattermax_mesh(is_red: bool, with_wallet: bool) -> Node3D:

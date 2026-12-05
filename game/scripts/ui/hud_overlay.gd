@@ -1,7 +1,7 @@
 extends CanvasLayer
 
 const NAVY := Color(0.12, 0.24, 0.42)
-const CREAM := Color(0.99, 0.97, 0.91, 0.95)
+const CREAM := Color(0.99, 0.97, 0.91, 0.97)
 
 var _objective_pill: PanelContainer
 var _objective_title: Label
@@ -10,13 +10,18 @@ var _prev_done_items: Dictionary = {}
 
 var _char_badge_btn: Button
 var _char_portrait_tex: TextureRect
-var _sync_dot: ColorRect
-var _sync_lbl: Label
+var _sync_dot_ctrl: Control
+var _sync_dot_color: Color = Color(0.56, 0.64, 0.72)
 var _menu_btn: Button
 
 var _sticker_hex_btn: Control
+var _prompt_pill: PanelContainer
+var _prompt_label: Label
+
 var _subtitle_panel: PanelContainer
 var _subtitle_portrait: TextureRect
+var _speaker_pill: PanelContainer
+var _speaker_name_label: Label
 var _subtitle_label: Label
 var _subtitle_timer: float = 0.0
 var _subtitle_tween: Tween
@@ -57,6 +62,7 @@ func _process(delta: float) -> void:
 		_subtitle_timer -= delta
 		if _subtitle_timer <= 0.0:
 			_subtitle_panel.visible = false
+	_update_context_prompt_pill()
 
 
 func _build_ui() -> void:
@@ -109,10 +115,10 @@ func _build_ui() -> void:
 	_objective_items_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	obj_vbox.add_child(_objective_items_box)
 
-	# 2. Top-Right Active Character Portrait Badge + Switch Button + OCI Sync Dot + Menu
+	# 2. Top-Right Clean Character Badge + Tiny 8px Sync Dot + Menu Button (no grey Offline pill)
 	var top_right := HBoxContainer.new()
 	top_right.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	top_right.offset_left = -560
+	top_right.offset_left = -430
 	top_right.offset_top = 22
 	top_right.offset_right = -26
 	top_right.offset_bottom = 88
@@ -121,31 +127,21 @@ func _build_ui() -> void:
 	top_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top_right)
 
-	var sync_pill := PanelContainer.new()
-	sync_pill.add_theme_stylebox_override("panel", _make_pill_style(CREAM, Color(0.55, 0.72, 0.88), 18, 3))
-	top_right.add_child(sync_pill)
-
-	var sync_row := HBoxContainer.new()
-	sync_row.add_theme_constant_override("separation", 7)
-	sync_pill.add_child(sync_row)
-
-	_sync_dot = ColorRect.new()
-	_sync_dot.custom_minimum_size = Vector2(12, 12)
-	_sync_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	sync_row.add_child(_sync_dot)
-
-	_sync_lbl = Label.new()
-	_sync_lbl.add_theme_font_size_override("font_size", 15)
-	_sync_lbl.add_theme_color_override("font_color", NAVY)
-	sync_row.add_child(_sync_lbl)
-
 	var char_pill := PanelContainer.new()
-	char_pill.add_theme_stylebox_override("panel", _make_pill_style(Color(0.99, 0.97, 0.91, 0.96), Color(0.24, 0.54, 0.82), 24, 3))
+	char_pill.add_theme_stylebox_override("panel", _make_pill_style(CREAM, Color(0.24, 0.54, 0.82), 24, 3))
 	top_right.add_child(char_pill)
 
 	var char_row := HBoxContainer.new()
 	char_row.add_theme_constant_override("separation", 8)
 	char_pill.add_child(char_row)
+
+	_sync_dot_ctrl = Control.new()
+	_sync_dot_ctrl.custom_minimum_size = Vector2(12, 12)
+	_sync_dot_ctrl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_sync_dot_ctrl.draw.connect(func() -> void:
+		_sync_dot_ctrl.draw_circle(Vector2(6, 6), 4.0, _sync_dot_color)
+	)
+	char_row.add_child(_sync_dot_ctrl)
 
 	_char_portrait_tex = TextureRect.new()
 	_char_portrait_tex.custom_minimum_size = Vector2(40, 40)
@@ -194,24 +190,46 @@ func _build_ui() -> void:
 	)
 	root.add_child(_sticker_hex_btn)
 
-	# 4. Bottom Dark Translucent Subtitle Bar with Illustrated Character Portrait Badge
+	# 4. Sleek Bottom-Center Context Interact Prompt Pill
+	_prompt_pill = PanelContainer.new()
+	_prompt_pill.visible = false
+	_prompt_pill.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_prompt_pill.offset_left = 470
+	_prompt_pill.offset_right = -470
+	_prompt_pill.offset_top = -184
+	_prompt_pill.offset_bottom = -138
+	_prompt_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt_pill.add_theme_stylebox_override("panel", _make_pill_style(Color(0.99, 0.88, 0.32, 0.96), Color(0.76, 0.50, 0.08), 22, 3))
+	root.add_child(_prompt_pill)
+
+	_prompt_label = Label.new()
+	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_prompt_label.add_theme_font_size_override("font_size", 19)
+	_prompt_label.add_theme_color_override("font_color", NAVY)
+	_prompt_pill.add_child(_prompt_label)
+
+	# 5. Warm Storybook Cream Subtitle Speech Bubble with Speaker Name Pill + Portrait
 	_subtitle_panel = PanelContainer.new()
 	_subtitle_panel.visible = false
 	_subtitle_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_subtitle_panel.offset_left = 250
-	_subtitle_panel.offset_right = -250
-	_subtitle_panel.offset_top = -112
-	_subtitle_panel.offset_bottom = -22
+	_subtitle_panel.offset_left = 260
+	_subtitle_panel.offset_right = -260
+	_subtitle_panel.offset_top = -126
+	_subtitle_panel.offset_bottom = -20
 	_subtitle_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sub_sb := StyleBoxFlat.new()
-	sub_sb.bg_color = Color(0.08, 0.12, 0.18, 0.86)
-	sub_sb.border_color = Color(0.98, 0.87, 0.42, 0.72)
-	sub_sb.set_border_width_all(3)
-	sub_sb.set_corner_radius_all(22)
+	sub_sb.bg_color = CREAM
+	sub_sb.border_color = Color(0.28, 0.68, 0.92)
+	sub_sb.set_border_width_all(4)
+	sub_sb.set_corner_radius_all(26)
 	sub_sb.content_margin_left = 16
-	sub_sb.content_margin_right = 22
-	sub_sb.content_margin_top = 8
-	sub_sb.content_margin_bottom = 8
+	sub_sb.content_margin_right = 24
+	sub_sb.content_margin_top = 10
+	sub_sb.content_margin_bottom = 10
+	sub_sb.shadow_color = Color(0.08, 0.20, 0.36, 0.25)
+	sub_sb.shadow_size = 7
+	sub_sb.shadow_offset = Vector2(0, 4)
 	_subtitle_panel.add_theme_stylebox_override("panel", sub_sb)
 	root.add_child(_subtitle_panel)
 
@@ -221,13 +239,13 @@ func _build_ui() -> void:
 	_subtitle_panel.add_child(sub_hbox)
 
 	var portrait_badge := PanelContainer.new()
-	portrait_badge.custom_minimum_size = Vector2(68, 68)
+	portrait_badge.custom_minimum_size = Vector2(80, 80)
 	portrait_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pb_sb := StyleBoxFlat.new()
-	pb_sb.bg_color = CREAM
-	pb_sb.border_color = Color(0.32, 0.72, 0.94)
+	pb_sb.bg_color = Color(0.89, 0.96, 1.0)
+	pb_sb.border_color = Color(0.28, 0.68, 0.92)
 	pb_sb.set_border_width_all(3)
-	pb_sb.set_corner_radius_all(34)
+	pb_sb.set_corner_radius_all(40)
 	pb_sb.content_margin_left = 6
 	pb_sb.content_margin_right = 6
 	pb_sb.content_margin_top = 6
@@ -242,13 +260,59 @@ func _build_ui() -> void:
 	_subtitle_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	portrait_badge.add_child(_subtitle_portrait)
 
+	var text_col := VBoxContainer.new()
+	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_col.alignment = BoxContainer.ALIGNMENT_CENTER
+	text_col.add_theme_constant_override("separation", 4)
+	text_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sub_hbox.add_child(text_col)
+
+	_speaker_pill = PanelContainer.new()
+	_speaker_pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_speaker_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_speaker_pill.add_theme_stylebox_override("panel", _make_pill_style(Color(0.28, 0.66, 0.90), Color(0.16, 0.44, 0.70), 14, 2))
+	text_col.add_child(_speaker_pill)
+
+	_speaker_name_label = Label.new()
+	_speaker_name_label.add_theme_font_size_override("font_size", 15)
+	_speaker_name_label.add_theme_color_override("font_color", Color.WHITE)
+	_speaker_pill.add_child(_speaker_name_label)
+
 	_subtitle_label = Label.new()
 	_subtitle_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_subtitle_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_subtitle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_subtitle_label.add_theme_font_size_override("font_size", 22)
-	_subtitle_label.add_theme_color_override("font_color", Color.WHITE)
-	sub_hbox.add_child(_subtitle_label)
+	_subtitle_label.add_theme_font_size_override("font_size", 21)
+	_subtitle_label.add_theme_color_override("font_color", NAVY)
+	text_col.add_child(_subtitle_label)
+
+
+func _update_context_prompt_pill() -> void:
+	var target: Node = null
+	var players := get_tree().get_nodes_in_group("player")
+	for p in players:
+		if is_instance_valid(p) and p.has_method("get_nearest_interactable"):
+			target = p.get_nearest_interactable()
+			break
+
+	if not is_instance_valid(target):
+		_prompt_pill.visible = false
+		return
+
+	var p_pt := str(target.prompt_pt) if "prompt_pt" in target else ""
+	var p_en := str(target.prompt_en) if "prompt_en" in target else ""
+	var txt := GameState.tr_text(p_pt, p_en).strip_edges()
+	if txt.is_empty():
+		var kind := str(target.action_kind) if "action_kind" in target else "use"
+		match kind:
+			"talk": txt = GameState.tr_text("Falar", "Talk")
+			"pickup": txt = GameState.tr_text("Pegar", "Pick up")
+			"push": txt = GameState.tr_text("Empurrar", "Push")
+			"play": txt = GameState.tr_text("Brincar", "Play")
+			_: txt = GameState.tr_text("Usar", "Use")
+
+	_prompt_label.text = txt
+	_prompt_pill.visible = true
 
 
 func _on_draw_sticker_hex() -> void:
@@ -307,7 +371,8 @@ func _on_language_changed(_lang: String) -> void:
 	_refresh_character_badge(GameState.active_character)
 	_refresh_sync_badge(SaveSync.sync_status)
 	if _subtitle_panel.visible:
-		_subtitle_label.text = "%s: %s" % [_last_sub_speaker, GameState.tr_text(_last_sub_pt, _last_sub_en)]
+		_speaker_name_label.text = _last_sub_speaker
+		_subtitle_label.text = GameState.tr_text(_last_sub_pt, _last_sub_en)
 
 
 func _refresh_objective(obj: Dictionary) -> void:
@@ -337,8 +402,8 @@ func _refresh_objective(obj: Dictionary) -> void:
 		_prev_done_items[item_id] = done
 
 		var badge := Control.new()
-		badge.custom_minimum_size = Vector2(36, 36)
-		badge.pivot_offset = Vector2(18, 18)
+		badge.custom_minimum_size = Vector2(38, 38)
+		badge.pivot_offset = Vector2(19, 19)
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		badge.draw.connect(func() -> void:
 			_draw_objective_item_badge(badge, icon_name, done)
@@ -346,39 +411,106 @@ func _refresh_objective(obj: Dictionary) -> void:
 		_objective_items_box.add_child(badge)
 
 		if just_completed:
-			badge.scale = Vector2(1.42, 1.42)
+			badge.scale = Vector2(1.45, 1.45)
 			var pop_tw := badge.create_tween()
 			pop_tw.tween_property(badge, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _draw_objective_item_badge(c: Control, icon_name: String, done: bool) -> void:
-	var center := Vector2(18, 18)
-	var bg := Color(0.95, 0.98, 1.0) if not done else Color(0.80, 0.96, 0.82)
+	var center := Vector2(19, 19)
+	var bg := Color(0.97, 0.98, 1.0) if not done else Color(0.84, 0.97, 0.86)
 	var border := Color(0.22, 0.45, 0.72) if not done else Color(0.20, 0.65, 0.28)
-	c.draw_circle(center, 16.0, border)
-	c.draw_circle(center, 13.5, bg)
+	c.draw_circle(center, 17.0, border)
+	c.draw_circle(center, 14.5, bg)
 
-	var col := Color(0.90, 0.52, 0.18)
 	match icon_name:
-		"lion": col = Color(0.88, 0.54, 0.18)
-		"penguin": col = Color(0.18, 0.34, 0.52)
-		"monkey": col = Color(0.62, 0.38, 0.20)
-		"spider": col = Color(0.36, 0.28, 0.48)
-		"duck": col = Color(0.96, 0.80, 0.18)
-		"balloon": col = Color(0.93, 0.24, 0.22)
-		"box": col = Color(0.88, 0.38, 0.48)
-		"pram": col = Color(0.38, 0.52, 0.66)
-		"photo": col = Color(0.36, 0.68, 0.88)
-		_: col = Color(0.95, 0.72, 0.20)
-
-	c.draw_circle(center, 7.5, col)
+		"lion":
+			# Fluffy golden mane + amber face
+			c.draw_circle(center, 10.5, Color(0.76, 0.40, 0.12))
+			c.draw_circle(center + Vector2(-6, -7), 3.0, Color(0.92, 0.64, 0.22))
+			c.draw_circle(center + Vector2(6, -7), 3.0, Color(0.92, 0.64, 0.22))
+			c.draw_circle(center, 7.0, Color(0.95, 0.68, 0.24))
+			c.draw_circle(center + Vector2(-2.5, -1.5), 1.3, NAVY)
+			c.draw_circle(center + Vector2(2.5, -1.5), 1.3, NAVY)
+			c.draw_circle(center + Vector2(0, 1.5), 1.6, Color(0.42, 0.22, 0.08))
+		"penguin":
+			# Navy head + white belly + orange beak
+			c.draw_circle(center, 9.5, Color(0.18, 0.32, 0.50))
+			c.draw_circle(center + Vector2(0, 2.5), 6.2, Color.WHITE)
+			c.draw_circle(center + Vector2(-3.0, -3.0), 1.5, Color.WHITE)
+			c.draw_circle(center + Vector2(3.0, -3.0), 1.5, Color.WHITE)
+			c.draw_colored_polygon(PackedVector2Array([
+				center + Vector2(-3, 0),
+				center + Vector2(3, 0),
+				center + Vector2(0, 4.5),
+			]), Color(0.96, 0.56, 0.16))
+		"monkey":
+			# Round ears + brown head + tan muzzle
+			c.draw_circle(center + Vector2(-8.5, -1), 3.5, Color(0.58, 0.34, 0.18))
+			c.draw_circle(center + Vector2(8.5, -1), 3.5, Color(0.58, 0.34, 0.18))
+			c.draw_circle(center, 8.5, Color(0.58, 0.34, 0.18))
+			c.draw_circle(center + Vector2(0, 2.5), 5.5, Color(0.92, 0.76, 0.54))
+			c.draw_circle(center + Vector2(-2.5, -2), 1.3, NAVY)
+			c.draw_circle(center + Vector2(2.5, -2), 1.3, NAVY)
+		"spider":
+			# Cute fuzzy purple spider with 6 tiny legs
+			var leg_col := Color(0.32, 0.22, 0.44)
+			for side in [-1.0, 1.0]:
+				for row in [-3.0, 0.0, 3.0]:
+					c.draw_line(center + Vector2(side * 4.0, row), center + Vector2(side * 11.0, row + 2.0), leg_col, 1.8)
+			c.draw_circle(center, 6.5, Color(0.42, 0.30, 0.56))
+			c.draw_circle(center + Vector2(-2.2, -1.5), 1.4, Color.WHITE)
+			c.draw_circle(center + Vector2(2.2, -1.5), 1.4, Color.WHITE)
+		"duck":
+			# Yellow rubber ducky + orange bill
+			c.draw_circle(center + Vector2(-1, 3), 7.5, Color(0.98, 0.82, 0.18))
+			c.draw_circle(center + Vector2(2, -4), 5.2, Color(0.98, 0.82, 0.18))
+			c.draw_colored_polygon(PackedVector2Array([
+				center + Vector2(6, -5),
+				center + Vector2(12, -3.5),
+				center + Vector2(6, -1.5),
+			]), Color(0.95, 0.52, 0.14))
+			c.draw_circle(center + Vector2(3, -5.5), 1.2, NAVY)
+		"balloon":
+			c.draw_line(center + Vector2(0, 6), center + Vector2(2, 12), Color(0.65, 0.65, 0.70), 1.8)
+			c.draw_circle(center + Vector2(0, -1), 8.5, Color(0.93, 0.24, 0.22))
+			c.draw_circle(center + Vector2(-3, -4), 2.5, Color(1.0, 0.72, 0.70, 0.8))
+		"box":
+			c.draw_rect(Rect2(center.x - 8, center.y - 7, 16, 14), Color(0.92, 0.36, 0.44))
+			c.draw_rect(Rect2(center.x - 8, center.y - 2, 16, 4), Color(0.99, 0.96, 0.90))
+		"pram":
+			c.draw_arc(center + Vector2(0, 1), 8.0, PI, TAU, 12, Color(0.28, 0.48, 0.68), 3.0)
+			c.draw_rect(Rect2(center.x - 8, center.y + 1, 16, 5), Color(0.36, 0.58, 0.78))
+			c.draw_circle(center + Vector2(-5, 8), 2.5, NAVY)
+			c.draw_circle(center + Vector2(5, 8), 2.5, NAVY)
+		"hat":
+			c.draw_rect(Rect2(center.x - 10, center.y + 2, 20, 4), Color(0.94, 0.54, 0.70))
+			c.draw_circle(center + Vector2(0, -1), 6.5, Color(0.94, 0.54, 0.70))
+			c.draw_circle(center + Vector2(4, -2), 2.8, Color(1.0, 0.88, 0.28))
+		"flower":
+			for a in 5:
+				var ang := deg_to_rad(72.0 * float(a))
+				c.draw_circle(center + Vector2(cos(ang), sin(ang)) * 5.2, 4.0, Color(0.96, 0.44, 0.66))
+			c.draw_circle(center, 3.8, Color(0.99, 0.85, 0.22))
+		"trash":
+			c.draw_rect(Rect2(center.x - 6, center.y - 5, 12, 13), Color(0.38, 0.70, 0.44))
+			c.draw_rect(Rect2(center.x - 8, center.y - 8, 16, 3), Color(0.24, 0.52, 0.30))
+		"xylophone":
+			var bars := [Color(0.94, 0.30, 0.28), Color(0.98, 0.80, 0.22), Color(0.40, 0.78, 0.38), Color(0.30, 0.68, 0.92)]
+			for b in bars.size():
+				c.draw_rect(Rect2(center.x - 8 + float(b) * 4.2, center.y - 7 + float(b) * 0.8, 3.2, 14 - float(b) * 1.6), bars[b])
+		"photo":
+			c.draw_rect(Rect2(center.x - 7, center.y - 8, 14, 16), Color.WHITE)
+			c.draw_rect(Rect2(center.x - 5, center.y - 6, 10, 9), Color(0.36, 0.70, 0.92))
+		_:
+			_draw_star(c, center, 9.5, Color(0.99, 0.82, 0.24), Color(0.75, 0.50, 0.08))
 
 	if done:
-		c.draw_circle(center + Vector2(10, 10), 8.0, Color(0.18, 0.72, 0.30))
+		c.draw_circle(center + Vector2(10, 10), 8.5, Color(0.18, 0.72, 0.30))
 		c.draw_polyline(PackedVector2Array([
 			center + Vector2(6, 10),
-			center + Vector2(9, 13),
-			center + Vector2(14, 7),
+			center + Vector2(9, 13.5),
+			center + Vector2(14.5, 6.5),
 		]), Color.WHITE, 2.5)
 
 
@@ -393,7 +525,7 @@ func _draw_star(c: Control, center: Vector2, radius: float, fill: Color, border:
 	var pts_in := PackedVector2Array()
 	for i in 10:
 		var ang := deg_to_rad(36.0 * float(i) - 90.0)
-		var rad := (radius - 2.5) if i % 2 == 0 else (inner - 1.5)
+		var rad := (radius - 2.0) if i % 2 == 0 else (inner - 1.2)
 		pts_in.append(center + Vector2(cos(ang), sin(ang)) * rad)
 	c.draw_colored_polygon(pts_in, fill)
 
@@ -425,24 +557,27 @@ func _refresh_character_badge(char_id: String) -> void:
 func _refresh_sync_badge(status: String) -> void:
 	match status:
 		"synced":
-			_sync_dot.color = Color(0.22, 0.78, 0.36)
-			_sync_lbl.text = "OCI Synced"
+			_sync_dot_color = Color(0.22, 0.78, 0.36)
 		"syncing":
-			_sync_dot.color = Color(0.95, 0.72, 0.18)
-			_sync_lbl.text = "Syncing..."
+			_sync_dot_color = Color(0.95, 0.72, 0.18)
 		"error":
-			_sync_dot.color = Color(0.90, 0.26, 0.24)
-			_sync_lbl.text = "Sync Err"
+			_sync_dot_color = Color(0.90, 0.26, 0.24)
 		_:
-			_sync_dot.color = Color(0.56, 0.64, 0.72)
-			_sync_lbl.text = "Offline"
+			_sync_dot_color = Color(0.56, 0.64, 0.72)
+	if is_instance_valid(_sync_dot_ctrl):
+		_sync_dot_ctrl.queue_redraw()
 
 
 func _on_subtitle_requested(speaker: String, text_pt: String, text_en: String, duration: float) -> void:
 	_last_sub_speaker = speaker
 	_last_sub_pt = text_pt
 	_last_sub_en = text_en
-	_subtitle_label.text = "%s: %s" % [speaker, GameState.tr_text(text_pt, text_en)]
+
+	_speaker_name_label.text = speaker
+	_subtitle_label.text = GameState.tr_text(text_pt, text_en)
+
+	var pill_col := _speaker_accent_color(speaker)
+	_speaker_pill.add_theme_stylebox_override("panel", _make_pill_style(pill_col, pill_col.darkened(0.28), 14, 2))
 
 	var sprite_path := _resolve_speaker_sprite_path(speaker)
 	if ResourceLoader.exists(sprite_path):
@@ -450,15 +585,34 @@ func _on_subtitle_requested(speaker: String, text_pt: String, text_en: String, d
 
 	_subtitle_panel.visible = true
 	_subtitle_panel.modulate.a = 0.0
-	_subtitle_panel.offset_top = -94
-	_subtitle_panel.offset_bottom = -4
+	_subtitle_panel.offset_top = -104
+	_subtitle_panel.offset_bottom = 2
 	if is_instance_valid(_subtitle_tween):
 		_subtitle_tween.kill()
 	_subtitle_tween = _subtitle_panel.create_tween().set_parallel(true)
-	_subtitle_tween.tween_property(_subtitle_panel, "modulate:a", 1.0, 0.20)
-	_subtitle_tween.tween_property(_subtitle_panel, "offset_top", -112.0, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_subtitle_tween.tween_property(_subtitle_panel, "offset_bottom", -22.0, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_subtitle_tween.tween_property(_subtitle_panel, "modulate:a", 1.0, 0.18)
+	_subtitle_tween.tween_property(_subtitle_panel, "offset_top", -126.0, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_subtitle_tween.tween_property(_subtitle_panel, "offset_bottom", -20.0, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_subtitle_timer = maxf(duration, 1.8)
+
+
+func _speaker_accent_color(speaker: String) -> Color:
+	var key := speaker.strip_edges().to_lower()
+	if key.contains("bingo"):
+		return Color(0.90, 0.56, 0.24)
+	if key.contains("chilli") or key.contains("mãe") or key.contains("mae") or key.contains("mum") or key.contains("mom"):
+		return Color(0.82, 0.48, 0.26)
+	if key.contains("muffin"):
+		return Color(0.86, 0.40, 0.64)
+	if key.contains("rad"):
+		return Color(0.32, 0.68, 0.88)
+	if key.contains("mort") or key.contains("granddad") or key.contains("vovô") or key.contains("vovo"):
+		return Color(0.46, 0.68, 0.40)
+	if key.contains("chattermax"):
+		return Color(0.76, 0.30, 0.68)
+	if key.contains("bandit") or key.contains("pai") or key.contains("dad") or key.contains("stripe"):
+		return Color(0.24, 0.50, 0.78)
+	return Color(0.28, 0.66, 0.90)
 
 
 func _resolve_speaker_sprite_path(speaker: String) -> String:
@@ -486,13 +640,13 @@ func _make_pill_style(bg: Color, border: Color, radius: int, border_w: int) -> S
 	sb.border_color = border
 	sb.set_border_width_all(border_w)
 	sb.set_corner_radius_all(radius)
-	sb.content_margin_left = 14
-	sb.content_margin_right = 14
-	sb.content_margin_top = 6
-	sb.content_margin_bottom = 6
-	sb.shadow_color = Color(0.06, 0.16, 0.28, 0.22)
-	sb.shadow_size = 5
-	sb.shadow_offset = Vector2(0, 3)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	sb.shadow_color = Color(0.06, 0.16, 0.28, 0.20)
+	sb.shadow_size = 4
+	sb.shadow_offset = Vector2(0, 2)
 	return sb
 
 

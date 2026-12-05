@@ -12,6 +12,7 @@ const INTERACTABLE_SCRIPT := preload("res://scripts/core/interactable.gd")
 const PUSHABLE_SCRIPT := preload("res://scripts/core/pushable_object.gd")
 const CHARACTER_VISUAL_SCRIPT := preload("res://scripts/core/character_visual.gd")
 const BACKDROP_SCRIPT := preload("res://scripts/core/backdrop_diorama.gd")
+const FAMILY_NPC_SCRIPT := preload("res://scripts/core/family_npc.gd")
 
 enum Stage {
 	FREE_ROAM,
@@ -186,7 +187,7 @@ func _configure_player_and_camera() -> void:
 	_companion.set("target_player_path", _companion.get_path_to(_player))
 	_camera.set("target_path", _camera.get_path_to(_player))
 	if _camera.has_method("set_room_bounds"):
-		_camera.call("set_room_bounds", Vector3(-20.2, 3.0, 7.2), Vector3(37.5, 12.0, 12.0))
+		_camera.call("set_room_bounds", Vector3(-20.2, 2.0, 7.6), Vector3(37.5, 10.0, 10.6))
 
 
 func _consume_start_mode() -> bool:
@@ -218,6 +219,7 @@ func _start_story_mode() -> void:
 
 	_water_target_color = Color(0.50, 0.48, 0.30, 0.88)
 	_spawn_granddad_mort(_markers.get("mort_porch_pos", Vector3(-17.4, 0.2, 0.0)))
+	_spawn_bandit_npc(Vector3(-16.0, 0.2, -1.6))
 	_enter_stage_1_xylophone()
 
 
@@ -225,13 +227,90 @@ func _spawn_granddad_mort(pos: Vector3) -> void:
 	if is_instance_valid(_mort_node):
 		_mort_node.queue_free()
 
-	var rig: Dictionary = CREEK_BUILDER_SCRIPT.create_granddad_mort_rig()
-	_mort_node = rig["root"]
-	_mort_node.name = "GranddadMort"
-	_mort_node.position = pos
-	_mort_visual = rig["visual"]
-	_mort_ice_overlay = rig["ice_overlay"]
-	_dynamic_props.add_child(_mort_node)
+	var mort := FAMILY_NPC_SCRIPT.new()
+	mort.name = "GranddadMort"
+	mort.position = pos
+	mort.set("character_id", "granddad")
+	mort.set("display_name_pt", "Vovô Mort")
+	mort.set("display_name_en", "Granddad Mort")
+	mort.set("wander_radius", 0.0)
+	mort.set("move_speed", 2.0)
+	mort.set("hint_provider", Callable(self, "_get_mort_hint"))
+	var mort_lines: Array[Dictionary] = [
+		{"speaker": "Granddad Mort", "pt": "O riacho é o meu lugar favorito no mundo!", "en": "The creek is my favourite spot in the whole world!"},
+		{"speaker": "Granddad Mort", "pt": "Vocês pequenas têm energia de sobra!", "en": "You little tackers sure have heaps of energy!"},
+	]
+	mort.set("dialogue_lines", mort_lines)
+	_dynamic_props.add_child(mort)
+
+	var ice_mesh := MeshInstance3D.new()
+	ice_mesh.name = "IceOverlay"
+	var ice_box := BoxMesh.new()
+	ice_box.size = Vector3(1.15, 1.92, 0.95)
+	ice_mesh.mesh = ice_box
+	ice_mesh.position = Vector3(0.0, 0.96, 0.0)
+	var ice_mat := StandardMaterial3D.new()
+	ice_mat.albedo_color = Color(0.58, 0.88, 1.0, 0.44)
+	ice_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ice_mat.roughness = 0.12
+	ice_mesh.material_override = ice_mat
+	ice_mesh.visible = false
+	mort.add_child(ice_mesh)
+
+	_mort_node = mort
+	_mort_visual = mort.get_node_or_null("CharacterVisual")
+	_mort_ice_overlay = ice_mesh
+
+
+func _spawn_bandit_npc(pos: Vector3) -> void:
+	if is_instance_valid(_bandit_npc):
+		_bandit_npc.queue_free()
+	var bandit := FAMILY_NPC_SCRIPT.new()
+	bandit.name = "BanditCreekNPC"
+	bandit.position = pos
+	bandit.set("character_id", "bandit")
+	bandit.set("display_name_pt", "Papai")
+	bandit.set("display_name_en", "Dad")
+	bandit.set("wander_radius", 1.5)
+	bandit.set("move_speed", 2.2)
+	bandit.set("hint_provider", Callable(self, "_get_bandit_hint"))
+	var bandit_lines: Array[Dictionary] = [
+		{"speaker": "Bandit", "pt": "Esse ar puro do riacho faz bem demais!", "en": "This fresh creek air feels great!"},
+		{"speaker": "Bandit", "pt": "Vamos deixar o riacho limpinho e achar o tesouro!", "en": "Let's clean up the creek and find that treasure!"},
+	]
+	bandit.set("dialogue_lines", bandit_lines)
+	_dynamic_props.add_child(bandit)
+	_bandit_npc = bandit
+
+
+func _get_mort_hint() -> Dictionary:
+	match current_stage:
+		Stage.STAGE_1_XYLOPHONE:
+			return {"speaker": "Granddad Mort", "pt": "Toque no Xilofone Mágico ali do lado para me congelar!", "en": "Strike the Magic Xylophone next to me to freeze me!"}
+		Stage.STAGE_2_SUPPLIES:
+			return {"speaker": "Granddad Mort", "pt": "Peguem os Sacos de Lixo, a Pá e o Repelente antes de irmos ao riacho!", "en": "Grab the Garbage Bags, Shovel, and Bug Spray before we head to the creek!"}
+		Stage.STAGE_4_CREEK_CLEANUP:
+			return {"speaker": "Granddad Mort", "pt": "Vamos recolher os 5 lixos para a água voltar a ficar azul!", "en": "Let's collect all 5 pieces of rubbish so the creek turns blue again!"}
+		Stage.FREE_ROAM:
+			return {"speaker": "Granddad Mort", "pt": "O riacho está lindo! Procurem todos os colecionáveis pela trilha!", "en": "The creek looks lovely! Look for all the collectibles along the trail!"}
+		_:
+			return {}
+
+
+func _get_bandit_hint() -> Dictionary:
+	match current_stage:
+		Stage.STAGE_2_SUPPLIES:
+			return {"speaker": "Bandit", "pt": "Empurra o banquinho pra prateleira, sobe nos tapetes e pula nas camas!", "en": "Push the stool to the shelf, climb Rug Island, and bounce on the beds!"}
+		Stage.STAGE_4_CREEK_CLEANUP:
+			return {"speaker": "Bandit", "pt": "Tragam os 5 lixos do riacho pro meu saco de lixo!", "en": "Bring the 5 bits of creek litter to my garbage bag!"}
+		Stage.STAGE_5_STONE_STEPS:
+			return {"speaker": "Bandit", "pt": "Empurrem as duas pedras para os círculos dourados para fazer degraus!", "en": "Push both rocks onto the golden rings to build stair steps!"}
+		Stage.STAGE_6_GIANT_BOULDER:
+			return {"speaker": "Bandit", "pt": "A Pedra Gigante precisa da Bluey e da Bingo empurrando juntas!", "en": "That Giant Boulder needs Bluey and Bingo pushing together!"}
+		Stage.STAGE_7_DIG_POWER_BLOKE:
+			return {"speaker": "Bandit", "pt": "Usem a Pá no X vermelho onde estava a pedra!", "en": "Use the Shovel on the red X where the boulder was!"}
+		_:
+			return {}
 
 
 func _enter_stage_1_xylophone() -> void:
@@ -246,6 +325,7 @@ func _enter_stage_1_xylophone() -> void:
 	_xylophone_interactable.name = "XylophoneInteractable"
 	_xylophone_interactable.position = Vector3(0.0, 0.35, 0.0)
 	_xylophone_interactable.set("interact_id", "magic_xylophone_tutorial")
+	_xylophone_interactable.set("action_kind", "use")
 	_xylophone_interactable.set("prompt_pt", "Tocar Xilofone!")
 	_xylophone_interactable.set("prompt_en", "Play Xylophone!")
 	_xylophone_interactable.set("show_objective_arrow", true)
@@ -261,6 +341,7 @@ func _enter_stage_1_xylophone() -> void:
 	_mort_tail_interactable.name = "MortTailInteractable"
 	_mort_tail_interactable.position = Vector3(0.0, 0.45, -0.55)
 	_mort_tail_interactable.set("interact_id", "mort_tail_unfreeze")
+	_mort_tail_interactable.set("action_kind", "play")
 	_mort_tail_interactable.set("prompt_pt", "Descongelar Rabo!")
 	_mort_tail_interactable.set("prompt_en", "Unfreeze Tail!")
 	_mort_tail_interactable.set("show_objective_arrow", false)
@@ -297,6 +378,10 @@ func _on_xylophone_struck(_by_player: Node) -> void:
 		if _mort_visual.has_method("show_emote"):
 			_mort_visual.call("show_emote", "music", 2.0)
 	if is_instance_valid(_mort_node):
+		_mort_node.set_physics_process(false)
+		var talk := _mort_node.get_node_or_null("TalkInteractable")
+		if talk != null:
+			talk.call("set_enabled", false)
 		_trigger_burst(_mort_node.global_position + Vector3(0.0, 1.0, 0.0), Color(0.55, 0.90, 1.0))
 	if is_instance_valid(_mort_ice_overlay):
 		_mort_ice_overlay.visible = true
@@ -323,6 +408,11 @@ func _on_mort_tail_unfrozen(_by_player: Node) -> void:
 		if _mort_visual.has_method("show_emote"):
 			_mort_visual.call("show_emote", "heart", 2.0)
 	if is_instance_valid(_mort_node):
+		_mort_node.set_physics_process(true)
+		_mort_node.set("wander_radius", 1.4)
+		var talk := _mort_node.get_node_or_null("TalkInteractable")
+		if talk != null:
+			talk.call("set_enabled", true)
 		_trigger_burst(_mort_node.global_position + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.88, 0.30))
 	GameState.mark_objective_item("unfreeze_tail")
 	GameState.unlock_sticker("magic_xylophone")
@@ -377,6 +467,7 @@ func _enter_stage_2_supplies() -> void:
 		item.name = "Supply_" + sid
 		item.position = spec["pos"]
 		item.set("interact_id", sid)
+		item.set("action_kind", "pickup")
 		item.set("prompt_pt", spec["pt"])
 		item.set("prompt_en", spec["en"])
 		item.set("show_objective_arrow", true)
@@ -419,20 +510,21 @@ func _enter_stage_3_creek_mosquito() -> void:
 	current_stage = Stage.STAGE_3_CROSSING_AND_MOSQUITO
 	_crossed_creek = false
 
-	# Move Granddad Mort ahead to the creek bank
+	# Move Granddad Mort & Bandit ahead to the creek bank
 	if is_instance_valid(_mort_node):
-		_mort_node.position = _markers.get("mort_creek_pos", Vector3(10.6, 0.2, -0.3))
+		_mort_node.call("move_to_anchor", _markers.get("mort_creek_pos", Vector3(10.6, 0.2, -0.3)))
+		_mort_node.set("wander_radius", 0.25)
+		var talk := _mort_node.get_node_or_null("TalkInteractable")
+		if talk != null:
+			talk.call("set_enabled", false)
 		if is_instance_valid(_mort_visual) and _mort_visual.has_method("show_emote"):
 			_mort_visual.call("show_emote", "alert", 3.5)
 
-	# Spawn Bandit with open garbage bag nearby
-	_bandit_npc = CHARACTER_VISUAL_SCRIPT.new()
-	_bandit_npc.name = "BanditCreekNPC"
-	_bandit_npc.set("character_id", "bandit")
-	_bandit_npc.position = _markers.get("bandit_bag_pos", Vector3(13.2, 0.2, -1.6))
-	_bandit_npc.rotation_degrees.y = -25.0
-	_bandit_npc.add_child(_build_bandit_bag_prop())
-	_dynamic_props.add_child(_bandit_npc)
+	if is_instance_valid(_bandit_npc):
+		_bandit_npc.call("move_to_anchor", _markers.get("bandit_bag_pos", Vector3(13.2, 0.2, -1.6)))
+		_bandit_npc.set("wander_radius", 0.8)
+		if _bandit_npc.get_node_or_null("BanditGarbageBag") == null:
+			_bandit_npc.add_child(_build_bandit_bag_prop())
 
 	# Buzzing mosquito swarm around Granddad Mort
 	_mosquito_swarm = _build_mosquito_swarm()
@@ -443,6 +535,7 @@ func _enter_stage_3_creek_mosquito() -> void:
 	_mosquito_interactable.name = "MosquitoRescueInteractable"
 	_mosquito_interactable.position = _mort_node.position + Vector3(0.0, 0.5, 0.0)
 	_mosquito_interactable.set("interact_id", "rescue_mort_spray")
+	_mosquito_interactable.set("action_kind", "use")
 	_mosquito_interactable.set("prompt_pt", "Usar Repelente!")
 	_mosquito_interactable.set("prompt_en", "Use Bug Spray!")
 	_mosquito_interactable.set("show_objective_arrow", true)
@@ -479,6 +572,10 @@ func _on_mosquito_rescued(_by_player: Node) -> void:
 	if is_instance_valid(_mort_visual) and _mort_visual.has_method("show_emote"):
 		_mort_visual.call("show_emote", "heart", 2.2)
 	if is_instance_valid(_mort_node):
+		_mort_node.set("wander_radius", 1.8)
+		var talk := _mort_node.get_node_or_null("TalkInteractable")
+		if talk != null:
+			talk.call("set_enabled", true)
 		_trigger_burst(_mort_node.global_position + Vector3(0.0, 1.1, 0.0), Color(0.55, 0.96, 0.65))
 	if is_instance_valid(_mosquito_swarm):
 		_mosquito_swarm.queue_free()
@@ -508,6 +605,7 @@ func _enter_stage_4_creek_cleanup() -> void:
 		area.name = "Rubbish_" + rid
 		area.position = spots[i]
 		area.set("interact_id", rid)
+		area.set("action_kind", "pickup")
 		area.set("prompt_pt", "Recolher Lixo")
 		area.set("prompt_en", "Pick Up Litter")
 		area.set("show_objective_arrow", true)
@@ -643,6 +741,7 @@ func _enter_stage_6_giant_boulder() -> void:
 	_dig_interactable.name = "DigSpotInteractable"
 	_dig_interactable.position = Vector3(0.0, 0.3, 0.0)
 	_dig_interactable.set("interact_id", "dig_power_bloke")
+	_dig_interactable.set("action_kind", "use")
 	_dig_interactable.set("prompt_pt", "Cavar com a Pá!")
 	_dig_interactable.set("prompt_en", "Dig with Shovel!")
 	_dig_interactable.set("show_objective_arrow", false)
@@ -724,13 +823,22 @@ func _on_power_bloke_dug(_by_player: Node) -> void:
 	_power_bloke_visual.position = _markers.get("dig_spot", Vector3(33.7, 1.66, 0.2)) + Vector3(0.0, 0.25, 0.0)
 	_dynamic_props.add_child(_power_bloke_visual)
 
-	_chilli_npc = CHARACTER_VISUAL_SCRIPT.new()
-	_chilli_npc.name = "ChilliFinaleNPC"
-	_chilli_npc.set("character_id", "chilli")
-	_chilli_npc.position = _markers.get("chilli_creek_pos", Vector3(36.8, 1.66, -0.9))
-	_dynamic_props.add_child(_chilli_npc)
-	if _chilli_npc.has_method("show_emote"):
-		_chilli_npc.call("show_emote", "heart", 3.5)
+	var chilli := FAMILY_NPC_SCRIPT.new()
+	chilli.name = "ChilliFinaleNPC"
+	chilli.position = _markers.get("chilli_creek_pos", Vector3(36.8, 1.66, -0.9))
+	chilli.set("character_id", "chilli")
+	chilli.set("display_name_pt", "Mamãe")
+	chilli.set("display_name_en", "Mum")
+	chilli.set("wander_radius", 1.2)
+	var chilli_lines: Array[Dictionary] = [
+		{"speaker": "Chilli", "pt": "O verdadeiro tesouro são as memórias que criamos juntos!", "en": "The real treasure is the memories we made together!"},
+	]
+	chilli.set("dialogue_lines", chilli_lines)
+	_dynamic_props.add_child(chilli)
+	_chilli_npc = chilli
+	var chilli_vis := chilli.get_node_or_null("CharacterVisual")
+	if chilli_vis != null and chilli_vis.has_method("show_emote"):
+		chilli_vis.call("show_emote", "heart", 3.5)
 
 	GameState.unlock_location("beach")
 	GameState.unlock_sticker("power_bloke")
@@ -837,6 +945,9 @@ func _start_free_roam_mode() -> void:
 		_water_material.albedo_color = _water_target_color
 
 	_spawn_granddad_mort(_markers.get("mort_porch_pos", Vector3(-17.4, 0.2, 0.0)))
+	if is_instance_valid(_mort_node):
+		_mort_node.set("wander_radius", 1.6)
+	_spawn_bandit_npc(Vector3(12.8, 0.2, -1.6))
 	_spawn_step_rock("FreeRoamStep1", _markers.get("rock_step_1_target", Vector3(27.2, 0.0, 0.2)), Vector3.ZERO, Vector3(1.4, 0.65, 1.65)).set("locked", true)
 	_spawn_step_rock("FreeRoamStep2", _markers.get("rock_step_2_target", Vector3(28.7, 0.0, 0.2)), Vector3.ZERO, Vector3(1.4, 1.20, 1.65)).set("locked", true)
 

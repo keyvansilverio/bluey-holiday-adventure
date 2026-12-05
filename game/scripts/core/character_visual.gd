@@ -19,6 +19,8 @@ extends Node3D
 		if _active_ring != null:
 			_active_ring.visible = value
 
+const CARTOON_CHAR_SHADER := preload("res://shaders/cartoon_character.gdshader")
+
 const CHAR_CONFIG := {
 	"bluey": {"height": 1.48, "faces_right": false, "hat_y": 1.38, "hat_x": -0.04, "color": Color(0.30, 0.56, 0.86)},
 	"bingo": {"height": 1.24, "faces_right": true, "hat_y": 1.15, "hat_x": 0.04, "color": Color(0.92, 0.56, 0.24)},
@@ -30,11 +32,36 @@ const CHAR_CONFIG := {
 	"chattermax": {"height": 1.06, "faces_right": true, "hat_y": 0.98, "hat_x": 0.0, "color": Color(0.94, 0.22, 0.36)},
 }
 
+const SPEAKER_MAP := {
+	"bluey": "bluey",
+	"bingo": "bingo",
+	"bandit": "bandit",
+	"papai": "bandit",
+	"dad": "bandit",
+	"chilli": "chilli",
+	"mamãe": "chilli",
+	"mamae": "chilli",
+	"mum": "chilli",
+	"mom": "chilli",
+	"granddad": "granddad",
+	"vovô": "granddad",
+	"vovo": "granddad",
+	"mort": "granddad",
+	"vovô mort": "granddad",
+	"uncle rad": "uncle_rad",
+	"uncle_rad": "uncle_rad",
+	"tio rad": "uncle_rad",
+	"rad": "uncle_rad",
+	"muffin": "muffin",
+	"chattermax": "chattermax",
+}
+
 var _hat_tex_cache: Dictionary = {}
 var _emote_tex_cache: Dictionary = {}
 
 var _sprite_pivot: Node3D
 var _sprite: Sprite3D
+var _shader_mat: ShaderMaterial
 var _hat_sprite: Sprite3D
 var _shadow_mesh: MeshInstance3D
 var _active_ring: MeshInstance3D
@@ -46,7 +73,12 @@ var _walk_phase: float = 0.0
 var _idle_phase: float = 0.0
 var _squash_scale: Vector2 = Vector2.ONE
 var _moving_right: bool = true
-var _base_sprite_scale: float = 1.0
+var _facing_scale_x: float = 1.0
+var _last_speed_ratio: float = 0.0
+var _last_on_floor: bool = true
+var _talk_timer: float = 0.0
+var _hop_height: float = 0.0
+var _hop_vel: float = 0.0
 
 
 func _ready() -> void:
@@ -54,17 +86,31 @@ func _ready() -> void:
 		var gs := get_node("/root/GameState")
 		if gs.has_signal("state_changed") and not gs.state_changed.is_connected(_on_game_state_changed):
 			gs.state_changed.connect(_on_game_state_changed)
+		if gs.has_signal("subtitle_requested") and not gs.subtitle_requested.is_connected(_on_subtitle_requested):
+			gs.subtitle_requested.connect(_on_subtitle_requested)
 	_rebuild_character()
 	sync_hat_from_state()
 
 
 func _process(delta: float) -> void:
+	_idle_phase += delta * 3.0
 	if _emote_timer > 0.0:
 		_emote_timer -= delta
 		if _emote_sprite != null:
-			_emote_sprite.position.y += delta * 0.16
+			_emote_sprite.position.y += delta * 0.18
 			if _emote_timer <= 0.0:
 				_emote_sprite.visible = false
+
+	if _talk_timer > 0.0:
+		_talk_timer = maxf(0.0, _talk_timer - delta)
+
+	if _hop_height > 0.0 or _hop_vel > 0.0:
+		_hop_vel -= 24.0 * delta
+		_hop_height = maxf(0.0, _hop_height + _hop_vel * delta)
+		if _hop_height <= 0.0:
+			_hop_vel = 0.0
+
+	_update_shader_params()
 
 
 func set_character(new_id: String) -> void:
@@ -92,7 +138,6 @@ func sync_hat_from_state() -> void:
 func set_facing_dir(dir: Vector3) -> void:
 	if absf(dir.x) > 0.05:
 		_moving_right = dir.x >= 0.0
-		_apply_facing()
 
 
 func update_walk_anim(delta: float, horizontal_speed: float, is_airborne: bool) -> void:
@@ -101,10 +146,15 @@ func update_walk_anim(delta: float, horizontal_speed: float, is_airborne: bool) 
 
 func update_motion(speed_ratio: float, moving_right: bool, is_on_floor: bool, delta: float) -> void:
 	_moving_right = moving_right
-	_apply_facing()
+	_last_speed_ratio = clampf(speed_ratio, 0.0, 1.25)
+	_last_on_floor = is_on_floor
 
-	_idle_phase += delta * 3.0
-	_squash_scale = _squash_scale.lerp(Vector2.ONE, clampf(delta * 11.0, 0.0, 1.0))
+	var target_face := 1.0 if _moving_right else -1.0
+	_facing_scale_x = lerpf(_facing_scale_x, target_face, clampf(delta * 18.0, 0.0, 1.0))
+	if absf(_facing_scale_x) < 0.04:
+		_facing_scale_x = 0.04 if target_face >= 0.0 else -0.04
+
+	_squash_scale = _squash_scale.lerp(Vector2.ONE, clampf(delta * 12.0, 0.0, 1.0))
 
 	if _sprite_pivot == null:
 		return
@@ -114,37 +164,56 @@ func update_motion(speed_ratio: float, moving_right: bool, is_on_floor: bool, de
 	var breath := 1.0 + sin(_idle_phase) * 0.016
 
 	if not is_on_floor:
-		bob_y = 0.03
-		tilt_z = (-0.06 if _moving_right else 0.06)
-	elif speed_ratio > 0.08:
-		_walk_phase += delta * lerpf(7.5, 13.5, clampf(speed_ratio, 0.0, 1.0))
-		bob_y = absf(sin(_walk_phase * 2.0)) * 0.085 * clampf(speed_ratio, 0.25, 1.0)
-		tilt_z = sin(_walk_phase) * 0.075 * clampf(speed_ratio, 0.25, 1.0)
+		bob_y = 0.04
+		tilt_z = (-0.09 if _moving_right else 0.09)
+		if _dust_particles != null:
+			_dust_particles.emitting = false
+	elif _last_speed_ratio > 0.06:
+		_walk_phase += delta * lerpf(8.0, 14.5, clampf(_last_speed_ratio, 0.0, 1.0))
+		bob_y = absf(sin(_walk_phase * 2.0)) * 0.15 * clampf(_last_speed_ratio, 0.25, 1.0)
+		var lean_dir := -1.0 if _moving_right else 1.0
+		tilt_z = lean_dir * 0.13 * clampf(_last_speed_ratio, 0.25, 1.0) + sin(_walk_phase) * 0.04
 		breath = 1.0
 		if _dust_particles != null:
-			_dust_particles.emitting = speed_ratio > 0.45
+			_dust_particles.emitting = _last_speed_ratio > 0.40
 	else:
 		_walk_phase = 0.0
 		if _dust_particles != null:
 			_dust_particles.emitting = false
 
-	_sprite_pivot.position.y = bob_y
-	_sprite_pivot.rotation.z = lerpf(_sprite_pivot.rotation.z, tilt_z, clampf(delta * 14.0, 0.0, 1.0))
+	var talk_hop := 0.0
+	if _talk_timer > 0.0 and is_on_floor:
+		talk_hop = absf(sin(_idle_phase * 4.5)) * 0.08
+
+	_sprite_pivot.position.y = bob_y + _hop_height + talk_hop
+	_sprite_pivot.rotation.z = lerpf(_sprite_pivot.rotation.z, tilt_z, clampf(delta * 15.0, 0.0, 1.0))
+
+	var cfg: Dictionary = CHAR_CONFIG.get(character_id, CHAR_CONFIG["bluey"])
+	var base_sign := 1.0 if bool(cfg["faces_right"]) else -1.0
 	_sprite_pivot.scale = Vector3(
-		_squash_scale.x * _base_sprite_scale,
-		_squash_scale.y * breath * _base_sprite_scale,
-		_base_sprite_scale
+		_squash_scale.x * _facing_scale_x * base_sign,
+		_squash_scale.y * breath,
+		1.0
 	)
+	_update_shader_params()
 
 
 func trigger_jump_squash() -> void:
-	_squash_scale = Vector2(0.84, 1.22)
+	_squash_scale = Vector2(0.80, 1.26)
 	_emit_dust_burst()
 
 
 func trigger_land_squash() -> void:
-	_squash_scale = Vector2(1.22, 0.80)
+	_squash_scale = Vector2(1.26, 0.76)
 	_emit_dust_burst()
+
+
+func trigger_happy_hop(emote_name: String = "heart") -> void:
+	_hop_vel = 4.6
+	_hop_height = maxf(_hop_height, 0.01)
+	_squash_scale = Vector2(0.84, 1.22)
+	_emit_dust_burst()
+	show_emote(emote_name, 1.5)
 
 
 func show_emote(emote_name: String, duration: float = 1.6) -> void:
@@ -153,7 +222,7 @@ func show_emote(emote_name: String, duration: float = 1.6) -> void:
 	var cfg: Dictionary = CHAR_CONFIG.get(character_id, CHAR_CONFIG["bluey"])
 	var h: float = float(cfg["height"])
 	_emote_sprite.texture = _get_emote_texture(emote_name)
-	_emote_sprite.position = Vector3(0.0, h + 0.42, 0.08)
+	_emote_sprite.position = Vector3(0.45, h + 0.15, 0.12)
 	_emote_sprite.visible = true
 	_emote_timer = duration
 
@@ -164,20 +233,31 @@ func _emit_dust_burst() -> void:
 		_dust_particles.emitting = true
 
 
-func _apply_facing() -> void:
-	var cfg: Dictionary = CHAR_CONFIG.get(character_id, CHAR_CONFIG["bluey"])
-	var default_right := bool(cfg["faces_right"])
-	var should_flip := (_moving_right != default_right)
-	if _sprite != null:
-		_sprite.flip_h = should_flip
-	if _hat_sprite != null:
-		var hx: float = float(cfg["hat_x"])
-		_hat_sprite.position.x = hx if not should_flip else -hx
-		_hat_sprite.flip_h = should_flip
+func _on_subtitle_requested(speaker: String, _text_pt: String, _text_en: String, duration: float) -> void:
+	var key := speaker.strip_edges().to_lower()
+	var mapped := str(SPEAKER_MAP.get(key, ""))
+	if mapped == character_id:
+		_talk_timer = maxf(duration, 1.2)
+		if _hop_height <= 0.01:
+			_hop_vel = 2.6
+			_hop_height = 0.01
 
 
 func _on_game_state_changed() -> void:
 	sync_hat_from_state()
+
+
+func _update_shader_params() -> void:
+	if _shader_mat == null:
+		return
+	_shader_mat.set_shader_parameter("u_walk_phase", _walk_phase)
+	_shader_mat.set_shader_parameter("u_speed", _last_speed_ratio)
+	_shader_mat.set_shader_parameter("u_airborne", 0.0 if _last_on_floor else 1.0)
+	_shader_mat.set_shader_parameter("u_talk_amount", 1.0 if _talk_timer > 0.0 else 0.0)
+	_shader_mat.set_shader_parameter("u_idle_phase", _idle_phase)
+	_shader_mat.set_shader_parameter("u_facing", 1.0 if _moving_right else -1.0)
+	if _sprite != null:
+		_shader_mat.set_shader_parameter("tint_color", _sprite.modulate)
 
 
 func _rebuild_character() -> void:
@@ -186,7 +266,6 @@ func _rebuild_character() -> void:
 
 	var cfg: Dictionary = CHAR_CONFIG.get(character_id, CHAR_CONFIG["bluey"])
 	var target_h: float = float(cfg["height"])
-	_base_sprite_scale = 1.0
 
 	# Soft elliptical ground shadow
 	_shadow_mesh = MeshInstance3D.new()
@@ -219,7 +298,7 @@ func _rebuild_character() -> void:
 	add_child(_sprite_pivot)
 
 	_sprite = Sprite3D.new()
-	_sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	_sprite.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	_sprite.shaded = false
 	_sprite.transparent = true
 	_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
@@ -241,11 +320,17 @@ func _rebuild_character() -> void:
 	if tex == null:
 		tex = _make_fallback_sprite_texture(cfg["color"])
 	_sprite.texture = tex
+
+	_shader_mat = ShaderMaterial.new()
+	_shader_mat.shader = CARTOON_CHAR_SHADER
+	_shader_mat.set_shader_parameter("albedo_tex", tex)
+	_shader_mat.set_shader_parameter("tint_color", Color.WHITE)
+	_sprite.material_override = _shader_mat
 	_sprite_pivot.add_child(_sprite)
 
-	# Hat sprite mount
+	# Hat sprite mount inside pivot so it inherits smooth flip & squash
 	_hat_sprite = Sprite3D.new()
-	_hat_sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	_hat_sprite.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	_hat_sprite.shaded = false
 	_hat_sprite.transparent = true
 	_hat_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
@@ -263,8 +348,10 @@ func _rebuild_character() -> void:
 	_emote_sprite.visible = false
 	add_child(_emote_sprite)
 
-	_apply_facing()
+	var base_sign := 1.0 if bool(cfg["faces_right"]) else -1.0
+	_sprite_pivot.scale.x = base_sign * _facing_scale_x
 	_rebuild_hat()
+	_update_shader_params()
 
 
 func _rebuild_hat() -> void:
@@ -295,27 +382,27 @@ func _make_ring(scale_factor: float) -> MeshInstance3D:
 func _make_dust_particles() -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.emitting = false
-	p.amount = 10
-	p.lifetime = 0.42
+	p.amount = 12
+	p.lifetime = 0.45
 	p.one_shot = false
 	p.explosiveness = 0.35
 	p.position = Vector3(0.0, 0.06, 0.0)
 	var quad := SphereMesh.new()
-	quad.radius = 0.08
-	quad.height = 0.16
+	quad.radius = 0.085
+	quad.height = 0.17
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.98, 0.94, 0.86, 0.65)
+	mat.albedo_color = Color(0.98, 0.94, 0.86, 0.68)
 	quad.material = mat
 	p.mesh = quad
 	p.direction = Vector3(0.0, 1.0, 0.0)
 	p.spread = 70.0
 	p.gravity = Vector3(0.0, -1.2, 0.0)
-	p.initial_velocity_min = 0.6
-	p.initial_velocity_max = 1.4
-	p.scale_amount_min = 0.5
-	p.scale_amount_max = 1.15
+	p.initial_velocity_min = 0.7
+	p.initial_velocity_max = 1.6
+	p.scale_amount_min = 0.55
+	p.scale_amount_max = 1.2
 	return p
 
 

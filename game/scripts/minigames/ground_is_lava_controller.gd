@@ -43,7 +43,7 @@ var _hint_label: Label
 
 func _ready() -> void:
 	_setup_lighting_and_camera()
-	BackdropDiorama.attach(self, "res://assets/art/bg_playground.png", "playground", -8.5)
+	BackdropDiorama.attach(self, "res://assets/art/bg_playground.png", "playground", -4.3)
 	_build_arena()
 	_spawn_characters()
 	_build_sparkle_burst()
@@ -129,11 +129,11 @@ func _setup_lighting_and_camera() -> void:
 	_camera = Camera3D.new()
 	_camera.set_script(CAMERA_SCRIPT)
 	_camera.name = "DioramaCamera"
-	_camera.position = Vector3(-4.0, 5.5, 11.2)
+	_camera.position = Vector3(-4.0, 3.6, 9.0)
 	_camera.current = true
-	_camera.set("offset", Vector3(0.0, 4.8, 11.2))
-	_camera.set("pitch_degrees", -18.5)
-	_camera.call("set_room_bounds", Vector3(-6.5, 4.2, 10.2), Vector3(6.5, 9.5, 12.6))
+	_camera.set("offset", Vector3(0.0, 2.9, 9.0))
+	_camera.set("pitch_degrees", -12.0)
+	_camera.call("set_room_bounds", Vector3(-6.0, 2.4, 8.0), Vector3(6.0, 8.5, 11.0))
 	add_child(_camera)
 
 
@@ -393,15 +393,15 @@ func _load_shared_hud() -> void:
 func _build_minigame_hud() -> void:
 	_hud_layer = CanvasLayer.new()
 	_hud_layer.name = "GroundIsLavaHUD"
-	_hud_layer.layer = 15
+	_hud_layer.layer = 22
 	add_child(_hud_layer)
 
 	var top_bar := HBoxContainer.new()
 	top_bar.anchor_left = 0.5
 	top_bar.anchor_right = 0.5
 	top_bar.anchor_top = 0.0
-	top_bar.offset_left = -380.0
-	top_bar.offset_right = 380.0
+	top_bar.offset_left = -310.0
+	top_bar.offset_right = 160.0
 	top_bar.offset_top = 16.0
 	top_bar.offset_bottom = 78.0
 	top_bar.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -678,10 +678,7 @@ func _add_moving_platform(parent: Node3D, node_name: String, pos: Vector3, size:
 	if override_mat != null:
 		mi.material_override = override_mat
 	else:
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = color
-		mat.roughness = 0.82
-		mi.material_override = mat
+		mi.material_override = BackdropDiorama.make_painted_prop_material(color, "soft")
 	body.add_child(mi)
 	return body
 
@@ -695,10 +692,7 @@ func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, co
 	if override_mat != null:
 		mi.material_override = override_mat
 	else:
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = color
-		mat.roughness = 0.84
-		mi.material_override = mat
+		mi.material_override = BackdropDiorama.make_painted_prop_material(color, "soft")
 	mi.position = pos
 	parent.add_child(mi)
 

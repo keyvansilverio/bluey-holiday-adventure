@@ -23,7 +23,7 @@ func build_creek() -> Dictionary:
 	stepping_stones.clear()
 
 	_build_environment_lighting()
-	_backdrop = BACKDROP_SCRIPT.attach(self, "res://assets/art/bg_creek.png", "creek", -9.5)
+	_backdrop = BACKDROP_SCRIPT.attach(self, "res://assets/art/bg_creek.png", "creek", -4.3)
 	_build_cabin_porch()
 	_build_creek_water_and_crossing()
 	_build_east_creek_bank()
@@ -71,17 +71,20 @@ func _build_cabin_porch() -> void:
 
 	room_bounds["cabin_porch"] = Rect2(-25.0, FLOOR_Z_MIN, 18.5, 8.0)
 
-	# Cabin timber deck & rustic back wall
+	# Cabin timber deck & open-stage low timber baseboard (no opaque wall blocking backdrop)
 	var porch_floor := _add_box(root, "PorchFloor", Vector3(-15.75, -0.25, 0.0), Vector3(18.5, 0.5, 8.4), Color(0.76, 0.56, 0.36), true)
 	porch_floor.material_override = BACKDROP_SCRIPT.make_textured_floor_material("wood")
-	_add_box(root, "CabinBackWall", Vector3(-18.5, 1.9, -4.05), Vector3(13.0, 3.8, 0.3), Color(0.64, 0.44, 0.28), true)
-	_add_box(root, "CabinLeftWall", Vector3(-24.85, 1.9, 0.0), Vector3(0.35, 3.8, 8.4), Color(0.58, 0.39, 0.24), true)
-	_add_box(root, "CabinWindowFrame", Vector3(-20.2, 2.1, -3.85), Vector3(2.1, 1.4, 0.14), Color(0.95, 0.92, 0.82), false)
-	_add_box(root, "CabinWindowGlass", Vector3(-20.2, 2.1, -3.82), Vector3(1.75, 1.1, 0.10), Color(0.72, 0.91, 0.98), false)
+	var back_trim := _add_box(root, "CabinBackTrim", Vector3(-18.5, 0.22, -4.02), Vector3(13.0, 0.45, 0.26), Color(0.58, 0.40, 0.24), true)
+	back_trim.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.58, 0.40, 0.24), "soft")
+	var left_trim := _add_box(root, "CabinLeftTrim", Vector3(-24.85, 0.22, 0.0), Vector3(0.28, 0.45, 8.4), Color(0.54, 0.36, 0.22), true)
+	left_trim.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.54, 0.36, 0.22), "soft")
+	var apron := _add_box(root, "PorchFrontApron", Vector3(8.5, -0.82, 4.15), Vector3(68.0, 1.15, 0.5), Color(0.32, 0.54, 0.26), false)
+	apron.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.32, 0.54, 0.26), "soft")
 
-	# Porch awning posts
+	# Slim porch posts framing the open painted creek backdrop
 	for x_post in [-24.0, -16.0, -8.5]:
-		_add_box(root, "PorchPost_%s" % str(x_post), Vector3(x_post, 1.8, -3.6), Vector3(0.26, 3.6, 0.26), Color(0.52, 0.34, 0.20), true)
+		var post := _add_box(root, "PorchPost_%s" % str(x_post), Vector3(x_post, 1.5, -3.75), Vector3(0.22, 3.0, 0.22), Color(0.52, 0.34, 0.20), true)
+		post.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.52, 0.34, 0.20), "soft")
 
 	# 1. High Shelf for Garbage Bags (reachable with movable stool)
 	var shelf := _add_box(root, "SupplyShelf", Vector3(-12.4, 1.32, -1.6), Vector3(2.3, 0.22, 1.5), Color(0.84, 0.63, 0.40), true)
@@ -90,9 +93,12 @@ func _build_cabin_porch() -> void:
 	_add_box(root, "ShelfBracketR", Vector3(-11.5, 0.65, -2.15), Vector3(0.18, 1.25, 0.18), Color(0.54, 0.36, 0.22), false)
 
 	# 2. Rug Island Mound for Shovel (stepped cozy cushions & blankets)
-	_add_cylinder(root, "RugMoundBase", Vector3(-15.0, 0.225, 2.0), 2.05, 0.45, Color(0.88, 0.46, 0.38), true)
-	_add_cylinder(root, "RugMoundMid", Vector3(-15.0, 0.675, 2.0), 1.45, 0.45, Color(0.96, 0.78, 0.32), true)
-	_add_cylinder(root, "RugMoundTop", Vector3(-15.0, 1.125, 2.0), 0.92, 0.45, Color(0.42, 0.76, 0.68), true)
+	var r1 := _add_cylinder(root, "RugMoundBase", Vector3(-15.0, 0.225, 2.0), 2.05, 0.45, Color(0.88, 0.46, 0.38), true)
+	r1.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.88, 0.46, 0.38), "stripes")
+	var r2 := _add_cylinder(root, "RugMoundMid", Vector3(-15.0, 0.675, 2.0), 1.45, 0.45, Color(0.96, 0.78, 0.32), true)
+	r2.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.96, 0.78, 0.32), "dots")
+	var r3 := _add_cylinder(root, "RugMoundTop", Vector3(-15.0, 1.125, 2.0), 0.92, 0.45, Color(0.42, 0.76, 0.68), true)
+	r3.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.42, 0.76, 0.68), "soft")
 
 	# 3. Bouncy Camp Beds for Bug Spray
 	for bed_spec in [
@@ -100,9 +106,12 @@ func _build_cabin_porch() -> void:
 		{"name": "CampBedB", "pos": Vector3(-10.0, 0.32, 1.5), "quilt": Color(0.94, 0.56, 0.36)},
 	]:
 		var bp: Vector3 = bed_spec["pos"]
-		_add_box(root, bed_spec["name"] + "_Frame", bp + Vector3(0.0, -0.08, 0.0), Vector3(2.2, 0.32, 1.5), Color(0.58, 0.39, 0.24), true)
-		_add_box(root, bed_spec["name"] + "_Mattress", bp + Vector3(0.0, 0.16, 0.0), Vector3(2.05, 0.24, 1.38), bed_spec["quilt"], true)
-		_add_box(root, bed_spec["name"] + "_Pillow", bp + Vector3(-0.72, 0.32, 0.0), Vector3(0.45, 0.16, 0.95), Color(0.99, 0.96, 0.84), false)
+		var bf := _add_box(root, bed_spec["name"] + "_Frame", bp + Vector3(0.0, -0.08, 0.0), Vector3(2.2, 0.32, 1.5), Color(0.58, 0.39, 0.24), true)
+		bf.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.58, 0.39, 0.24), "soft")
+		var bm := _add_box(root, bed_spec["name"] + "_Mattress", bp + Vector3(0.0, 0.16, 0.0), Vector3(2.05, 0.24, 1.38), bed_spec["quilt"], true)
+		bm.material_override = BACKDROP_SCRIPT.make_painted_prop_material(bed_spec["quilt"], "stripes")
+		var bpil := _add_box(root, bed_spec["name"] + "_Pillow", bp + Vector3(-0.72, 0.32, 0.0), Vector3(0.45, 0.16, 0.95), Color(0.99, 0.96, 0.84), false)
+		bpil.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.99, 0.96, 0.84), "soft")
 
 	markers["player_spawn"] = Vector3(-21.6, 0.2, 0.5)
 	markers["companion_spawn"] = Vector3(-23.0, 0.2, 0.5)
@@ -191,7 +200,7 @@ func _build_creek_water_and_crossing() -> void:
 	log_cyl.radial_segments = 14
 	log_mesh.mesh = log_cyl
 	log_mesh.rotation.z = PI * 0.5
-	log_mesh.material_override = _make_toon_material(Color(0.49, 0.32, 0.18))
+	log_mesh.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.52, 0.34, 0.19), "soft")
 	log_root.add_child(log_mesh)
 
 	# Flat walkable top collider so players never slip off the round log
@@ -268,10 +277,13 @@ func _build_treasure_ridge() -> void:
 	var sand_patch := _add_box(root, "RidgeSandPatch", Vector3(34.2, 1.66, 0.2), Vector3(4.5, 0.04, 3.6), Color(0.90, 0.79, 0.54), false)
 	sand_patch.material_override = BACKDROP_SCRIPT.make_textured_floor_material("sand")
 
-	# Background boulders & wildflower bushes
-	_add_sphere(root, "RidgeBushA", Vector3(39.8, 2.1, -2.5), 1.1, Color(0.28, 0.64, 0.32), false)
-	_add_sphere(root, "RidgeBushB", Vector3(40.4, 2.0, 2.4), 1.0, Color(0.32, 0.68, 0.35), false)
-	_add_box(root, "RidgeFence", Vector3(41.9, 2.3, 0.0), Vector3(0.4, 1.4, 8.4), Color(0.56, 0.53, 0.48), true)
+	# Background boulders & wildflower bushes (low border so painted creek backdrop shines)
+	var bush_a := _add_sphere(root, "RidgeBushA", Vector3(39.8, 2.0, -2.5), 0.95, Color(0.28, 0.64, 0.32), false)
+	bush_a.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.28, 0.64, 0.32), "dots")
+	var bush_b := _add_sphere(root, "RidgeBushB", Vector3(40.4, 1.95, 2.4), 0.9, Color(0.32, 0.68, 0.35), false)
+	bush_b.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.32, 0.68, 0.35), "dots")
+	var ridge_fence := _add_box(root, "RidgeFence", Vector3(41.9, 1.9, 0.0), Vector3(0.4, 0.55, 8.4), Color(0.56, 0.53, 0.48), true)
+	ridge_fence.material_override = BACKDROP_SCRIPT.make_textured_floor_material("stone")
 
 	markers["boulder_spawn"] = Vector3(33.5, 1.65, 0.2)
 	markers["dig_spot"] = Vector3(33.7, 1.66, 0.2)

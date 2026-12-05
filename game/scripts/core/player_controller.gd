@@ -8,12 +8,13 @@ signal push_attempted(pushable: Node, success: bool)
 
 const COYOTE_TIME := 0.12
 const JUMP_BUFFER_TIME := 0.12
-const ACCEL := 32.0
-const DECEL := 26.0
+const ACCEL := 58.0
+const DECEL := 48.0
+const Z_SPEED_RATIO := 0.84
 
 @export var character_id: String = "bluey"
-@export var move_speed: float = 6.2
-@export var jump_velocity: float = 8.5
+@export var move_speed: float = 7.8
+@export var jump_velocity: float = 8.6
 @export var gravity: float = 22.0
 @export var bounds_min: Vector3 = Vector3(-40.0, -5.0, -7.5)
 @export var bounds_max: Vector3 = Vector3(60.0, 20.0, 7.5)
@@ -34,6 +35,10 @@ var _facing_right: bool = true
 
 func _ready() -> void:
 	add_to_group("player")
+	floor_snap_length = 0.28
+	wall_min_slide_angle = deg_to_rad(10.0)
+	max_slides = 6
+
 	if has_node("/root/GameState"):
 		var gs := get_node("/root/GameState")
 		character_id = gs.active_character
@@ -73,6 +78,9 @@ func _physics_process(delta: float) -> void:
 		else:
 			_jump_buffer_timer = maxf(0.0, _jump_buffer_timer - delta)
 
+		if Input.is_action_just_released("jump") and velocity.y > 0.0:
+			velocity.y *= 0.55
+
 		if _jump_buffer_timer > 0.0 and _coyote_timer > 0.0:
 			_jump_buffer_timer = 0.0
 			_coyote_timer = 0.0
@@ -96,7 +104,7 @@ func _physics_process(delta: float) -> void:
 		_jump_buffer_timer = 0.0
 
 	var target_vx := input_vec.x * move_speed
-	var target_vz := input_vec.y * move_speed
+	var target_vz := input_vec.y * move_speed * Z_SPEED_RATIO
 	var rate := ACCEL if input_vec.length_squared() > 0.01 else DECEL
 	velocity.x = move_toward(velocity.x, target_vx, rate * delta)
 	velocity.z = move_toward(velocity.z, target_vz, rate * delta)
@@ -119,7 +127,7 @@ func set_character(char_id: String) -> void:
 		_visual.set_character(char_id)
 
 
-func _trigger_interact() -> void:
+func get_nearest_interactable() -> Node:
 	var best: Node = null
 	var best_dist := INF
 	for item in _nearby_interactables:
@@ -132,6 +140,11 @@ func _trigger_interact() -> void:
 			if d < best_dist:
 				best_dist = d
 				best = item
+	return best
+
+
+func _trigger_interact() -> void:
+	var best := get_nearest_interactable()
 	if best != null:
 		best.interact(self)
 		interacted_with.emit(best)
@@ -142,11 +155,15 @@ func _trigger_switch_character() -> void:
 		var new_char: String = get_node("/root/GameState").cycle_character()
 		if has_node("/root/AudioManager"):
 			get_node("/root/AudioManager").play_sfx("ui_click")
+		if _visual != null:
+			_visual.trigger_happy_hop("star")
 		character_switched.emit(new_char)
 
 
 func _on_active_character_changed(new_char_id: String) -> void:
 	set_character(new_char_id)
+	if _visual != null:
+		_visual.trigger_happy_hop("star")
 
 
 func _handle_push_collisions(input_vec: Vector2) -> void:
@@ -225,7 +242,7 @@ func _ensure_interact_area() -> void:
 		_interact_area.monitorable = false
 		var col := CollisionShape3D.new()
 		var sphere := SphereShape3D.new()
-		sphere.radius = 1.6
+		sphere.radius = 1.65
 		col.shape = sphere
 		col.position = Vector3(0.0, 0.6, 0.0)
 		_interact_area.add_child(col)

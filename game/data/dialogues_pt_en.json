@@ -238,6 +238,46 @@
         "en": "Yum, a chilly Popsicle! Perfect for the holidays!",
         "duration": 3.0
       }
-    }
+    },
+    "bandit_banter": [
+      {
+        "speaker": "Bandit",
+        "pt": "Ei, cuidado com as minhas costas, eu não sou mais um filhote!",
+        "en": "Hey, watch my back, I'm not a pup anymore!",
+        "duration": 3.4
+      },
+      {
+        "speaker": "Bandit",
+        "pt": "Férias em casa são o máximo! Só falta um picolé de melancia.",
+        "en": "Holidays at home are the best! Just need a watermelon popsicle.",
+        "duration": 3.5
+      },
+      {
+        "speaker": "Bandit",
+        "pt": "Se acharem alguma foto minha dos anos 80... ninguém viu nada, combinado?",
+        "en": "If you find any 80s photo of me... nobody saw anything, deal?",
+        "duration": 3.8
+      }
+    ],
+    "chilli_banter": [
+      {
+        "speaker": "Chilli",
+        "pt": "Vocês duas estão mandando super bem hoje!",
+        "en": "You two are doing great today!",
+        "duration": 3.2
+      },
+      {
+        "speaker": "Chilli",
+        "pt": "Lembrem que o trabalho em equipe deixa tudo mais divertido!",
+        "en": "Remember that teamwork makes everything more fun!",
+        "duration": 3.4
+      },
+      {
+        "speaker": "Chilli",
+        "pt": "Não esqueçam de dar uma olhada no Livro de Adesivos depois!",
+        "en": "Don't forget to check out the Sticker Book later!",
+        "duration": 3.4
+      }
+    ]
   }
 }

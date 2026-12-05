@@ -100,12 +100,12 @@ func _setup_lighting_and_camera() -> void:
 		_camera = Camera3D.new()
 
 	_camera.name = "DioramaCamera"
-	_camera.position = Vector3(0.0, 4.8, 10.6)
+	_camera.position = Vector3(0.0, 3.2, 9.6)
 	_camera.current = true
 	if _camera.has_method("set_room_bounds"):
-		_camera.set("offset", Vector3(0.0, 4.7, 10.6))
-		_camera.set("pitch_degrees", -17.5)
-		_camera.call("set_room_bounds", Vector3(-1.8, 4.3, 9.8), Vector3(1.8, 5.8, 11.4))
+		_camera.set("offset", Vector3(0.0, 3.2, 9.6))
+		_camera.set("pitch_degrees", -13.0)
+		_camera.call("set_room_bounds", Vector3(-1.8, 2.8, 8.8), Vector3(1.8, 4.6, 10.6))
 	add_child(_camera)
 	if _camera.has_method("snap_to_target"):
 		_camera.call("snap_to_target")
@@ -151,9 +151,7 @@ func _populate_playroom(root: Node3D) -> void:
 		_add_cylinder(root, "Seed_%d" % i, 0.08, 0.012, seed_offsets[i] + Vector3(0.0, 0.0, 0.25), Color(0.18, 0.18, 0.22), 0.7)
 
 	# Cozy blue play-tent in back-left
-	var tent_mat := StandardMaterial3D.new()
-	tent_mat.albedo_color = Color(0.26, 0.56, 0.88)
-	tent_mat.roughness = 0.82
+	var tent_mat := BackdropDioramaScript.make_painted_prop_material(Color(0.26, 0.56, 0.88), "stripes")
 	var tent_mesh := CylinderMesh.new()
 	tent_mesh.top_radius = 0.05
 	tent_mesh.bottom_radius = 1.25
@@ -215,7 +213,7 @@ func _populate_backyard(root: Node3D) -> void:
 
 
 func _attach_arena_backdrop(root: Node3D, bg_path: String, theme: String) -> void:
-	var diorama: Node3D = BackdropDioramaScript.attach(root, bg_path, theme, -8.5)
+	var diorama: Node3D = BackdropDioramaScript.attach(root, bg_path, theme, -4.3)
 	if diorama == null:
 		return
 	var dup_env := diorama.get_node_or_null("DioramaWorldEnvironment")
@@ -667,16 +665,7 @@ func _refresh_hud_texts() -> void:
 func _add_box(parent: Node3D, node_name: String, size: Vector3, pos: Vector3, color: Color, roughness: float) -> MeshInstance3D:
 	var box := BoxMesh.new()
 	box.size = size
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = roughness
-	var mi := MeshInstance3D.new()
-	mi.name = node_name
-	mi.mesh = box
-	mi.material_override = mat
-	mi.position = pos
-	parent.add_child(mi)
-	return mi
+	return _spawn_mesh(parent, node_name, box, pos, color, roughness)
 
 
 func _add_cylinder(parent: Node3D, node_name: String, radius: float, height: float, pos: Vector3, color: Color, roughness: float) -> MeshInstance3D:
@@ -685,28 +674,22 @@ func _add_cylinder(parent: Node3D, node_name: String, radius: float, height: flo
 	cyl.bottom_radius = radius
 	cyl.height = height
 	cyl.radial_segments = 24
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = roughness
-	var mi := MeshInstance3D.new()
-	mi.name = node_name
-	mi.mesh = cyl
-	mi.material_override = mat
-	mi.position = pos
-	parent.add_child(mi)
-	return mi
+	return _spawn_mesh(parent, node_name, cyl, pos, color, roughness)
 
 
 func _add_sphere(parent: Node3D, node_name: String, radius: float, pos: Vector3, color: Color, roughness: float) -> MeshInstance3D:
 	var sph := SphereMesh.new()
 	sph.radius = radius
 	sph.height = radius * 2.0
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
+	return _spawn_mesh(parent, node_name, sph, pos, color, roughness)
+
+
+func _spawn_mesh(parent: Node3D, node_name: String, mesh: Mesh, pos: Vector3, color: Color, roughness: float) -> MeshInstance3D:
+	var mat := BackdropDioramaScript.make_painted_prop_material(color, "soft")
 	mat.roughness = roughness
 	var mi := MeshInstance3D.new()
 	mi.name = node_name
-	mi.mesh = sph
+	mi.mesh = mesh
 	mi.material_override = mat
 	mi.position = pos
 	parent.add_child(mi)

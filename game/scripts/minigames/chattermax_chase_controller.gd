@@ -70,7 +70,7 @@ func _ready() -> void:
 
 	best_score = int(GameState.minigame_high_scores.get("chattermax_chase", 0))
 	_start_new_round()
-	if DisplayServer.get_name() != "headless":
+	if DisplayServer.get_name() != "headless" and AudioServer.get_driver_name() != "Dummy":
 		AudioManager.play_music("minigame")
 
 
@@ -120,7 +120,7 @@ func _setup_lighting_and_camera() -> void:
 	_sun_light.shadow_enabled = true
 	add_child(_sun_light)
 
-	BackdropDiorama.attach(self, "res://assets/art/bg_heeler_playroom.png", "house", -9.5)
+	BackdropDiorama.attach(self, "res://assets/art/bg_heeler_playroom.png", "house", -4.3)
 
 	var cam_script_path := "res://scripts/core/camera_diorama.gd"
 	if ResourceLoader.exists(cam_script_path):
@@ -132,12 +132,12 @@ func _setup_lighting_and_camera() -> void:
 		_camera = Camera3D.new()
 
 	_camera.name = "DioramaCamera"
-	_camera.position = Vector3(0.0, 4.9, 10.8)
+	_camera.position = Vector3(0.0, 3.1, 9.2)
 	_camera.current = true
 	if _camera.has_method("set_room_bounds"):
-		_camera.set("offset", Vector3(0.0, 4.8, 10.8))
-		_camera.set("pitch_degrees", -18.0)
-		_camera.call("set_room_bounds", Vector3(-1.8, 4.4, 10.0), Vector3(1.8, 5.8, 11.4))
+		_camera.set("offset", Vector3(0.0, 2.9, 9.2))
+		_camera.set("pitch_degrees", -12.5)
+		_camera.call("set_room_bounds", Vector3(-1.8, 2.6, 8.2), Vector3(1.8, 4.4, 10.2))
 	add_child(_camera)
 
 
@@ -146,21 +146,24 @@ func _build_arena() -> void:
 	root.name = "ChaseArena"
 	add_child(root)
 
-	# Textured wood floor & cheerful pastel walls
+	# Textured wood floor & low baseboard trim (keeps painted backdrop 100% open & visible!)
 	var wood_mat := BackdropDiorama.make_textured_floor_material("wood")
+	var sofa_mat := BackdropDiorama.make_painted_prop_material(Color(0.92, 0.48, 0.34), "stripes")
+	var toy_mat := BackdropDiorama.make_painted_prop_material(Color(0.96, 0.78, 0.24), "dots")
+	var rug_green := BackdropDiorama.make_painted_prop_material(Color(0.26, 0.69, 0.35), "soft")
+	var rug_pink := BackdropDiorama.make_painted_prop_material(Color(0.95, 0.42, 0.52), "dots")
+
 	_add_box(root, "Floor", Vector3(15.5, 0.4, 9.0), Vector3(0.0, -0.2, 0.0), Color(0.86, 0.70, 0.50), false, wood_mat)
-	_add_box(root, "BackWall", Vector3(15.5, 6.0, 0.35), Vector3(0.0, 3.0, -3.7), Color(0.98, 0.94, 0.78), false)
-	_add_box(root, "LeftWall", Vector3(0.35, 6.0, 8.6), Vector3(-7.0, 3.0, 0.0), Color(0.94, 0.90, 0.74), false)
-	_add_box(root, "RightWall", Vector3(0.35, 6.0, 8.6), Vector3(7.0, 3.0, 0.0), Color(0.94, 0.90, 0.74), false)
+	_add_box(root, "BaseboardBack", Vector3(15.5, 0.45, 0.22), Vector3(0.0, 0.225, -3.55), Color(0.84, 0.74, 0.56), false, wood_mat)
 
 	# Center Watermelon Rug
-	_add_cylinder(root, "RugRind", 2.2, 0.03, Vector3(0.0, 0.015, 0.2), Color(0.26, 0.69, 0.35), false)
-	_add_cylinder(root, "RugPink", 1.8, 0.036, Vector3(0.0, 0.020, 0.2), Color(0.95, 0.42, 0.52), false)
+	_add_cylinder(root, "RugRind", 2.2, 0.03, Vector3(0.0, 0.015, 0.2), Color(0.26, 0.69, 0.35), false, rug_green)
+	_add_cylinder(root, "RugPink", 1.8, 0.036, Vector3(0.0, 0.020, 0.2), Color(0.95, 0.42, 0.52), false, rug_pink)
 
 	# Furniture obstacles Chattermax zips around (low/jumpable)
-	_add_box(root, "CoralSofa", Vector3(2.4, 0.65, 1.0), Vector3(3.4, 0.32, -2.5), Color(0.92, 0.48, 0.34), true)
+	_add_box(root, "CoralSofa", Vector3(2.4, 0.65, 1.0), Vector3(3.4, 0.32, -2.5), Color(0.92, 0.48, 0.34), true, sofa_mat)
 	_add_box(root, "CoffeeTable", Vector3(1.3, 0.42, 0.8), Vector3(0.0, 0.21, 1.8), Color(0.66, 0.46, 0.28), true, wood_mat)
-	_add_box(root, "ToyBox", Vector3(1.1, 0.55, 0.9), Vector3(-4.2, 0.27, 1.4), Color(0.96, 0.78, 0.24), true)
+	_add_box(root, "ToyBox", Vector3(1.1, 0.55, 0.9), Vector3(-4.2, 0.27, 1.4), Color(0.96, 0.78, 0.24), true, toy_mat)
 	_add_box(root, "CupboardProp", Vector3(1.5, 2.2, 0.9), Vector3(-4.8, 1.1, -2.7), Color(0.84, 0.66, 0.44), true, wood_mat)
 
 
@@ -741,7 +744,7 @@ func _add_box(parent: Node3D, node_name: String, size: Vector3, pos: Vector3, co
 	return mi
 
 
-func _add_cylinder(parent: Node3D, node_name: String, radius: float, height: float, pos: Vector3, color: Color, _with_col: bool) -> MeshInstance3D:
+func _add_cylinder(parent: Node3D, node_name: String, radius: float, height: float, pos: Vector3, color: Color, _with_col: bool, mat_override: Material = null) -> MeshInstance3D:
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = radius
 	cyl.bottom_radius = radius
@@ -753,7 +756,7 @@ func _add_cylinder(parent: Node3D, node_name: String, radius: float, height: flo
 	var mi := MeshInstance3D.new()
 	mi.name = node_name
 	mi.mesh = cyl
-	mi.material_override = mat
+	mi.material_override = mat_override if mat_override != null else mat
 	mi.position = pos
 	parent.add_child(mi)
 	return mi

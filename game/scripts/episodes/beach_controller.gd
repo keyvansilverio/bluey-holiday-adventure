@@ -10,6 +10,7 @@ const CAMERA_SCRIPT := preload("res://scripts/core/camera_diorama.gd")
 const INTERACTABLE_SCRIPT := preload("res://scripts/core/interactable.gd")
 const CHARACTER_VISUAL_SCRIPT := preload("res://scripts/core/character_visual.gd")
 const BACKDROP_SCRIPT := preload("res://scripts/core/backdrop_diorama.gd")
+const FAMILY_NPC_SCRIPT := preload("res://scripts/core/family_npc.gd")
 
 var _dialogues: Dictionary = {}
 var _player: CharacterBody3D
@@ -39,7 +40,7 @@ func _ready() -> void:
 	_ensure_scene_nodes()
 	_mount_hud_overlay()
 	_build_sunset_environment()
-	BACKDROP_SCRIPT.attach(self, "res://assets/art/bg_beach.png", "beach", -15.5)
+	BACKDROP_SCRIPT.attach(self, "res://assets/art/bg_beach.png", "beach", -6.4)
 	_build_beach_diorama()
 	_configure_player_and_camera()
 	_spawn_beach_npcs_and_castle_trigger()
@@ -136,14 +137,6 @@ func _build_sunset_environment() -> void:
 	sun_light.rotation_degrees = Vector3(-24.0, 18.0, 0.0)
 	_world_root.add_child(sun_light)
 
-	# Glowing sunset orb & warm sky halo over the horizon
-	var halo := _make_unshaded_sphere(Vector3(0.0, 5.8, -22.0), 4.8, Color(1.0, 0.72, 0.36, 0.35), true)
-	halo.name = "SunsetHalo"
-	_world_root.add_child(halo)
-	var sun_orb := _make_unshaded_sphere(Vector3(0.0, 5.8, -21.5), 2.7, Color(1.0, 0.88, 0.48), false)
-	sun_orb.name = "SunsetOrb"
-	_world_root.add_child(sun_orb)
-
 
 func _build_beach_diorama() -> void:
 	_wave_layers.clear()
@@ -152,6 +145,8 @@ func _build_beach_diorama() -> void:
 	# Main golden sand shore (x = -24 .. 24, z = -3.8 .. 4.4)
 	var shore := _add_box(_world_root, "SandShore", Vector3(0.0, -0.25, 0.4), Vector3(50.0, 0.5, 8.4), Color(0.95, 0.81, 0.54), true)
 	shore.material_override = BACKDROP_SCRIPT.make_textured_floor_material("sand")
+	var sand_apron := _add_box(_world_root, "SandFrontApron", Vector3(0.0, -0.82, 4.4), Vector3(54.0, 1.15, 0.5), Color(0.86, 0.72, 0.48), false)
+	sand_apron.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.86, 0.72, 0.48), "soft")
 	# Wet darker sand strip along shoreline
 	var wet_sand := _add_box(_world_root, "WetSandStrip", Vector3(0.0, -0.22, -3.55), Vector3(50.0, 0.44, 1.3), Color(0.82, 0.66, 0.40), false)
 	var wet_mat := BACKDROP_SCRIPT.make_textured_floor_material("sand")
@@ -168,21 +163,21 @@ func _build_beach_diorama() -> void:
 	for p_i in 6:
 		_add_box(_world_root, "BoardwalkPost_%d" % p_i, Vector3(-21.2 + float(p_i) * 1.1, 0.38, 3.1), Vector3(0.14, 0.65, 0.14), Color(0.58, 0.40, 0.24), false)
 
-	# Animated Ocean Waves along the back (z = -4.2 .. -14.5)
-	var deep_ocean := _add_box(_world_root, "DeepOcean", Vector3(0.0, -0.45, -10.5), Vector3(68.0, 0.3, 12.0), Color(0.14, 0.48, 0.74), false)
+	# Animated Ocean Waves along the back (z = -3.8 .. -6.2 in front of bg_beach backdrop)
+	var deep_ocean := _add_box(_world_root, "DeepOcean", Vector3(0.0, -0.42, -5.05), Vector3(68.0, 0.3, 2.7), Color(0.14, 0.48, 0.74), false)
 	deep_ocean.material_override = BACKDROP_SCRIPT.make_textured_floor_material("water")
 
 	for w_i in 3:
 		var wave := MeshInstance3D.new()
 		wave.name = "OceanWave_%d" % w_i
 		var wbox := BoxMesh.new()
-		wbox.size = Vector3(64.0, 0.16, 2.2)
+		wbox.size = Vector3(64.0, 0.14, 1.1)
 		wave.mesh = wbox
 		var wmat := BACKDROP_SCRIPT.make_textured_floor_material("water")
-		wmat.albedo_color = Color(0.78 + float(w_i) * 0.06, 0.92 + float(w_i) * 0.02, 1.0, 0.78)
+		wmat.albedo_color = Color(0.78 + float(w_i) * 0.06, 0.92 + float(w_i) * 0.02, 1.0, 0.82)
 		wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		wave.material_override = wmat
-		wave.position = Vector3(0.0, -0.24 + float(w_i) * 0.03, -4.7 - float(w_i) * 1.9)
+		wave.position = Vector3(0.0, -0.20 + float(w_i) * 0.03, -4.25 - float(w_i) * 0.72)
 		_world_root.add_child(wave)
 		_wave_layers.append(wave)
 
@@ -191,9 +186,9 @@ func _build_beach_diorama() -> void:
 	_wave_sparkles.name = "WaveSparkles"
 	_wave_sparkles.amount = 20
 	_wave_sparkles.lifetime = 2.6
-	_wave_sparkles.position = Vector3(0.0, 0.15, -5.8)
+	_wave_sparkles.position = Vector3(0.0, 0.15, -4.8)
 	_wave_sparkles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	_wave_sparkles.emission_box_extents = Vector3(20.0, 0.2, 2.0)
+	_wave_sparkles.emission_box_extents = Vector3(20.0, 0.2, 0.9)
 	var sp_mesh := SphereMesh.new()
 	sp_mesh.radius = 0.08
 	sp_mesh.height = 0.16
@@ -257,17 +252,23 @@ func _build_sandcastle(pos: Vector3) -> void:
 	var trim_col := Color(0.84, 0.65, 0.36)
 
 	# Courtyard & central keep
-	_add_box(castle, "CastleBase", Vector3(0.0, 0.35, 0.0), Vector3(2.4, 0.7, 2.2), sand_col, true)
-	_add_box(castle, "CentralKeep", Vector3(0.0, 1.05, 0.0), Vector3(1.15, 0.9, 1.15), sand_col, true)
-	_add_cone(castle, "KeepRoof", Vector3(0.0, 1.80, 0.0), 0.72, 0.72, Color(0.92, 0.34, 0.32), false)
+	var cb := _add_box(castle, "CastleBase", Vector3(0.0, 0.35, 0.0), Vector3(2.4, 0.7, 2.2), sand_col, true)
+	cb.material_override = BACKDROP_SCRIPT.make_textured_floor_material("sand")
+	var ck := _add_box(castle, "CentralKeep", Vector3(0.0, 1.05, 0.0), Vector3(1.15, 0.9, 1.15), sand_col, true)
+	ck.material_override = BACKDROP_SCRIPT.make_textured_floor_material("sand")
+	var kr := _add_cone(castle, "KeepRoof", Vector3(0.0, 1.80, 0.0), 0.72, 0.72, Color(0.92, 0.34, 0.32), false)
+	kr.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.92, 0.34, 0.32), "stripes")
 	_add_box(castle, "FlagPole", Vector3(0.0, 2.35, 0.0), Vector3(0.05, 0.55, 0.05), Color(0.98, 0.96, 0.90), false)
-	_add_box(castle, "FlagBanner", Vector3(0.20, 2.52, 0.0), Vector3(0.36, 0.20, 0.04), Color(0.26, 0.66, 0.94), false)
+	var fb := _add_box(castle, "FlagBanner", Vector3(0.20, 2.52, 0.0), Vector3(0.36, 0.20, 0.04), Color(0.26, 0.66, 0.94), false)
+	fb.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.26, 0.66, 0.94), "soft")
 
 	# 4 Corner turrets
 	for tx in [-0.95, 0.95]:
 		for tz in [-0.85, 0.85]:
-			_add_cylinder(castle, "Turret_%s_%s" % [str(tx), str(tz)], Vector3(tx, 0.68, tz), 0.32, 1.35, trim_col, false)
-			_add_cone(castle, "TurretRoof_%s_%s" % [str(tx), str(tz)], Vector3(tx, 1.56, tz), 0.40, 0.48, Color(0.98, 0.80, 0.24), false)
+			var tur := _add_cylinder(castle, "Turret_%s_%s" % [str(tx), str(tz)], Vector3(tx, 0.68, tz), 0.32, 1.35, trim_col, false)
+			tur.material_override = BACKDROP_SCRIPT.make_textured_floor_material("sand")
+			var troof := _add_cone(castle, "TurretRoof_%s_%s" % [str(tx), str(tz)], Vector3(tx, 1.56, tz), 0.40, 0.48, Color(0.98, 0.80, 0.24), false)
+			troof.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.98, 0.80, 0.24), "soft")
 
 	# Cute seashell decorations & bucket
 	_add_sphere(castle, "ShellA", Vector3(-0.45, 0.14, 1.25), 0.14, Color(0.98, 0.78, 0.84), false)
@@ -310,15 +311,19 @@ func _build_beach_camp(pos: Vector3) -> void:
 	_world_root.add_child(camp)
 
 	# Striped picnic blanket
-	_add_box(camp, "BlanketBase", Vector3(0.0, 0.03, 0.0), Vector3(3.0, 0.05, 2.2), Color(0.96, 0.42, 0.40), false)
-	_add_box(camp, "BlanketStripe", Vector3(0.0, 0.035, 0.0), Vector3(3.0, 0.05, 0.7), Color(0.98, 0.86, 0.34), false)
+	var bbase := _add_box(camp, "BlanketBase", Vector3(0.0, 0.03, 0.0), Vector3(3.0, 0.05, 2.2), Color(0.96, 0.42, 0.40), false)
+	bbase.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.96, 0.42, 0.40), "stripes")
+	var bstr := _add_box(camp, "BlanketStripe", Vector3(0.0, 0.035, 0.0), Vector3(3.0, 0.05, 0.7), Color(0.98, 0.86, 0.34), false)
+	bstr.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.98, 0.86, 0.34), "soft")
 
 	# Beach Umbrella
 	_add_cylinder(camp, "UmbrellaPole", Vector3(-0.8, 1.3, -0.6), 0.06, 2.6, Color(0.95, 0.94, 0.90), false)
-	_add_cone(camp, "UmbrellaCanopy", Vector3(-0.8, 2.55, -0.6), 1.65, 0.75, Color(0.24, 0.68, 0.94), false)
+	var ucan := _add_cone(camp, "UmbrellaCanopy", Vector3(-0.8, 2.55, -0.6), 1.65, 0.75, Color(0.24, 0.68, 0.94), false)
+	ucan.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.24, 0.68, 0.94), "stripes")
 
 	# Surfboard leaning in sand
 	var board := _add_box(camp, "Surfboard", Vector3(2.4, 0.82, -1.2), Vector3(0.55, 1.75, 0.10), Color(0.98, 0.84, 0.26), false)
+	board.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.98, 0.84, 0.26), "stripes")
 	board.rotation.z = -0.22
 	board.rotation.x = 0.12
 
@@ -333,51 +338,49 @@ func _configure_player_and_camera() -> void:
 
 	_camera.set("target_path", _camera.get_path_to(_player))
 	if _camera.has_method("set_room_bounds"):
-		_camera.call("set_room_bounds", Vector3(-19.0, 3.0, 7.2), Vector3(19.0, 12.0, 12.0))
+		_camera.call("set_room_bounds", Vector3(-18.5, 2.0, 7.6), Vector3(18.5, 9.5, 10.6))
 	if _camera.has_method("snap_to_target"):
 		_camera.call("snap_to_target")
 
 
 func _spawn_beach_npcs_and_castle_trigger() -> void:
-	for npc_spec in [
-		{"name": "BanditSunset", "id": "bandit", "pos": Vector3(-9.2, 0.1, -0.3)},
-		{"name": "ChilliSunset", "id": "chilli", "pos": Vector3(-7.6, 0.1, 0.3)},
-	]:
-		var vis: Node3D = CHARACTER_VISUAL_SCRIPT.new()
-		vis.name = npc_spec["name"]
-		vis.set("character_id", npc_spec["id"])
-		vis.position = npc_spec["pos"]
-		_dynamic_props.add_child(vis)
-		if npc_spec["id"] == "bandit":
-			_bandit_vis = vis
-		else:
-			_chilli_vis = vis
+	var bandit := FAMILY_NPC_SCRIPT.new()
+	bandit.name = "BanditSunset"
+	bandit.position = Vector3(-9.2, 0.15, -0.3)
+	bandit.set("character_id", "bandit")
+	bandit.set("display_name_pt", "Papai")
+	bandit.set("display_name_en", "Dad")
+	bandit.set("wander_radius", 1.8)
+	bandit.set("hint_provider", Callable(self, "_get_beach_hint"))
+	var b_lines: Array[Dictionary] = [
+		{"speaker": "Bandit", "pt": "O sol se pondo no mar... não tem jeito melhor de terminar as férias!", "en": "The sun setting over the ocean... no better way to wrap up the holidays!"},
+		{"speaker": "Bandit", "pt": "Olha que brisa boa! Quem quer sorvete depois?", "en": "Feel that ocean breeze! Who wants ice cream afterwards?"},
+	]
+	bandit.set("dialogue_lines", b_lines)
+	_dynamic_props.add_child(bandit)
+	_bandit_vis = bandit.get_node_or_null("CharacterVisual")
 
-	# Bandit sunset talk trigger
-	var bandit_talk := INTERACTABLE_SCRIPT.new()
-	bandit_talk.name = "BanditSunsetTalk"
-	bandit_talk.position = Vector3(-8.4, 0.3, 0.0)
-	bandit_talk.set("interact_id", "bandit_sunset")
-	bandit_talk.set("prompt_pt", "Falar com Papai")
-	bandit_talk.set("prompt_en", "Talk to Dad")
-	bandit_talk.set("show_objective_arrow", false)
-	bandit_talk.set("auto_pickup", false)
-	bandit_talk.set("one_shot", false)
-	bandit_talk.set("indicator_height", 1.5)
-	bandit_talk.set("trigger_radius", 1.6)
-	bandit_talk.connect("interacted", func(_p: Node) -> void:
-		AudioManager.play_sfx("ui_click")
-		if is_instance_valid(_bandit_vis) and _bandit_vis.has_method("show_emote"):
-			_bandit_vis.call("show_emote", "heart", 2.4)
-		_play_dialogue_sequence(_dialogues.get("beach", {}).get("bandit_sunset", []))
-	)
-	_dynamic_props.add_child(bandit_talk)
+	var chilli := FAMILY_NPC_SCRIPT.new()
+	chilli.name = "ChilliSunset"
+	chilli.position = Vector3(-6.8, 0.15, 0.4)
+	chilli.set("character_id", "chilli")
+	chilli.set("display_name_pt", "Mamãe")
+	chilli.set("display_name_en", "Mum")
+	chilli.set("wander_radius", 1.8)
+	var c_lines: Array[Dictionary] = [
+		{"speaker": "Chilli", "pt": "Sabe qual é o verdadeiro tesouro? As memórias em família na praia!", "en": "You know what the real treasure is? Family memories at the beach!"},
+		{"speaker": "Chilli", "pt": "Vão admirar aquele Castelo de Areia gigante ali na frente!", "en": "Go check out that giant Sandcastle down the beach!"},
+	]
+	chilli.set("dialogue_lines", c_lines)
+	_dynamic_props.add_child(chilli)
+	_chilli_vis = chilli.get_node_or_null("CharacterVisual")
 
 	# Sandcastle admire trigger (also unlocks sand_castle sticker!)
 	var castle_trigger := INTERACTABLE_SCRIPT.new()
 	castle_trigger.name = "SandcastleInteractable"
 	castle_trigger.position = Vector3(2.0, 0.4, 0.8)
 	castle_trigger.set("interact_id", "sandcastle_admire")
+	castle_trigger.set("action_kind", "use")
 	castle_trigger.set("prompt_pt", "Ver Castelo!")
 	castle_trigger.set("prompt_en", "Admire Castle!")
 	castle_trigger.set("show_objective_arrow", false)
@@ -394,6 +397,20 @@ func _spawn_beach_npcs_and_castle_trigger() -> void:
 		_play_dialogue_sequence(_dialogues.get("beach", {}).get("sandcastle", []))
 	)
 	_dynamic_props.add_child(castle_trigger)
+
+
+func _get_beach_hint() -> Dictionary:
+	if _remaining_collectibles > 0:
+		return {
+			"speaker": "Bandit",
+			"pt": "Ainda faltam %d colecionáveis escondidos pela praia ao pôr do sol!" % _remaining_collectibles,
+			"en": "There are still %d collectibles hidden along the sunset beach!" % _remaining_collectibles,
+		}
+	return {
+		"speaker": "Bandit",
+		"pt": "Vocês acharam todos os colecionáveis da praia! Que férias incríveis!",
+		"en": "You found every single beach collectible! What an awesome holiday!",
+	}
 
 
 func _spawn_beach_collectibles() -> void:
@@ -446,8 +463,8 @@ func _tick_beach_animations(_delta: float) -> void:
 	for i in _wave_layers.size():
 		var w := _wave_layers[i]
 		if is_instance_valid(w):
-			w.position.z = -4.7 - float(i) * 1.9 + sin(t * 1.8 + float(i) * 1.1) * 0.45
-			w.position.y = -0.24 + float(i) * 0.03 + cos(t * 2.1 + float(i)) * 0.04
+			w.position.z = -4.25 - float(i) * 0.72 + sin(t * 1.8 + float(i) * 1.1) * 0.28
+			w.position.y = -0.20 + float(i) * 0.03 + cos(t * 2.1 + float(i)) * 0.04
 	if is_instance_valid(_foam_strip):
 		_foam_strip.position.z = -3.88 + sin(t * 1.8) * 0.42
 		_foam_strip.scale.z = 0.85 + (sin(t * 1.8) + 1.0) * 0.25

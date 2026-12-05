@@ -2,18 +2,55 @@ class_name BackdropDiorama
 extends Node3D
 
 var _bg_sprite: Sprite3D
+var _bg_left: Sprite3D
+var _bg_right: Sprite3D
+var _last_bg_tex: Texture2D = null
 var _base_x: float = 0.0
-var _parallax_factor: float = 0.62
-var _z_depth: float = -8.5
+var _parallax_factor: float = 0.58
+var _z_depth: float = -4.3
 
 
-static func attach(parent: Node3D, bg_path: String, theme: String = "house", z_depth: float = -8.5) -> BackdropDiorama:
+static func attach(parent: Node3D, bg_path: String, theme: String = "house", z_depth: float = -4.3) -> BackdropDiorama:
 	var diorama := BackdropDiorama.new()
 	diorama.name = "BackdropDiorama"
-	diorama._z_depth = z_depth
+	diorama._z_depth = clampf(z_depth, -5.2, -3.6) if z_depth < -6.5 else z_depth
 	parent.add_child(diorama)
 	diorama._setup(parent, bg_path, theme)
 	return diorama
+
+
+static func make_painted_prop_material(base_color: Color, pattern: String = "soft") -> StandardMaterial3D:
+	var im := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = (base_color.to_html() + pattern).hash()
+	im.fill(base_color)
+
+	for y in 128:
+		for x in 128:
+			var grain := rng.randf_range(-0.032, 0.032)
+			var brush := sin(float(x) * 0.14 + float(y) * 0.06) * 0.024
+			if pattern == "stripes" and ((x / 16) % 2 == 0):
+				brush += 0.08
+			elif pattern == "dots" and (((x % 32) - 16) ** 2 + ((y % 32) - 16) ** 2 < 24):
+				brush += 0.10
+			var c := Color(
+				clampf(base_color.r + grain + brush, 0.0, 1.0),
+				clampf(base_color.g + grain + brush, 0.0, 1.0),
+				clampf(base_color.b + grain + brush, 0.0, 1.0),
+				base_color.a
+			)
+			im.set_pixel(x, y, c)
+
+	im.generate_mipmaps()
+	var tex := ImageTexture.create_from_image(im)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = tex
+	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	mat.specular_mode = BaseMaterial3D.SPECULAR_TOON
+	mat.roughness = 0.86
+	mat.uv1_triplanar = true
+	mat.uv1_scale = Vector3(0.45, 0.45, 0.45)
+	return mat
 
 
 static func make_textured_floor_material(kind: String) -> StandardMaterial3D:
@@ -114,6 +151,12 @@ static func _stamp_disc(im: Image, cx: int, cy: int, r: int, col: Color) -> void
 func _process(_delta: float) -> void:
 	if _bg_sprite == null:
 		return
+	if _bg_sprite.texture != _last_bg_tex:
+		_last_bg_tex = _bg_sprite.texture
+		if _bg_left != null:
+			_bg_left.texture = _last_bg_tex
+		if _bg_right != null:
+			_bg_right.texture = _last_bg_tex
 	var cam := get_viewport().get_camera_3d()
 	if cam != null:
 		_bg_sprite.global_position.x = _base_x + cam.global_position.x * _parallax_factor
@@ -137,11 +180,48 @@ func _setup(parent: Node3D, bg_path: String, theme: String) -> void:
 		_bg_sprite.texture = tex
 		_bg_sprite.shaded = false
 		_bg_sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-		_bg_sprite.pixel_size = 0.024
-		_bg_sprite.position = Vector3(0.0, 5.4, _z_depth)
+		_bg_sprite.centered = true
+		_bg_sprite.pixel_size = 0.022
+		_bg_sprite.position = Vector3(0.0, 7.6, _z_depth)
 		add_child(_bg_sprite)
+		_last_bg_tex = tex
 
-	# Add warm sky-ambient WorldEnvironment if the scene doesn't already have one
+		var panel_w := float(tex.get_width()) * _bg_sprite.pixel_size - 0.04
+		_bg_left = Sprite3D.new()
+		_bg_left.name = "PaintedBackdropLeft"
+		_bg_left.texture = tex
+		_bg_left.shaded = false
+		_bg_left.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+		_bg_left.centered = true
+		_bg_left.pixel_size = _bg_sprite.pixel_size
+		_bg_left.flip_h = true
+		_bg_left.position = Vector3(-panel_w, 0.0, 0.0)
+		_bg_sprite.add_child(_bg_left)
+
+		_bg_right = Sprite3D.new()
+		_bg_right.name = "PaintedBackdropRight"
+		_bg_right.texture = tex
+		_bg_right.shaded = false
+		_bg_right.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+		_bg_right.centered = true
+		_bg_right.pixel_size = _bg_sprite.pixel_size
+		_bg_right.flip_h = true
+		_bg_right.position = Vector3(panel_w, 0.0, 0.0)
+		_bg_sprite.add_child(_bg_right)
+
+	# Solid warm ForegroundFloorSkirt below y = -0.25 so ZERO cyan void appears under floors
+	var skirt := MeshInstance3D.new()
+	skirt.name = "ForegroundFloorSkirt"
+	var skirt_mesh := BoxMesh.new()
+	skirt_mesh.size = Vector3(160.0, 4.0, 28.0)
+	skirt.mesh = skirt_mesh
+	skirt.position = Vector3(10.0, -2.2, 2.0)
+	var skirt_mat := StandardMaterial3D.new()
+	skirt_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	skirt_mat.albedo_color = _theme_skirt_color(theme)
+	skirt.material_override = skirt_mat
+	add_child(skirt)
+
 	if not _has_node_of_type(parent, WorldEnvironment):
 		var env_node := WorldEnvironment.new()
 		env_node.name = "DioramaWorldEnvironment"
@@ -150,11 +230,10 @@ func _setup(parent: Node3D, bg_path: String, theme: String) -> void:
 		env.background_color = _theme_sky_color(theme)
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		env.ambient_light_color = _theme_ambient_color(theme)
-		env.ambient_light_energy = 0.85
+		env.ambient_light_energy = 0.88
 		env_node.environment = env
 		add_child(env_node)
 
-	# Add soft warm DirectionalLight3D if missing
 	if not _has_node_of_type(parent, DirectionalLight3D):
 		var sun := DirectionalLight3D.new()
 		sun.name = "DioramaSunLight"
@@ -163,7 +242,6 @@ func _setup(parent: Node3D, bg_path: String, theme: String) -> void:
 		sun.light_energy = 0.95
 		add_child(sun)
 
-	# Theme ambient particles
 	var particles := _make_theme_particles(theme)
 	if particles != null:
 		add_child(particles)
@@ -174,6 +252,20 @@ func _has_node_of_type(root: Node, cls: Variant) -> bool:
 		if is_instance_of(c, cls):
 			return true
 	return false
+
+
+func _theme_skirt_color(theme: String) -> Color:
+	match theme:
+		"beach":
+			return Color(0.86, 0.72, 0.48)
+		"creek":
+			return Color(0.30, 0.56, 0.28)
+		"playground":
+			return Color(0.36, 0.66, 0.28)
+		"backyard":
+			return Color(0.36, 0.66, 0.28)
+		_:
+			return Color(0.72, 0.56, 0.36)
 
 
 func _theme_sky_color(theme: String) -> Color:

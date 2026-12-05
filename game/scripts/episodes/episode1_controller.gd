@@ -11,6 +11,7 @@ const CAMERA_SCRIPT := preload("res://scripts/core/camera_diorama.gd")
 const INTERACTABLE_SCRIPT := preload("res://scripts/core/interactable.gd")
 const PUSHABLE_SCRIPT := preload("res://scripts/core/pushable_object.gd")
 const CHARACTER_VISUAL_SCRIPT := preload("res://scripts/core/character_visual.gd")
+const FAMILY_NPC_SCRIPT := preload("res://scripts/core/family_npc.gd")
 
 enum Stage {
 	FREE_ROAM,
@@ -81,8 +82,10 @@ var _tex_bg_playroom: Texture2D
 var _tex_bg_backyard: Texture2D
 var _in_backyard_sector: bool = false
 var _pickup_burst: CPUParticles3D
-var _bandit_npc: Node3D
-var _chilli_npc: Node3D
+var _bandit_npc: FamilyNPC
+var _chilli_npc: FamilyNPC
+var _bandit_hint_toggle: bool = false
+var _chilli_hint_toggle: bool = false
 
 
 func _ready() -> void:
@@ -181,7 +184,7 @@ func _configure_player_and_camera() -> void:
 	_companion.set("target_player_path", _companion.get_path_to(_player))
 	_camera.set("target_path", _camera.get_path_to(_player))
 	if _camera.has_method("set_room_bounds"):
-		_camera.call("set_room_bounds", Vector3(-18.5, 2.8, 7.2), Vector3(28.5, 11.0, 12.0))
+		_camera.call("set_room_bounds", Vector3(-19.5, 2.2, 7.6), Vector3(31.0, 9.2, 11.2))
 
 
 func _consume_start_mode() -> bool:
@@ -225,19 +228,30 @@ func _start_story_mode() -> void:
 
 
 func _spawn_bedroom_parents() -> void:
-	for entry in [
-		{"name": "BanditNPC", "id": "bandit", "pos": _markers.get("bandit_bedroom", Vector3(-19.5, 0.2, 0.5))},
-		{"name": "ChilliNPC", "id": "chilli", "pos": _markers.get("chilli_bedroom", Vector3(-18.2, 0.2, -0.4))},
-	]:
-		var vis: Node3D = CHARACTER_VISUAL_SCRIPT.new()
-		vis.name = entry["name"]
-		vis.set("character_id", entry["id"])
-		vis.position = entry["pos"]
-		_dynamic_props.add_child(vis)
-		if entry["name"] == "BanditNPC":
-			_bandit_npc = vis
-		elif entry["name"] == "ChilliNPC":
-			_chilli_npc = vis
+	var bandit_banter: Array[Dictionary] = _get_typed_dialogue_array("bandit_banter")
+	var chilli_banter: Array[Dictionary] = _get_typed_dialogue_array("chilli_banter")
+
+	_bandit_npc = FAMILY_NPC_SCRIPT.new()
+	_bandit_npc.name = "BanditNPC"
+	_bandit_npc.character_id = "bandit"
+	_bandit_npc.display_name_pt = "Papai"
+	_bandit_npc.display_name_en = "Dad"
+	_bandit_npc.wander_radius = 2.0
+	_bandit_npc.position = _markers.get("bandit_bedroom", Vector3(-19.5, 0.2, 0.5))
+	_bandit_npc.dialogue_lines = bandit_banter
+	_bandit_npc.hint_provider = Callable(self, "_get_bandit_stage_hint")
+	_dynamic_props.add_child(_bandit_npc)
+
+	_chilli_npc = FAMILY_NPC_SCRIPT.new()
+	_chilli_npc.name = "ChilliNPC"
+	_chilli_npc.character_id = "chilli"
+	_chilli_npc.display_name_pt = "Mamãe"
+	_chilli_npc.display_name_en = "Mum"
+	_chilli_npc.wander_radius = 2.0
+	_chilli_npc.position = _markers.get("chilli_bedroom", Vector3(-18.2, 0.2, -0.4))
+	_chilli_npc.dialogue_lines = chilli_banter
+	_chilli_npc.hint_provider = Callable(self, "_get_chilli_stage_hint")
+	_dynamic_props.add_child(_chilli_npc)
 
 
 func _enter_stage_2_critters() -> void:
@@ -300,6 +314,11 @@ func _on_critter_collected(_by_player: Node, critter_id: String, node: Area3D) -
 	if not lines.is_empty():
 		_play_dialogue_sequence(lines)
 
+	if _collected_critters.size() == 1:
+		# Parents begin strolling into the Playroom & Living Room as the hunt gets going
+		_set_family_room_anchor(_chilli_npc, Vector3(-3.8, 0.2, -1.2))
+		_set_family_room_anchor(_bandit_npc, Vector3(4.2, 0.2, -0.8))
+
 	if _collected_critters.size() >= 5:
 		_enter_stage_3_keepy_playroom()
 
@@ -307,6 +326,9 @@ func _on_critter_collected(_by_player: Node, critter_id: String, node: Area3D) -
 func _enter_stage_3_keepy_playroom() -> void:
 	current_stage = Stage.STAGE_3_KEEPY_PLAYROOM
 	_keepy_hits = 0
+	if is_instance_valid(_bandit_npc):
+		_bandit_npc.set_follow_target(_player, Vector3(-3.0, 0.0, -1.1))
+	_set_family_room_anchor(_chilli_npc, Vector3(-2.6, 0.2, -1.2))
 
 	var lines: Array = []
 	lines.append_array(_get_ep1_dialogue("critters_complete"))
@@ -431,6 +453,10 @@ func _enter_stage_3_keepy_backyard() -> void:
 	_keepy_hits = 0
 	AudioManager.play_sfx("sparkle")
 	_show_actor_emote(_companion, "star", 1.8)
+	if is_instance_valid(_bandit_npc):
+		_bandit_npc.set_follow_target(_player, Vector3(-2.8, 0.0, -1.1))
+	if is_instance_valid(_chilli_npc):
+		_chilli_npc.set_follow_target(_player, Vector3(2.8, 0.0, -1.1))
 	_play_dialogue_sequence(_get_ep1_dialogue("keepy_uppy_backyard"))
 
 	GameState.set_objective(
@@ -470,6 +496,12 @@ func _enter_stage_4_nursery_puzzle() -> void:
 		_story_balloon.queue_free()
 	if is_instance_valid(_balloon_shadow):
 		_balloon_shadow.queue_free()
+
+	if is_instance_valid(_bandit_npc):
+		_bandit_npc.set_follow_target(_player, Vector3(-2.8, 0.0, -0.9))
+	if is_instance_valid(_chilli_npc):
+		_chilli_npc.set_follow_target(null)
+		_set_family_room_anchor(_chilli_npc, Vector3(6.0, 0.2, 0.8))
 
 	_play_dialogue_sequence(_get_ep1_dialogue("nursery_intro"))
 	GameState.set_objective(
@@ -590,6 +622,8 @@ func _on_nursery_reward_collected(_by_player: Node) -> void:
 		_trigger_sparkle_burst(_reward_interactable.global_position + Vector3(0.0, 0.7, 0.0))
 	_show_actor_emote(_player, "star", 2.5)
 	_show_actor_emote(_companion, "star", 2.5)
+	_show_actor_emote(_bandit_npc, "star", 2.5)
+	_show_actor_emote(_chilli_npc, "heart", 2.5)
 
 	GameState.unlock_map_piece("bandit")
 	GameState.unlock_sticker("balloon_red")
@@ -691,6 +725,12 @@ func _start_free_roam_mode() -> void:
 
 	if _camera.has_method("snap_to_target"):
 		_camera.call("snap_to_target")
+
+	_spawn_bedroom_parents()
+	if is_instance_valid(_bandit_npc):
+		_bandit_npc.move_to_anchor(Vector3(4.5, 0.2, -0.6))
+	if is_instance_valid(_chilli_npc):
+		_chilli_npc.move_to_anchor(Vector3(22.5, 0.2, -0.8))
 
 	_spawn_free_roam_collectibles()
 	_play_dialogue_sequence(_get_ep1_dialogue("free_roam_intro"))
@@ -840,6 +880,88 @@ func _get_ep1_dialogue(key: String) -> Array:
 	var ep1: Dictionary = _dialogues.get("episode_1", {})
 	var arr: Variant = ep1.get(key, [])
 	return arr if arr is Array else []
+
+
+func _get_typed_dialogue_array(key: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for entry in _get_ep1_dialogue(key):
+		if entry is Dictionary:
+			out.append(entry)
+	return out
+
+
+func _set_family_room_anchor(npc: FamilyNPC, pos: Vector3) -> void:
+	if not is_instance_valid(npc):
+		return
+	npc.set_follow_target(null)
+	npc.home_position = pos
+	npc._wander_goal = pos
+
+
+func _get_bandit_stage_hint() -> Dictionary:
+	_bandit_hint_toggle = not _bandit_hint_toggle
+	if not _bandit_hint_toggle:
+		return {}
+	match current_stage:
+		Stage.STAGE_2_CRITTERS:
+			return {
+				"speaker": "Bandit",
+				"pt": "Faltam %d bichinhos do Zoológico! Dê uma olhada na Sala de Brincar e na Sala de Estar." % (5 - _collected_critters.size()),
+				"en": "There are %d Zoo critters left! Check the Playroom and Living Room." % (5 - _collected_critters.size()),
+			}
+		Stage.STAGE_3_KEEPY_PLAYROOM, Stage.STAGE_3_KEEPY_BACKYARD:
+			return {
+				"speaker": "Bandit",
+				"pt": "Não deixa o balão vermelho cair! Pula ou aperta Interagir perto dele!",
+				"en": "Don't let the red balloon drop! Jump or press Interact near it!",
+			}
+		Stage.STAGE_4_NURSERY_PUZZLE:
+			return {
+				"speaker": "Bandit",
+				"pt": "Sobe a escada da Sala de Estar! Empurra a caixa listrada e depois o carrinho com Trabalho em equipe!",
+				"en": "Head up the Living Room stairs! Push the stripey box, then push the pram with Teamwork!",
+			}
+		Stage.FREE_ROAM:
+			return {
+				"speaker": "Bandit",
+				"pt": "Explora tudo pela casa e pelo quintal pra achar os %d colecionáveis que faltam!" % _free_roam_remaining,
+				"en": "Explore the house and backyard to find the remaining %d collectibles!" % _free_roam_remaining,
+			}
+		_:
+			return {}
+
+
+func _get_chilli_stage_hint() -> Dictionary:
+	_chilli_hint_toggle = not _chilli_hint_toggle
+	if not _chilli_hint_toggle:
+		return {}
+	match current_stage:
+		Stage.STAGE_2_CRITTERS:
+			return {
+				"speaker": "Chilli",
+				"pt": "O Leão, o Macaco e o Patinho adoram a Sala de Brincar, e o Pinguim e a Aranha foram pra Sala!",
+				"en": "The Lion, Monkey and Duck love the Playroom, while the Penguin and Spider snuck into the Living Room!",
+			}
+		Stage.STAGE_3_KEEPY_PLAYROOM, Stage.STAGE_3_KEEPY_BACKYARD:
+			return {
+				"speaker": "Chilli",
+				"pt": "Uau, que reflexos! Rebatam o balão bem alto, meninas!",
+				"en": "Whoa, great reflexes! Keep that balloon high in the air, girls!",
+			}
+		Stage.STAGE_4_NURSERY_PUZZLE:
+			return {
+				"speaker": "Chilli",
+				"pt": "A Bingo ajuda você a empurrar o carrinho pesado no Quarto do Bebê lá em cima!",
+				"en": "Bingo will help you push the heavy baby pram in the Upstairs Nursery!",
+			}
+		Stage.FREE_ROAM:
+			return {
+				"speaker": "Chilli",
+				"pt": "Toque no Livro de Adesivos no canto inferior esquerdo para ver seus tesouros e chapéus!",
+				"en": "Tap the Sticker Book in the bottom-left to see your treasures and dress-up hats!",
+			}
+		_:
+			return {}
 
 
 func _play_dialogue_sequence(lines: Array, on_done: Callable = Callable()) -> void:

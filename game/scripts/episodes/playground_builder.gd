@@ -17,6 +17,7 @@ var _mat_grass: StandardMaterial3D = null
 var _mat_wood: StandardMaterial3D = null
 var _mat_stone: StandardMaterial3D = null
 var _mat_lava: StandardMaterial3D = null
+var _prop_mat_cache: Dictionary = {}
 
 
 func build_playground() -> Dictionary:
@@ -26,6 +27,7 @@ func build_playground() -> Dictionary:
 	lava_visuals.clear()
 	lava_area = null
 	lava_particles = null
+	_prop_mat_cache.clear()
 
 	_mat_grass = BackdropDiorama.make_textured_floor_material("grass")
 	_mat_wood = BackdropDiorama.make_textured_floor_material("wood")
@@ -33,7 +35,7 @@ func build_playground() -> Dictionary:
 	_mat_lava = BackdropDiorama.make_textured_floor_material("lava")
 
 	_build_environment_lighting()
-	BackdropDiorama.attach(self, "res://assets/art/bg_playground.png", "playground", -8.5)
+	BackdropDiorama.attach(self, "res://assets/art/bg_playground.png", "playground", -4.3)
 	_build_slide_hill_zone()
 	_build_lava_and_climbing_zone()
 	_build_dressup_plaza()
@@ -82,8 +84,8 @@ func _build_slide_hill_zone() -> void:
 
 	# Lush park lawn (x = -24..-8)
 	_add_box(root, "ParkGrassLeft", Vector3(-16.0, -0.25, 0.0), Vector3(16.0, 0.5, 8.6), Color(0.42, 0.78, 0.36), true, _mat_grass)
-	# Back wooden park fence
-	_add_box(root, "BackParkFence", Vector3(-16.0, 0.85, -3.95), Vector3(16.0, 1.7, 0.22), Color(0.76, 0.57, 0.36), true, _mat_wood)
+	# Low decorative park fence rail so painted backdrop shines cleanly above
+	_add_box(root, "BackParkFence", Vector3(-16.0, 0.42, -3.95), Vector3(16.0, 0.84, 0.20), Color(0.76, 0.57, 0.36), true, _mat_wood)
 
 	# Grassy Slide Hill mound layers + walkable climb ramp up to y = 2.8
 	_add_box(root, "HillBase", Vector3(-13.8, 0.65, -0.2), Vector3(7.5, 1.3, 5.2), Color(0.36, 0.72, 0.32), true, _mat_grass)
@@ -209,9 +211,10 @@ func _build_dressup_plaza() -> void:
 	box_root.name = "DressUpBoxProp"
 	box_root.position = Vector3(14.2, 0.24, -1.3)
 	root.add_child(box_root)
-	_add_box(box_root, "ChestBase", Vector3(0.0, 0.36, 0.0), Vector3(1.5, 0.72, 1.0), Color(0.88, 0.34, 0.52), true)
+	var mat_chest := BackdropDiorama.make_painted_prop_material(Color(0.88, 0.34, 0.52), "stripes")
+	_add_box(box_root, "ChestBase", Vector3(0.0, 0.36, 0.0), Vector3(1.5, 0.72, 1.0), Color(0.88, 0.34, 0.52), true, mat_chest)
 	_add_box(box_root, "ChestTrim", Vector3(0.0, 0.66, 0.0), Vector3(1.56, 0.14, 1.06), Color(0.98, 0.82, 0.24), false)
-	var lid := _add_box(box_root, "ChestLid", Vector3(0.0, 0.95, -0.44), Vector3(1.54, 0.16, 0.96), Color(0.78, 0.24, 0.44), false)
+	var lid := _add_box(box_root, "ChestLid", Vector3(0.0, 0.95, -0.44), Vector3(1.54, 0.16, 0.96), Color(0.78, 0.24, 0.44), false, mat_chest)
 	lid.rotation_degrees.x = -58.0
 	_add_sphere(box_root, "CostumeFeather", Vector3(-0.32, 0.82, 0.10), 0.18, Color(0.55, 0.36, 0.88), false)
 	_add_sphere(box_root, "CostumeBow", Vector3(0.28, 0.82, 0.12), 0.16, Color(0.32, 0.78, 0.95), false)
@@ -229,7 +232,7 @@ func _build_castle_fort_zone() -> void:
 
 	# Park grass right side (x = 18..34)
 	_add_box(root, "FortGrass", Vector3(26.0, -0.25, 0.0), Vector3(16.0, 0.5, 8.6), Color(0.42, 0.78, 0.36), true, _mat_grass)
-	_add_box(root, "BackFenceRight", Vector3(25.5, 0.85, -3.95), Vector3(16.0, 1.7, 0.22), Color(0.76, 0.57, 0.36), true, _mat_wood)
+	_add_box(root, "BackFenceRight", Vector3(25.5, 0.42, -3.95), Vector3(16.0, 0.84, 0.20), Color(0.76, 0.57, 0.36), true, _mat_wood)
 
 	# Bridge ramp onto Fort Lower Deck (y = 0 -> 2.1)
 	_build_ramp(root, "FortEntryRamp", Vector3(18.6, 0.0, 0.7), Vector3(22.1, 2.1, 0.7), 2.2, Color(0.74, 0.52, 0.32), 7, _mat_wood)
@@ -257,9 +260,10 @@ func _build_castle_fort_zone() -> void:
 		_add_box(root, "MerlonRight_%s" % str(bz), Vector3(29.88, 4.25, bz), Vector3(0.26, 0.52, 0.65), Color(0.74, 0.52, 0.32), false)
 
 	# Corner Pennant Flag Poles
+	var mat_flag := BackdropDiorama.make_painted_prop_material(Color(0.32, 0.64, 0.94), "stripes")
 	for fpos in [Vector3(25.8, 4.5, -2.2), Vector3(29.8, 4.5, -2.2), Vector3(29.8, 4.5, 2.0)]:
 		_add_cylinder(root, "FlagPole", fpos + Vector3(0.0, 0.75, 0.0), 0.06, 1.5, Color(0.92, 0.90, 0.85), false)
-		_add_box(root, "FlagBanner", fpos + Vector3(0.32, 1.25, 0.0), Vector3(0.64, 0.38, 0.06), Color(0.32, 0.64, 0.94), false)
+		_add_box(root, "FlagBanner", fpos + Vector3(0.32, 1.25, 0.0), Vector3(0.64, 0.38, 0.06), Color(0.32, 0.64, 0.94), false, mat_flag)
 
 	_build_park_tree(root, "FortTreeRight", Vector3(31.8, 0.0, -2.5), 1.1, Color(0.26, 0.65, 0.30))
 
@@ -523,8 +527,9 @@ func _add_invisible_wall(parent: Node3D, node_name: String, pos: Vector3, size: 
 
 
 func _make_toon_material(color: Color) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.85
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	var key := color.to_html()
+	if _prop_mat_cache.has(key):
+		return _prop_mat_cache[key]
+	var mat := BackdropDiorama.make_painted_prop_material(color, "soft")
+	_prop_mat_cache[key] = mat
 	return mat

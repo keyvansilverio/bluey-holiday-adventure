@@ -73,7 +73,7 @@ func _build_environment_lighting() -> void:
 	sun.rotation_degrees = Vector3(-46.0, 26.0, 0.0)
 	add_child(sun)
 
-	var backdrop := BackdropDiorama.attach(self, "res://assets/art/bg_backyard.png", "backyard", -9.5)
+	var backdrop := BackdropDiorama.attach(self, "res://assets/art/bg_backyard.png", "backyard", -4.3)
 	refs["backdrop"] = backdrop
 
 
@@ -91,21 +91,23 @@ func _build_kitchen() -> void:
 			if (ix + iz) % 2 == 0:
 				_add_box(root, "Tile_%d_%d" % [ix, iz], Vector3(-22.5 + ix * 3.0, 0.01, -1.6 + iz * 3.2), Vector3(1.5, 0.02, 1.5), Color(0.84, 0.79, 0.68), false)
 
-	_add_box(root, "BackWall", Vector3(-18.0, 1.7, -3.55), Vector3(12.0, 3.4, 0.25), Color(0.88, 0.95, 0.86), true)
-	_add_box(root, "LeftWall", Vector3(-24.1, 1.7, 0.0), Vector3(0.3, 3.4, 7.2), Color(0.84, 0.92, 0.82), true)
-	_add_wall_divider_with_arch(root, "KitchenArch", -12.0, 0.0, 3.4, Color(0.88, 0.95, 0.86))
+	# Low timber baseboard trim (keeps painted backdrop 100% open & visible!)
+	_add_box(root, "BaseboardBack", Vector3(-18.0, 0.225, -3.55), Vector3(12.0, 0.45, 0.22), Color(0.82, 0.72, 0.56), true, _mat_wood)
+	_add_box(root, "BaseboardLeft", Vector3(-24.05, 0.225, 0.0), Vector3(0.24, 0.45, 7.2), Color(0.82, 0.72, 0.56), true, _mat_wood)
+	_add_wall_divider_with_arch(root, "KitchenArch", -12.0, 0.0, 3.4, Color(0.92, 0.85, 0.72))
 
-	# Fridge & back cabinets
-	_add_box(root, "Fridge", Vector3(-22.4, 1.25, -2.5), Vector3(1.3, 2.5, 1.1), Color(0.95, 0.96, 0.98), true)
+	# Fridge & back cabinets with painted prop materials
+	var fridge_mat := BackdropDiorama.make_painted_prop_material(Color(0.95, 0.96, 0.98), "soft")
+	var cab_mat := BackdropDiorama.make_painted_prop_material(Color(0.96, 0.92, 0.82), "soft")
+	_add_box(root, "Fridge", Vector3(-22.4, 1.25, -2.5), Vector3(1.3, 2.5, 1.1), Color(0.95, 0.96, 0.98), true, fridge_mat)
 	_add_box(root, "FridgeHandle", Vector3(-21.9, 1.45, -1.92), Vector3(0.08, 0.55, 0.08), Color(0.70, 0.74, 0.80), false)
-	_add_box(root, "BackCounter", Vector3(-18.0, 0.48, -2.75), Vector3(5.8, 0.96, 1.1), Color(0.96, 0.92, 0.82), true)
+	_add_box(root, "BackCounter", Vector3(-18.0, 0.48, -2.75), Vector3(5.8, 0.96, 1.1), Color(0.96, 0.92, 0.82), true, cab_mat)
 	_add_box(root, "CounterTop", Vector3(-18.0, 0.98, -2.75), Vector3(5.9, 0.08, 1.2), Color(0.76, 0.56, 0.36), false, _mat_wood)
 
 	# Reachable Kitchen Island with Strawberry Bowl
-	_add_box(root, "KitchenIsland", Vector3(-17.8, 0.36, -0.4), Vector3(2.0, 0.72, 1.25), Color(0.96, 0.92, 0.82), true)
+	_add_box(root, "KitchenIsland", Vector3(-17.8, 0.36, -0.4), Vector3(2.0, 0.72, 1.25), Color(0.96, 0.92, 0.82), true, cab_mat)
 	_add_box(root, "IslandTop", Vector3(-17.8, 0.74, -0.4), Vector3(2.1, 0.08, 1.35), Color(0.78, 0.58, 0.38), false, _mat_wood)
 	_add_box(root, "KitchenTable", Vector3(-14.3, 0.38, 1.4), Vector3(2.0, 0.76, 1.3), Color(0.78, 0.57, 0.36), true, _mat_wood)
-	_add_window(root, "KitchenWindow", Vector3(-17.8, 1.95, -3.4))
 
 	markers["kitchen_center"] = Vector3(-18.0, 0.2, 1.0)
 	markers["strawberries_spawn"] = Vector3(-17.8, 0.88, -0.4)
@@ -118,24 +120,26 @@ func _build_bathroom() -> void:
 
 	room_bounds["bathroom"] = Rect2(-12.0, FLOOR_Z_MIN, 12.0, 7.0)
 
-	# Aqua textured stone-tile floor & soft sky-blue walls
+	# Aqua textured stone-tile floor & low baseboard trim
 	_add_box(root, "Floor", Vector3(-6.0, -0.25, 0.0), Vector3(12.0, 0.5, 7.2), Color(0.84, 0.93, 0.96), true, _mat_stone)
-	_add_box(root, "BackWall", Vector3(-6.0, 1.7, -3.55), Vector3(12.0, 3.4, 0.25), Color(0.78, 0.91, 0.98), true)
-	_add_wall_divider_with_arch(root, "BathroomArch", 0.0, 0.0, 3.4, Color(0.78, 0.91, 0.98))
+	_add_box(root, "BaseboardBack", Vector3(-6.0, 0.225, -3.55), Vector3(12.0, 0.45, 0.22), Color(0.74, 0.86, 0.94), true, _mat_wood)
+	_add_wall_divider_with_arch(root, "BathroomArch", 0.0, 0.0, 3.4, Color(0.84, 0.90, 0.96))
 
-	# Bath rug
-	_add_box(root, "BathRug", Vector3(-7.4, 0.02, 0.2), Vector3(2.4, 0.03, 1.2), Color(0.98, 0.74, 0.82), false)
+	# Bath rug (painted dots!)
+	var rug_mat := BackdropDiorama.make_painted_prop_material(Color(0.98, 0.74, 0.82), "dots")
+	_add_box(root, "BathRug", Vector3(-7.4, 0.02, 0.2), Vector3(2.4, 0.03, 1.2), Color(0.98, 0.74, 0.82), false, rug_mat)
 
 	# Recessed Clawfoot-style Bathtub at (-7.8, 0, -1.8)
+	var tub_mat := BackdropDiorama.make_painted_prop_material(Color(0.98, 0.98, 0.99), "soft")
 	var tub := Node3D.new()
 	tub.name = "Bathtub"
 	tub.position = Vector3(-7.8, 0.0, -1.8)
 	root.add_child(tub)
-	_add_box(tub, "TubFloor", Vector3(0.0, 0.12, 0.0), Vector3(2.8, 0.24, 1.6), Color(0.98, 0.98, 0.99), true)
-	_add_box(tub, "TubWallBack", Vector3(0.0, 0.45, -0.72), Vector3(2.8, 0.78, 0.16), Color(0.98, 0.98, 0.99), true)
-	_add_box(tub, "TubWallFront", Vector3(0.0, 0.45, 0.72), Vector3(2.8, 0.78, 0.16), Color(0.96, 0.97, 0.99), true)
-	_add_box(tub, "TubWallLeft", Vector3(-1.32, 0.45, 0.0), Vector3(0.16, 0.78, 1.6), Color(0.98, 0.98, 0.99), true)
-	_add_box(tub, "TubWallRight", Vector3(1.32, 0.45, 0.0), Vector3(0.16, 0.78, 1.6), Color(0.98, 0.98, 0.99), true)
+	_add_box(tub, "TubFloor", Vector3(0.0, 0.12, 0.0), Vector3(2.8, 0.24, 1.6), Color(0.98, 0.98, 0.99), true, tub_mat)
+	_add_box(tub, "TubWallBack", Vector3(0.0, 0.45, -0.72), Vector3(2.8, 0.78, 0.16), Color(0.98, 0.98, 0.99), true, tub_mat)
+	_add_box(tub, "TubWallFront", Vector3(0.0, 0.45, 0.72), Vector3(2.8, 0.78, 0.16), Color(0.96, 0.97, 0.99), true, tub_mat)
+	_add_box(tub, "TubWallLeft", Vector3(-1.32, 0.45, 0.0), Vector3(0.16, 0.78, 1.6), Color(0.98, 0.98, 0.99), true, tub_mat)
+	_add_box(tub, "TubWallRight", Vector3(1.32, 0.45, 0.0), Vector3(0.16, 0.78, 1.6), Color(0.98, 0.98, 0.99), true, tub_mat)
 	_add_box(tub, "TubRim", Vector3(0.0, 0.86, 0.72), Vector3(2.88, 0.08, 0.24), Color(0.88, 0.94, 0.98), false)
 
 	# Rising Textured Water Mesh inside the tub
@@ -155,10 +159,10 @@ func _build_bathroom() -> void:
 	_add_box(root, "BathTapSpout", Vector3(-6.4, 1.15, -1.8), Vector3(0.36, 0.10, 0.10), Color(0.84, 0.88, 0.92), false)
 	_add_cylinder(root, "BathTapKnob", Vector3(-6.15, 1.24, -1.8), 0.12, 0.08, Color(0.24, 0.64, 0.94), false)
 
-	# Vanity & mirror
-	_add_box(root, "Vanity", Vector3(-2.6, 0.45, -2.75), Vector3(1.8, 0.9, 0.9), Color(0.97, 0.95, 0.90), true)
-	_add_box(root, "Mirror", Vector3(-2.6, 1.65, -3.38), Vector3(1.4, 1.1, 0.08), Color(0.76, 0.92, 0.99), false)
-	_add_window(root, "BathroomWindow", Vector3(-7.8, 2.0, -3.4))
+	# Vanity & mirror (low profile so painted backdrop stays open)
+	var vanity_mat := BackdropDiorama.make_painted_prop_material(Color(0.97, 0.95, 0.90), "soft")
+	_add_box(root, "Vanity", Vector3(-2.6, 0.45, -2.75), Vector3(1.8, 0.9, 0.9), Color(0.97, 0.95, 0.90), true, vanity_mat)
+	_add_box(root, "Mirror", Vector3(-2.6, 1.45, -3.28), Vector3(1.2, 0.85, 0.08), Color(0.76, 0.92, 0.99), false)
 
 	markers["bathroom_center"] = Vector3(-5.0, 0.2, 0.8)
 	markers["bath_stool_spawn"] = Vector3(-2.6, 0.05, -0.4)
@@ -175,22 +179,22 @@ func _build_living_room() -> void:
 
 	room_bounds["living_room"] = Rect2(0.0, FLOOR_Z_MIN, 12.0, 7.0)
 
-	# Textured timber floor & cream/butter walls
+	# Textured timber floor & low baseboard trim
 	_add_box(root, "Floor", Vector3(6.0, -0.25, 0.0), Vector3(12.0, 0.5, 7.2), Color(0.84, 0.67, 0.46), true, _mat_wood)
-	_add_box(root, "BackWall", Vector3(6.0, 1.7, -3.55), Vector3(12.0, 3.4, 0.25), Color(0.98, 0.94, 0.78), true)
-	_add_wall_divider_with_arch(root, "DeckDoorway", 12.0, 0.0, 3.4, Color(0.98, 0.94, 0.78))
+	_add_box(root, "BaseboardBack", Vector3(6.0, 0.225, -3.55), Vector3(12.0, 0.45, 0.22), Color(0.84, 0.74, 0.56), true, _mat_wood)
+	_add_wall_divider_with_arch(root, "DeckDoorway", 12.0, 0.0, 3.4, Color(0.92, 0.86, 0.74))
 
-	# Coral Sofa & Living Rug
-	_add_box(root, "SofaBase", Vector3(2.8, 0.35, -1.8), Vector3(3.0, 0.7, 1.3), Color(0.92, 0.50, 0.34), true)
-	_add_box(root, "SofaBack", Vector3(2.8, 0.90, -2.32), Vector3(3.0, 0.9, 0.32), Color(0.88, 0.45, 0.30), true)
-	_add_cylinder(root, "LivingRug", Vector3(3.2, 0.02, 0.9), 2.0, 0.03, Color(0.95, 0.88, 0.72), false)
+	# Coral Sofa & Living Rug (painted materials!)
+	var sofa_mat := BackdropDiorama.make_painted_prop_material(Color(0.92, 0.50, 0.34), "stripes")
+	var lrug_mat := BackdropDiorama.make_painted_prop_material(Color(0.95, 0.88, 0.72), "dots")
+	_add_box(root, "SofaBase", Vector3(2.8, 0.35, -1.8), Vector3(3.0, 0.7, 1.3), Color(0.92, 0.50, 0.34), true, sofa_mat)
+	_add_box(root, "SofaBack", Vector3(2.8, 0.90, -2.32), Vector3(3.0, 0.9, 0.32), Color(0.88, 0.45, 0.30), true, sofa_mat)
+	_add_cylinder(root, "LivingRug", Vector3(3.2, 0.02, 0.9), 2.0, 0.03, Color(0.95, 0.88, 0.72), false, lrug_mat)
 	_add_box(root, "CoffeeTable", Vector3(3.2, 0.25, 0.9), Vector3(1.4, 0.45, 0.85), Color(0.65, 0.46, 0.28), true, _mat_wood)
 
 	# Bookshelf / TV stand
 	_add_box(root, "MediaStand", Vector3(8.8, 0.38, 2.3), Vector3(2.0, 0.76, 0.8), Color(0.64, 0.45, 0.29), true, _mat_wood)
 	_add_box(root, "TVScreen", Vector3(8.8, 1.05, 2.3), Vector3(1.3, 0.75, 0.12), Color(0.18, 0.22, 0.30), false)
-
-	_add_window(root, "LivingWindow", Vector3(3.2, 1.95, -3.4))
 
 	# Walkable wooden staircase along back wall up to Upstairs Hallway (x = 5.0 -> 11.0, y = 0 -> 3.4)
 	_build_stair_ramp(root, Vector3(5.0, 0.0, -2.0), Vector3(11.0, UPSTAIRS_Y, -2.0), 1.8)
@@ -216,14 +220,13 @@ func _build_upstairs_hallway() -> void:
 	_add_box(root, "UpstairsFloorFront", Vector3(8.5, UPSTAIRS_Y - 0.18, 1.3), Vector3(7.0, 0.36, 4.4), Color(0.88, 0.76, 0.56), true, _mat_wood)
 	_add_box(root, "UpstairsLanding", Vector3(11.4, UPSTAIRS_Y - 0.18, -2.2), Vector3(1.2, 0.36, 2.6), Color(0.88, 0.76, 0.56), true, _mat_wood)
 
-	# Walls & Stairwell Safety Railing
-	_add_box(root, "UpstairsBackWall", Vector3(6.0, UPSTAIRS_Y + 1.6, -3.55), Vector3(12.0, 3.2, 0.25), Color(0.92, 0.90, 0.98), true)
-	_add_box(root, "UpstairsLeftWall", Vector3(0.05, UPSTAIRS_Y + 1.6, 0.0), Vector3(0.3, 3.2, 7.2), Color(0.88, 0.86, 0.96), true)
-	_add_box(root, "UpstairsRightWall", Vector3(11.95, UPSTAIRS_Y + 1.6, 0.0), Vector3(0.3, 3.2, 7.2), Color(0.88, 0.86, 0.96), true)
+	# Low Baseboard Trim & Stairwell Safety Railing (keeps painted backdrop unobstructed)
+	_add_box(root, "UpstairsBaseboard", Vector3(6.0, UPSTAIRS_Y + 0.22, -3.55), Vector3(12.0, 0.44, 0.22), Color(0.88, 0.84, 0.94), true)
 	_add_box(root, "StairRailing", Vector3(8.0, UPSTAIRS_Y + 0.45, -0.95), Vector3(5.8, 0.12, 0.12), Color(0.98, 0.96, 0.92), true)
 
-	# Hallway Rug
-	_add_box(root, "HallwayRug", Vector3(3.2, UPSTAIRS_Y + 0.02, 1.0), Vector3(3.4, 0.03, 1.8), Color(0.96, 0.72, 0.58), false)
+	# Hallway Rug (painted stripes!)
+	var hrug_mat := BackdropDiorama.make_painted_prop_material(Color(0.96, 0.72, 0.58), "stripes")
+	_add_box(root, "HallwayRug", Vector3(3.2, UPSTAIRS_Y + 0.02, 1.0), Vector3(3.4, 0.03, 1.8), Color(0.96, 0.72, 0.58), false, hrug_mat)
 
 	# Upstairs Cupboard (housing the old blue decoy Chattermax!)
 	var cupboard := Node3D.new()
@@ -325,10 +328,10 @@ func _build_backyard() -> void:
 
 	room_bounds["backyard"] = Rect2(17.0, FLOOR_Z_MIN, 17.0, 7.0)
 
-	# Lush textured grass lawn
+	# Lush textured grass lawn & low picket fence rails
 	_add_box(root, "GrassLawn", Vector3(25.5, -0.25, 0.0), Vector3(17.5, 0.5, 8.0), Color(0.41, 0.78, 0.36), true, _mat_grass)
-	_add_box(root, "BackFence", Vector3(25.5, 1.1, -3.8), Vector3(17.5, 2.2, 0.25), Color(0.75, 0.58, 0.39), true, _mat_wood)
-	_add_box(root, "RightFence", Vector3(34.1, 1.1, 0.0), Vector3(0.3, 2.2, 8.0), Color(0.75, 0.58, 0.39), true, _mat_wood)
+	_add_box(root, "BackFence", Vector3(25.5, 0.42, -3.8), Vector3(17.5, 0.84, 0.24), Color(0.75, 0.58, 0.39), true, _mat_wood)
+	_add_box(root, "RightFence", Vector3(34.1, 0.42, 0.0), Vector3(0.28, 0.84, 8.0), Color(0.75, 0.58, 0.39), true, _mat_wood)
 
 	# Poinciana Tree in far right
 	var tree := Node3D.new()
@@ -511,8 +514,9 @@ func _add_wall_divider_with_arch(parent: Node3D, node_name: String, x_pos: float
 	arch.name = node_name
 	arch.position = Vector3(x_pos, y_base, 0.0)
 	parent.add_child(arch)
-	_add_box(arch, "BackPier", Vector3(0.0, height * 0.5, -3.0), Vector3(0.28, height, 1.1), color, true)
-	_add_box(arch, "Header", Vector3(0.0, height - 0.35, 0.0), Vector3(0.28, 0.7, 7.2), color, false)
+	var trim_mat := BackdropDiorama.make_painted_prop_material(color, "soft")
+	_add_box(arch, "BackPillar", Vector3(0.0, height * 0.5, -3.4), Vector3(0.24, height, 0.36), color, true, trim_mat)
+	_add_box(arch, "HeaderBeam", Vector3(0.0, height - 0.18, 0.0), Vector3(0.24, 0.36, 7.2), color, false, trim_mat)
 
 
 func _add_window(parent: Node3D, node_name: String, pos: Vector3) -> void:

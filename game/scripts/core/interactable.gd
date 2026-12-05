@@ -6,8 +6,9 @@ signal player_entered(player: Node)
 signal player_exited(player: Node)
 
 @export var interact_id: String = ""
-@export var prompt_pt: String = "Interagir"
-@export var prompt_en: String = "Interact"
+@export var prompt_pt: String = ""
+@export var prompt_en: String = ""
+@export var action_kind: String = "use" # "talk", "pickup", "push", "use", "play"
 @export var show_objective_arrow: bool = false:
 	set(value):
 		show_objective_arrow = value
@@ -25,6 +26,7 @@ var _bob_time: float = 0.0
 var _arrow_root: Node3D
 var _badge_root: Node3D
 var _badge_label: Label3D
+var _badge_bg: MeshInstance3D
 
 
 func _ready() -> void:
@@ -54,7 +56,7 @@ func _process(delta: float) -> void:
 	if _badge_root != null:
 		_badge_root.visible = enabled and show_prompt_badge and _player_in_range and not auto_pickup
 		if _badge_root.visible:
-			_badge_root.position.y = indicator_height + 0.35 + sin(_bob_time * 1.2) * 0.05
+			_badge_root.position.y = indicator_height + 0.36 + sin(_bob_time * 1.2) * 0.06
 
 
 func interact(by_player: Node) -> void:
@@ -116,6 +118,7 @@ func _build_indicators() -> void:
 	# Floating yellow downward objective arrow
 	_arrow_root = Node3D.new()
 	_arrow_root.position = Vector3(0.0, indicator_height, 0.0)
+	_arrow_root.scale = Vector3.ONE * 0.72
 	_arrow_root.visible = show_objective_arrow
 	add_child(_arrow_root)
 
@@ -142,42 +145,71 @@ func _build_indicators() -> void:
 	tip.material_override = arrow_mat
 	_arrow_root.add_child(tip)
 
-	# Hexagonal blue prompt badge
+	# Compact floating hexagon prompt badge (no wide floating 3D text; HUD shows full prompt)
 	_badge_root = Node3D.new()
-	_badge_root.position = Vector3(0.0, indicator_height + 0.35, 0.15)
+	_badge_root.position = Vector3(0.0, indicator_height + 0.32, 0.18)
 	_badge_root.visible = false
 	add_child(_badge_root)
 
-	var hex := MeshInstance3D.new()
+	_badge_bg = MeshInstance3D.new()
 	var hex_mesh := CylinderMesh.new()
-	hex_mesh.top_radius = 0.30
-	hex_mesh.bottom_radius = 0.30
-	hex_mesh.height = 0.08
+	hex_mesh.top_radius = 0.21
+	hex_mesh.bottom_radius = 0.21
+	hex_mesh.height = 0.07
 	hex_mesh.radial_segments = 6
-	hex.mesh = hex_mesh
-	hex.rotation.x = PI * 0.5
+	_badge_bg.mesh = hex_mesh
+	_badge_bg.rotation.x = PI * 0.5
 	var hex_mat := StandardMaterial3D.new()
 	hex_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	hex_mat.albedo_color = Color(0.16, 0.35, 0.68)
-	hex.material_override = hex_mat
-	_badge_root.add_child(hex)
+	hex_mat.albedo_color = _color_for_action(action_kind)
+	_badge_bg.material_override = hex_mat
+	_badge_root.add_child(_badge_bg)
 
 	_badge_label = Label3D.new()
-	_badge_label.text = "E"
-	_badge_label.font_size = 38
-	_badge_label.outline_size = 8
-	_badge_label.modulate = Color(1.0, 1.0, 1.0)
-	_badge_label.position = Vector3(0.0, 0.0, 0.06)
-	_badge_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_badge_label.text = ""
+	_badge_label.visible = false
 	_badge_root.add_child(_badge_label)
 
 	_refresh_prompt_text("")
 
 
+func _color_for_action(kind: String) -> Color:
+	match kind:
+		"talk":
+			return Color(0.24, 0.58, 0.92)
+		"pickup":
+			return Color(0.96, 0.62, 0.18)
+		"push":
+			return Color(0.86, 0.42, 0.24)
+		"play":
+			return Color(0.92, 0.36, 0.58)
+		_:
+			return Color(0.18, 0.40, 0.76)
+
+
 func _refresh_prompt_text(_lang: String) -> void:
 	if _badge_label == null:
 		return
-	var text := prompt_pt
+	var fallback_pt := "Interagir"
+	var fallback_en := "Interact"
+	match action_kind:
+		"talk":
+			fallback_pt = "Conversar"
+			fallback_en = "Talk"
+		"pickup":
+			fallback_pt = "Pegar"
+			fallback_en = "Pick Up"
+		"push":
+			fallback_pt = "Empurrar"
+			fallback_en = "Push"
+		"play":
+			fallback_pt = "Brincar"
+			fallback_en = "Play"
+	var pt := prompt_pt if not prompt_pt.is_empty() else fallback_pt
+	var en := prompt_en if not prompt_en.is_empty() else fallback_en
+	var text := pt
 	if has_node("/root/GameState"):
-		text = get_node("/root/GameState").tr_text(prompt_pt, prompt_en)
+		text = get_node("/root/GameState").tr_text(pt, en)
 	_badge_label.text = text
+	if _badge_bg != null and _badge_bg.material_override is StandardMaterial3D:
+		(_badge_bg.material_override as StandardMaterial3D).albedo_color = _color_for_action(action_kind)
