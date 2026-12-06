@@ -25,10 +25,12 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]" ruff
+          pip install -e ".[dev]"
       - name: Lint with ruff
         run: ruff check app tests alembic
-      - name: Run pytest
+      - name: Run security test suite
+        run: pytest -v tests/test_security.py
+      - name: Run full pytest suite
         run: pytest -v
 
   api-security:
@@ -46,7 +48,7 @@ jobs:
       - name: Install dependencies and security scanners
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]" bandit pip-audit
+          pip install -e ".[dev]"
       - name: SAST with Bandit
         run: bandit -r app -ll
       - name: Dependency audit with pip-audit
@@ -85,10 +87,28 @@ jobs:
       - name: Validate Docker Compose manifests
         run: |
           cp -n .env.example .env || true
-          docker compose -f infra/compose/docker-compose.yml config -q
+          docker compose --env-file .env.example -f infra/compose/docker-compose.yml config -q
           docker compose --env-file .env.example -f infra/compose/docker-compose.oci.yml config -q
           docker compose --env-file .env.example -f infra/compose/docker-compose.oci-app.yml config -q
           docker compose --env-file .env.example -f infra/compose/docker-compose.oci-data.yml config -q
+
+  mobile-security:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: OWASP MASVS static checks for Godot Android client
+        run: |
+          set -euo pipefail
+          SAVE_SYNC="game/scripts/autoload/save_sync.gd"
+          PRESETS="game/export_presets.cfg"
+          grep -q 'open_encrypted_with_pass' "$SAVE_SYNC"
+          grep -q 'https://' "$SAVE_SYNC"
+          grep -q 'architectures/arm64-v8a=true' "$PRESETS"
+          grep -q 'package/signed=true' "$PRESETS"
+          ! grep -qE 'permissions/(camera|record_audio|access_fine_location|write_external_storage|read_external_storage)=true' "$PRESETS"
+          ! grep -rnE '(print|push_warning|push_error)\([^)]*(access_token|jwt|password|secret|authorization|family_code)' game/scripts/
 
   docker-build-check:
     runs-on: ubuntu-latest

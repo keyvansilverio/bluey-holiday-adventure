@@ -1,8 +1,9 @@
 from pathlib import Path
 
-from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
+
+from alembic import command
 
 
 def test_alembic_upgrade_head_on_sqlite(tmp_path: Path, monkeypatch) -> None:
@@ -36,7 +37,12 @@ def test_save_ignores_unknown_payload_keys_and_allows_hat_unequip(client: TestCl
             "payload": {
                 "language": "pt-BR",
                 "active_character": "bluey",
-                "equipped_hats": {"bluey": "wizard_cone", "bingo": "none", "bandit": "none", "chilli": "none"},
+                "equipped_hats": {
+                    "bluey": "wizard_cone",
+                    "bingo": "none",
+                    "bandit": "none",
+                    "chilli": "none",
+                },
                 "extra_client_field": "ignored-safely",
             },
         },

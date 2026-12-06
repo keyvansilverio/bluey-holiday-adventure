@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Consolidated continuous verification & security audit (Backend, Godot 4, Docker Compose, OCI IaC)
+# Consolidated continuous verification & security audit (AppSec, OWASP API/MASVS, SAST, SCA, IaC)
 # Usage: ./scripts/security-audit.sh [--strict]
 set -uo pipefail
 
@@ -15,14 +15,14 @@ record_pass() {
   local name="$1"
   local detail="${2:-}"
   PASS_COUNT=$((PASS_COUNT + 1))
-  SUMMARY_LINES+=("$(printf '[PASS] %-44s %s' "$name" "$detail")")
+  SUMMARY_LINES+=("$(printf '[PASS] %-46s %s' "$name" "$detail")")
 }
 
 record_fail() {
   local name="$1"
   local detail="${2:-}"
   FAIL_COUNT=$((FAIL_COUNT + 1))
-  SUMMARY_LINES+=("$(printf '[FAIL] %-44s %s' "$name" "$detail")")
+  SUMMARY_LINES+=("$(printf '[FAIL] %-46s %s' "$name" "$detail")")
 }
 
 record_skip() {
@@ -30,10 +30,10 @@ record_skip() {
   local reason="${2:-tool not installed}"
   if [[ "$STRICT_MODE" == "--strict" ]]; then
     FAIL_COUNT=$((FAIL_COUNT + 1))
-    SUMMARY_LINES+=("$(printf '[FAIL] %-44s (strict: %s)' "$name" "$reason")")
+    SUMMARY_LINES+=("$(printf '[FAIL] %-46s (strict: %s)' "$name" "$reason")")
   else
     SKIP_COUNT=$((SKIP_COUNT + 1))
-    SUMMARY_LINES+=("$(printf '[SKIP] %-44s (%s)' "$name" "$reason")")
+    SUMMARY_LINES+=("$(printf '[SKIP] %-46s (%s)' "$name" "$reason")")
   fi
 }
 
@@ -102,23 +102,81 @@ else
   record_skip "Backend SCA (pip-audit)" "install via .venv/bin/pip install pip-audit"
 fi
 
-# 4. Backend Full Test Suite (pytest)
+# 4. Backend Security & Full Test Suites (pytest)
 if PYTEST_BIN="$(resolve_api_bin pytest)"; then
+  if [[ -f "${ROOT_DIR}/services/api/tests/test_security.py" ]]; then
+    run_step "Backend Security Tests (pytest)" "${ROOT_DIR}/services/api" \
+      "$PYTEST_BIN" -v tests/test_security.py
+  else
+    record_fail "Backend Security Tests (pytest)" "tests/test_security.py missing"
+  fi
   run_step "Backend Full Test Suite (pytest)" "${ROOT_DIR}/services/api" \
     "$PYTEST_BIN" -v
 else
   record_skip "Backend Tests (pytest)" "pytest not found"
 fi
 
-# 5. Godot 4 Headless Project Check
+# 5. Godot 4 Headless Project & Security Self-Test
 if GODOT_BIN="$(resolve_godot_bin)"; then
+  if [[ -f "${ROOT_DIR}/game/scripts/core/security_self_test.gd" ]]; then
+    run_step "Godot Security Self-Test" "${ROOT_DIR}" \
+      "$GODOT_BIN" --headless --path "${ROOT_DIR}/game" --script res://scripts/core/security_self_test.gd
+  elif [[ -f "${ROOT_DIR}/game/scripts/tests/security_self_test.gd" ]]; then
+    run_step "Godot Security Self-Test" "${ROOT_DIR}" \
+      "$GODOT_BIN" --headless --path "${ROOT_DIR}/game" --script res://scripts/tests/security_self_test.gd
+  else
+    record_skip "Godot Security Self-Test" "security_self_test.gd not present"
+  fi
   run_step "Godot 4 Headless Check" "${ROOT_DIR}" \
     "$GODOT_BIN" --headless --path "${ROOT_DIR}/game" --quit
 else
   record_skip "Godot 4 Headless Check" "Godot binary not found"
 fi
 
-# 6. Terraform Formatting & Validation (OCI Always Free)
+# 6. OWASP MASVS Static Mobile Checks (Godot Android)
+echo ""
+echo "========================================================================"
+echo "==> OWASP MASVS Static Mobile Checks"
+echo "========================================================================"
+SAVE_SYNC_FILE="${ROOT_DIR}/game/scripts/autoload/save_sync.gd"
+EXPORT_PRESETS_FILE="${ROOT_DIR}/game/export_presets.cfg"
+
+if [[ -f "$SAVE_SYNC_FILE" ]] && grep -q 'open_encrypted_with_pass' "$SAVE_SYNC_FILE"; then
+  echo "[OK] MASVS-STORAGE-1: local save/cloud metadata encrypted via open_encrypted_with_pass"
+  record_pass "MASVS-STORAGE-1 (Encrypted save storage)"
+else
+  echo "[ERROR] MASVS-STORAGE-1: open_encrypted_with_pass missing in save_sync.gd"
+  record_fail "MASVS-STORAGE-1 (Encrypted save storage)"
+fi
+
+if [[ -f "$SAVE_SYNC_FILE" ]] && grep -q 'https://' "$SAVE_SYNC_FILE" && grep -qE '(localhost|127\.0\.0\.1)' "$SAVE_SYNC_FILE"; then
+  echo "[OK] MASVS-NETWORK-1: backend URL validator enforces HTTPS (with loopback dev allowance)"
+  record_pass "MASVS-NETWORK-1 (HTTPS URL validation)"
+else
+  echo "[ERROR] MASVS-NETWORK-1: HTTPS backend URL validation missing in save_sync.gd"
+  record_fail "MASVS-NETWORK-1 (HTTPS URL validation)"
+fi
+
+if [[ -f "$EXPORT_PRESETS_FILE" ]] \
+  && grep -q 'architectures/arm64-v8a=true' "$EXPORT_PRESETS_FILE" \
+  && grep -q 'package/signed=true' "$EXPORT_PRESETS_FILE" \
+  && ! grep -qE 'permissions/(camera|record_audio|access_fine_location|write_external_storage|read_external_storage)=true' "$EXPORT_PRESETS_FILE"; then
+  echo "[OK] MASVS-PLATFORM-1: Android preset signed arm64-v8a with least-privilege permissions"
+  record_pass "MASVS-PLATFORM-1 (Android least-privilege)"
+else
+  echo "[ERROR] MASVS-PLATFORM-1: export_presets.cfg missing arm64-v8a/signed or has excess permissions"
+  record_fail "MASVS-PLATFORM-1 (Android least-privilege)"
+fi
+
+if grep -rnE '(print|push_warning|push_error)\([^)]*(access_token|jwt|password|secret|authorization|family_code)' "${ROOT_DIR}/game/scripts" >/dev/null 2>&1; then
+  echo "[ERROR] MASVS-CODE-2: possible token/secret logging detected in game/scripts"
+  record_fail "MASVS-CODE-2 (No secret logs in GDScript)"
+else
+  echo "[OK] MASVS-CODE-2: zero token/secret logs detected in game/scripts"
+  record_pass "MASVS-CODE-2 (No secret logs in GDScript)"
+fi
+
+# 7. Terraform Formatting & Validation (OCI Always Free)
 if command -v terraform >/dev/null 2>&1; then
   run_step "Terraform Format Check" "${ROOT_DIR}" \
     terraform -chdir=infra/oci/terraform fmt -check
@@ -128,7 +186,7 @@ else
   record_skip "Terraform Format & Validate" "terraform not installed"
 fi
 
-# 7. Docker Compose Manifest Validation
+# 8. Docker Compose Manifest Validation
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
   run_step "Docker Compose Config (all 4 stacks)" "${ROOT_DIR}" \
     bash -c '
@@ -142,7 +200,7 @@ else
   record_skip "Docker Compose Config" "docker compose not installed"
 fi
 
-# 8. Git Hygiene (Sensitive files not tracked)
+# 9. Git Hygiene (Sensitive files not tracked)
 echo ""
 echo "========================================================================"
 echo "==> Git Secrets & Sensitive Files Hygiene"
@@ -157,7 +215,7 @@ else
   record_fail "Git Hygiene (No tracked secrets/tfstate)"
 fi
 
-# 9. IaC SAST (Checkov) - when installed
+# 10. IaC SAST (Checkov)
 if command -v checkov >/dev/null 2>&1; then
   run_step "IaC SAST (checkov infra)" "${ROOT_DIR}" \
     checkov -d infra --skip-path terraform.tfvars --compact --quiet
@@ -167,7 +225,7 @@ else
   record_skip "IaC SAST (checkov)" "checkov not installed"
 fi
 
-# 10. IaC & Repo Scan (Trivy) - when installed
+# 11. IaC & Repo Scan (Trivy)
 if command -v trivy >/dev/null 2>&1; then
   run_step "IaC Scan (trivy config infra)" "${ROOT_DIR}" \
     trivy config infra --exit-code 1 --severity HIGH,CRITICAL

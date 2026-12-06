@@ -1,4 +1,4 @@
-from datetime import timezone
+from datetime import UTC
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
@@ -15,8 +15,8 @@ router = APIRouter(prefix="/v1/saves", tags=["saves"])
 
 def _format_timestamp(dt) -> str:
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc).isoformat()
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC).isoformat()
 
 
 def _get_or_create_save(db: Session, profile_id: str, lock: bool = False) -> SaveState:

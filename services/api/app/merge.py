@@ -15,10 +15,7 @@ def _union_ordered(existing: list[str], incoming: list[str]) -> list[str]:
 def _max_dict(existing: dict[str, int], incoming: dict[str, int]) -> dict[str, int]:
     """Take element-wise max() across keys, clamping negative inputs to 0."""
     all_keys = sorted(set(existing.keys()) | set(incoming.keys()))
-    return {
-        key: max(0, int(existing.get(key, 0)), int(incoming.get(key, 0)))
-        for key in all_keys
-    }
+    return {key: max(0, int(existing.get(key, 0)), int(incoming.get(key, 0))) for key in all_keys}
 
 
 def merge_save_payloads(server: SavePayload, incoming: SavePayload) -> SavePayload:

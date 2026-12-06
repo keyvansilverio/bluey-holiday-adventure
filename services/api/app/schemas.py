@@ -1,6 +1,11 @@
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+SafeIdentifier = Annotated[str, Field(min_length=1, max_length=64)]
+NonNegativeScore = Annotated[int, Field(ge=0, le=1_000_000)]
+DeviceIdStr = Annotated[str, Field(min_length=3, max_length=128, pattern=r"^[A-Za-z0-9._:-]{3,128}$")]
+FamilyCodeStr = Annotated[str, Field(min_length=4, max_length=32, pattern=r"^[A-Za-z0-9-]{4,32}$")]
 
 
 def _default_hats() -> dict[str, str]:
@@ -26,14 +31,24 @@ class HealthResponse(BaseModel):
 
 
 class GuestAuthRequest(BaseModel):
-    device_id: str = Field(..., min_length=1, max_length=128)
-    platform: str = Field(default="android", min_length=1, max_length=32)
+    device_id: DeviceIdStr
+    platform: Literal["android", "ios", "desktop"] = "android"
+
+    @field_validator("device_id", mode="before")
+    @classmethod
+    def _strip_device_id(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
 
 
 class PairAuthRequest(BaseModel):
-    device_id: str = Field(..., min_length=1, max_length=128)
-    family_code: str = Field(..., min_length=3, max_length=32)
-    platform: str = Field(default="android", min_length=1, max_length=32)
+    device_id: DeviceIdStr
+    family_code: FamilyCodeStr
+    platform: Literal["android", "ios", "desktop"] = "android"
+
+    @field_validator("device_id", "family_code", mode="before")
+    @classmethod
+    def _strip_identifiers(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
 
 
 class AuthResponse(BaseModel):
@@ -43,24 +58,28 @@ class AuthResponse(BaseModel):
 
 
 class SavePayload(BaseModel):
-    """Cloud save structure matching Godot GameState.to_save_dict()."""
+    """Cloud save structure matching Godot GameState.to_save_dict() with bounded fields."""
 
     model_config = ConfigDict(extra="ignore")
 
     language: Literal["pt-BR", "en-US"] = "pt-BR"
-    active_character: str = "bluey"
-    equipped_hats: dict[str, str] = Field(default_factory=_default_hats)
-    unlocked_locations: list[str] = Field(default_factory=lambda: ["heeler_house", "backyard"])
-    map_pieces: list[str] = Field(default_factory=list)
-    completed_episodes: list[str] = Field(default_factory=list)
-    unlocked_minigames: list[str] = Field(default_factory=list)
-    collectibles: dict[str, int] = Field(default_factory=dict)
-    unlocked_stickers: list[str] = Field(default_factory=list)
-    minigame_high_scores: dict[str, int] = Field(default_factory=_default_minigame_scores)
+    active_character: SafeIdentifier = "bluey"
+    equipped_hats: dict[SafeIdentifier, SafeIdentifier] = Field(default_factory=_default_hats, max_length=64)
+    unlocked_locations: list[SafeIdentifier] = Field(
+        default_factory=lambda: ["heeler_house", "backyard"], max_length=64
+    )
+    map_pieces: list[SafeIdentifier] = Field(default_factory=list, max_length=64)
+    completed_episodes: list[SafeIdentifier] = Field(default_factory=list, max_length=64)
+    unlocked_minigames: list[SafeIdentifier] = Field(default_factory=list, max_length=64)
+    collectibles: dict[SafeIdentifier, NonNegativeScore] = Field(default_factory=dict, max_length=64)
+    unlocked_stickers: list[SafeIdentifier] = Field(default_factory=list, max_length=128)
+    minigame_high_scores: dict[SafeIdentifier, NonNegativeScore] = Field(
+        default_factory=_default_minigame_scores, max_length=64
+    )
 
 
 class SaveUpdateRequest(BaseModel):
-    base_version: int = Field(default=0, ge=0)
+    base_version: int = Field(default=0, ge=0, le=10_000_000)
     payload: SavePayload
 
 

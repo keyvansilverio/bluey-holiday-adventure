@@ -1,11 +1,16 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import DeviceLink, FamilyProfile, SaveState, default_save_payload_dict, utc_now
 from app.schemas import AuthResponse, GuestAuthRequest, PairAuthRequest
-from app.security import create_access_token, generate_family_code, normalize_family_code
+from app.security import (
+    create_access_token,
+    generate_family_code,
+    get_current_profile,
+    normalize_family_code,
+)
 
 router = APIRouter(prefix="/v1/auth", tags=["auth"])
 
@@ -65,9 +70,7 @@ def auth_guest(body: GuestAuthRequest, db: Session = Depends(get_db)) -> AuthRes
 def auth_pair(body: PairAuthRequest, db: Session = Depends(get_db)) -> AuthResponse:
     """Link a device_id to an existing FamilyProfile using its shareable family_code."""
     normalized_code = normalize_family_code(body.family_code)
-    target_profile = db.scalar(
-        select(FamilyProfile).where(FamilyProfile.family_code == normalized_code)
-    )
+    target_profile = db.scalar(select(FamilyProfile).where(FamilyProfile.family_code == normalized_code))
     if target_profile is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -94,3 +97,17 @@ def auth_pair(body: PairAuthRequest, db: Session = Depends(get_db)) -> AuthRespo
         profile_id=target_profile.id,
         family_code=target_profile.family_code,
     )
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+def delete_my_account(
+    profile: FamilyProfile = Depends(get_current_profile),
+    db: Session = Depends(get_db),
+) -> Response:
+    """LGPD erasure: delete all linked devices, cloud save state, and family profile."""
+    profile_id = profile.id
+    db.execute(delete(DeviceLink).where(DeviceLink.profile_id == profile_id))
+    db.execute(delete(SaveState).where(SaveState.profile_id == profile_id))
+    db.execute(delete(FamilyProfile).where(FamilyProfile.id == profile_id))
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -124,22 +124,46 @@ def get_catalog() -> CatalogResponse:
             CollectibleTypeItem(id="popsicles", name_pt="Picolés", name_en="Popsicles"),
         ],
         stickers=[
-            StickerCatalogItem(id="balloon_red", name_pt="Balão Vermelho", name_en="Red Balloon", category="ep1"),
+            StickerCatalogItem(
+                id="balloon_red", name_pt="Balão Vermelho", name_en="Red Balloon", category="ep1"
+            ),
             StickerCatalogItem(id="unicorn", name_pt="Unicórnio", name_en="Unicorn", category="top_border"),
-            StickerCatalogItem(id="duck_rubber", name_pt="Patinho de Borracha", name_en="Rubber Ducky", category="ep1"),
-            StickerCatalogItem(id="lion_zoo", name_pt="Leão de Pelúcia", name_en="Plush Lion", category="ep1"),
+            StickerCatalogItem(
+                id="duck_rubber", name_pt="Patinho de Borracha", name_en="Rubber Ducky", category="ep1"
+            ),
+            StickerCatalogItem(
+                id="lion_zoo", name_pt="Leão de Pelúcia", name_en="Plush Lion", category="ep1"
+            ),
             StickerCatalogItem(id="penguin_zoo", name_pt="Pinguim", name_en="Penguin", category="ep1"),
             StickerCatalogItem(id="monkey_zoo", name_pt="Macaquinho", name_en="Monkey", category="ep1"),
-            StickerCatalogItem(id="spider_zoo", name_pt="Aranha Peluda", name_en="Fuzzy Spider", category="ep1"),
-            StickerCatalogItem(id="bandit_80s", name_pt="Bandit Anos 80", name_en="80s Bandit", category="ep1"),
-            StickerCatalogItem(id="watermelon_rug", name_pt="Tapete Melancia", name_en="Watermelon Rug", category="house"),
-            StickerCatalogItem(id="poinciana_tree", name_pt="Árvore Poinciana", name_en="Poinciana Tree", category="backyard"),
-            StickerCatalogItem(id="fluffy_bunny", name_pt="Coelhinho Floppy", name_en="Floppy Bunny", category="top_border"),
+            StickerCatalogItem(
+                id="spider_zoo", name_pt="Aranha Peluda", name_en="Fuzzy Spider", category="ep1"
+            ),
+            StickerCatalogItem(
+                id="bandit_80s", name_pt="Bandit Anos 80", name_en="80s Bandit", category="ep1"
+            ),
+            StickerCatalogItem(
+                id="watermelon_rug", name_pt="Tapete Melancia", name_en="Watermelon Rug", category="house"
+            ),
+            StickerCatalogItem(
+                id="poinciana_tree", name_pt="Árvore Poinciana", name_en="Poinciana Tree", category="backyard"
+            ),
+            StickerCatalogItem(
+                id="fluffy_bunny", name_pt="Coelhinho Floppy", name_en="Floppy Bunny", category="top_border"
+            ),
             StickerCatalogItem(id="chattermax", name_pt="Chattermax", name_en="Chattermax", category="ep3"),
-            StickerCatalogItem(id="magic_xylophone", name_pt="Xilofone Mágico", name_en="Magic Xylophone", category="ep4"),
-            StickerCatalogItem(id="sand_castle", name_pt="Castelo de Areia", name_en="Sand Castle", category="beach"),
-            StickerCatalogItem(id="bluey_happy", name_pt="Bluey Feliz", name_en="Happy Bluey", category="family"),
-            StickerCatalogItem(id="bingo_happy", name_pt="Bingo Feliz", name_en="Happy Bingo", category="family"),
+            StickerCatalogItem(
+                id="magic_xylophone", name_pt="Xilofone Mágico", name_en="Magic Xylophone", category="ep4"
+            ),
+            StickerCatalogItem(
+                id="sand_castle", name_pt="Castelo de Areia", name_en="Sand Castle", category="beach"
+            ),
+            StickerCatalogItem(
+                id="bluey_happy", name_pt="Bluey Feliz", name_en="Happy Bluey", category="family"
+            ),
+            StickerCatalogItem(
+                id="bingo_happy", name_pt="Bingo Feliz", name_en="Happy Bingo", category="family"
+            ),
         ],
         hats=[
             HatCatalogItem(id="none", name_pt="Sem Chapéu", name_en="No Hat"),

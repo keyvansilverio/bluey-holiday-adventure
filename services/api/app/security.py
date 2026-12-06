@@ -1,14 +1,16 @@
-from datetime import datetime, timedelta, timezone
 import secrets
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
+import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-import jwt
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import get_db
-from app.models import FamilyProfile
+from app.models import DeviceLink, FamilyProfile
 
 # Ambiguity-free uppercase alphabet for child/parent readable codes like BLUEY-7K2M
 _CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
@@ -26,28 +28,41 @@ def normalize_family_code(code: str) -> str:
     return code.strip().upper()
 
 
-def create_access_token(profile_id: str, device_id: str) -> str:
-    """Create a signed HS256 JWT containing profile_id and device_id claims."""
+def create_access_token(
+    profile_id: str,
+    device_id: str,
+    expires_delta: timedelta | None = None,
+) -> str:
+    """Create a signed HS256/384/512 JWT with standard claims (iss, aud, jti, iat, nbf, exp)."""
     settings = get_settings()
-    now = datetime.now(timezone.utc)
-    payload = {
+    now = datetime.now(UTC)
+    exp = now + (expires_delta or timedelta(minutes=settings.jwt_expire_minutes))
+    payload: dict[str, Any] = {
         "sub": profile_id,
         "device_id": device_id,
+        "iss": settings.jwt_issuer,
+        "aud": settings.jwt_audience,
+        "jti": str(uuid.uuid4()),
         "iat": int(now.timestamp()),
-        "exp": int((now + timedelta(minutes=settings.jwt_expire_minutes)).timestamp()),
+        "nbf": int(now.timestamp()),
+        "exp": int(exp.timestamp()),
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
 
-def decode_access_token(token: str) -> dict:
-    """Decode and validate a signed JWT token."""
+def decode_access_token(token: str) -> dict[str, Any]:
+    """Decode and strictly validate JWT signature, algorithm, iss, aud, and expiration."""
     settings = get_settings()
     try:
         return jwt.decode(
             token,
             settings.jwt_secret_key,
             algorithms=[settings.jwt_algorithm],
-            options={"require": ["sub", "exp"]},
+            issuer=settings.jwt_issuer,
+            audience=settings.jwt_audience,
+            options={
+                "require": ["sub", "device_id", "iss", "aud", "jti", "iat", "nbf", "exp"],
+            },
         )
     except jwt.PyJWTError as exc:
         raise HTTPException(
@@ -61,7 +76,7 @@ def get_current_profile(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
     db: Session = Depends(get_db),
 ) -> FamilyProfile:
-    """FastAPI dependency returning the authenticated FamilyProfile."""
+    """FastAPI dependency returning the authenticated FamilyProfile and verifying device link."""
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -70,11 +85,20 @@ def get_current_profile(
         )
     claims = decode_access_token(credentials.credentials)
     profile_id = claims.get("sub")
-    profile = db.get(FamilyProfile, profile_id)
-    if profile is None:
+    device_id = claims.get("device_id")
+    if not isinstance(profile_id, str) or not isinstance(device_id, str):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Profile not found",
+            detail="Invalid token claims",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    profile = db.get(FamilyProfile, profile_id)
+    device = db.get(DeviceLink, device_id)
+    if profile is None or device is None or device.profile_id != profile.id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Profile or device authorization revoked",
             headers={"WWW-Authenticate": "Bearer"},
         )
     return profile
