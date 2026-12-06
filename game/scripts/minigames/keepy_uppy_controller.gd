@@ -2,8 +2,12 @@ extends Node3D
 
 const BalloonActorScript := preload("res://scripts/minigames/balloon_actor.gd")
 const BackdropDioramaScript := preload("res://scripts/core/backdrop_diorama.gd")
-const ARENA_MIN := Vector3(-6.0, 0.48, -3.0)
-const ARENA_MAX := Vector3(6.0, 5.8, 3.0)
+const FamilyNPCScript := preload("res://scripts/core/family_npc.gd")
+const SpringPad3DScript := preload("res://scripts/core/spring_pad_3d.gd")
+const WonderStarScript := preload("res://scripts/core/wonder_star.gd")
+
+const ARENA_MIN := Vector3(-5.8, 0.48, 0.0)
+const ARENA_MAX := Vector3(5.8, 6.2, 0.0)
 const BACKYARD_STREAK_THRESHOLD := 5
 const RESET_DELAY := 1.55
 
@@ -14,13 +18,13 @@ var manual_arena_locked: bool = false
 
 var _round_ending: bool = false
 var _reset_timer: float = 0.0
-var _companion_save_cooldown: float = 0.0
 var _milestone_backyard_done: bool = false
 var _milestone_ten_done: bool = false
 
 var _balloon: BalloonActorScript
 var _player: Node3D
-var _companion: Node3D
+var _cheer_npcs: Array[Node3D] = []
+var _bonus_stars: Array[Node3D] = []
 var _camera: Camera3D
 var _env: WorldEnvironment
 var _sun_light: DirectionalLight3D
@@ -42,6 +46,7 @@ func _ready() -> void:
 	_setup_lighting_and_camera()
 	_build_arenas()
 	_build_arena_walls()
+	_build_spring_pads()
 	_spawn_characters()
 	_spawn_balloon()
 	_load_shared_hud()
@@ -100,12 +105,13 @@ func _setup_lighting_and_camera() -> void:
 		_camera = Camera3D.new()
 
 	_camera.name = "DioramaCamera"
-	_camera.position = Vector3(0.0, 3.2, 9.6)
+	_camera.fov = 39.0
+	_camera.position = Vector3(0.0, 2.8, 10.2)
 	_camera.current = true
 	if _camera.has_method("set_room_bounds"):
-		_camera.set("offset", Vector3(0.0, 3.2, 9.6))
-		_camera.set("pitch_degrees", -13.0)
-		_camera.call("set_room_bounds", Vector3(-1.8, 2.8, 8.8), Vector3(1.8, 4.6, 10.6))
+		_camera.set("offset", Vector3(0.0, 2.8, 10.2))
+		_camera.set("pitch_degrees", -10.5)
+		_camera.call("set_room_bounds", Vector3(-1.4, 2.4, 9.4), Vector3(1.4, 4.4, 10.8))
 	add_child(_camera)
 	if _camera.has_method("snap_to_target"):
 		_camera.call("snap_to_target")
@@ -238,6 +244,16 @@ func _build_arena_walls() -> void:
 	_add_collision_box(static_body, Vector3(0.6, 5.0, 12.0), Vector3(6.45, 2.5, 0.0))
 
 
+func _build_spring_pads() -> void:
+	for x_pos in [-4.75, 4.75]:
+		var pad := SpringPad3DScript.new()
+		pad.name = "SpringPad_%s" % ("Left" if x_pos < 0.0 else "Right")
+		pad.position = Vector3(x_pos, 0.0, 0.0)
+		pad.launch_power = 15.2
+		pad.pad_color = Color(0.96, 0.30, 0.28) if x_pos < 0.0 else Color(0.24, 0.66, 0.94)
+		add_child(pad)
+
+
 func _spawn_characters() -> void:
 	var active_id := String(GameState.active_character)
 	if active_id.is_empty():
@@ -253,31 +269,80 @@ func _spawn_characters() -> void:
 		_player = CharacterBody3D.new()
 
 	_player.name = "Player"
-	_player.position = Vector3(-1.3, 0.1, 0.4)
+	_player.position = Vector3(-1.2, 0.1, 0.0)
 	_player.set("character_id", active_id)
-	_player.set("bounds_min", Vector3(-6.0, -1.0, -3.1))
-	_player.set("bounds_max", Vector3(6.0, 10.0, 3.1))
+	_player.set("side_scroll_2d", true)
+	_player.set("bounds_min", Vector3(-6.0, -1.0, 0.0))
+	_player.set("bounds_max", Vector3(6.0, 14.0, 0.0))
 	add_child(_player)
 
 	if _camera != null and _camera.has_method("snap_to_target"):
 		_camera.set("target_path", _player.get_path())
 		_camera.call("snap_to_target")
 
-	var companion_id := "bingo" if active_id != "bingo" else "bluey"
-	var comp_script_path := "res://scripts/core/companion_ai.gd"
-	if ResourceLoader.exists(comp_script_path):
-		var cs := load(comp_script_path)
-		if cs != null:
-			_companion = CharacterBody3D.new()
-			_companion.set_script(cs)
-	if _companion == null:
-		_companion = CharacterBody3D.new()
+	_rebuild_cheering_family(active_id)
 
-	_companion.name = "Companion"
-	_companion.position = Vector3(1.6, 0.1, -0.3)
-	_companion.set("character_id", companion_id)
-	_companion.set("target_player_path", _player.get_path())
-	add_child(_companion)
+
+func _rebuild_cheering_family(active_id: String) -> void:
+	for npc in _cheer_npcs:
+		if is_instance_valid(npc):
+			npc.queue_free()
+	_cheer_npcs.clear()
+
+	var family_meta := {
+		"bandit": {
+			"pt": "Papai", "en": "Dad",
+			"lines": [
+				{"speaker_pt": "Papai", "speaker_en": "Dad", "pt": "Não deixa o balão cair! Vai com o giro no ar!", "en": "Don't let it touch the ground! Use your mid-air twirl!"},
+				{"speaker_pt": "Papai", "speaker_en": "Dad", "pt": "Uhuu! Essa jogada foi incrível!", "en": "Woohoo! What a save!"},
+			]
+		},
+		"chilli": {
+			"pt": "Mamãe", "en": "Mum",
+			"lines": [
+				{"speaker_pt": "Mamãe", "speaker_en": "Mum", "pt": "Use as almofadas elásticas nos cantos para alcançar alto!", "en": "Use the bouncy spring pads on the sides to reach high!"},
+				{"speaker_pt": "Mamãe", "speaker_en": "Mum", "pt": "Continue assim! Vamos bater o recorde!", "en": "Keep it going! Let's beat the high score!"},
+			]
+		},
+		"bingo": {
+			"pt": "Bingo", "en": "Bingo",
+			"lines": [
+				{"speaker_pt": "Bingo", "speaker_en": "Bingo", "pt": "Oba! Mantenha o balão vermelho no ar!", "en": "Hooray! Keep the red balloon up!"},
+				{"speaker_pt": "Bingo", "speaker_en": "Bingo", "pt": "Com 5 toques a gente vai pro quintal!", "en": "5 hits takes us out to the backyard!"},
+			]
+		},
+		"bluey": {
+			"pt": "Bluey", "en": "Bluey",
+			"lines": [
+				{"speaker_pt": "Bluey", "speaker_en": "Bluey", "pt": "É hora do Keepy Uppy! Pule para rebater!", "en": "Keepy Uppy time! Jump to bop it!"},
+				{"speaker_pt": "Bluey", "speaker_en": "Bluey", "pt": "Cada combo traz estrelas douradas!", "en": "Combos spawn golden stars!"},
+			]
+		},
+	}
+
+	var slots := [-3.3, 0.0, 3.3]
+	var slot_idx := 0
+	for cid in ["bandit", "chilli", "bingo", "bluey"]:
+		if cid == active_id or slot_idx >= slots.size():
+			continue
+		var meta: Dictionary = family_meta[cid]
+		var npc := FamilyNPCScript.new()
+		npc.name = "CheerNPC_%s" % cid
+		npc.character_id = cid
+		npc.display_name_pt = String(meta["pt"])
+		npc.display_name_en = String(meta["en"])
+		var pos := Vector3(slots[slot_idx], 0.05, -1.55)
+		npc.position = pos
+		npc.home_position = pos
+		npc.wander_radius = 0.45
+		npc.move_speed = 1.6
+		var lines: Array[Dictionary] = []
+		for l in meta["lines"]:
+			lines.append(l)
+		npc.dialogue_lines = lines
+		add_child(npc)
+		_cheer_npcs.append(npc)
+		slot_idx += 1
 
 
 func _spawn_balloon() -> void:
@@ -285,7 +350,7 @@ func _spawn_balloon() -> void:
 	_balloon.name = "RedBalloon"
 	add_child(_balloon)
 	_balloon.set_arena_bounds(ARENA_MIN, ARENA_MAX)
-	_balloon.reset_balloon(Vector3(0.0, 2.05, 0.2), false)
+	_balloon.reset_balloon(Vector3(0.0, 2.2, 0.0), false)
 
 
 func _load_shared_hud() -> void:
@@ -405,12 +470,14 @@ func _connect_signals() -> void:
 		_balloon.touched_ground.connect(_on_balloon_touched_ground)
 		_balloon.bopped.connect(_on_balloon_bopped)
 	GameState.language_changed.connect(_on_language_changed)
+	GameState.active_character_changed.connect(_on_active_character_changed)
+
+
+func _on_active_character_changed(new_id: String) -> void:
+	_rebuild_cheering_family(new_id)
 
 
 func _physics_process(delta: float) -> void:
-	if _companion_save_cooldown > 0.0:
-		_companion_save_cooldown = maxf(_companion_save_cooldown - delta, 0.0)
-
 	if _round_ending:
 		_reset_timer -= delta
 		if _reset_timer <= 0.0:
@@ -421,7 +488,6 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_check_player_bop()
-	_update_companion_assist(delta)
 
 
 func _check_player_bop() -> void:
@@ -430,7 +496,7 @@ func _check_player_bop() -> void:
 
 	var p_pos := _player.global_position
 	var b_pos := _balloon.global_position
-	var horiz_dist := Vector2(b_pos.x - p_pos.x, b_pos.z - p_pos.z).length()
+	var horiz_dist := absf(b_pos.x - p_pos.x)
 	var vert_diff := b_pos.y - p_pos.y
 
 	var body_overlap := false
@@ -439,60 +505,41 @@ func _check_player_bop() -> void:
 			body_overlap = true
 			break
 
-	var player_airborne := p_pos.y > 0.22
+	var player_airborne := p_pos.y > 0.20
 	if _player is CharacterBody3D:
 		player_airborne = player_airborne or (_player as CharacterBody3D).velocity.y > 0.25
 
 	var interact_pressed := Input.is_action_just_pressed("interact")
-	var close_jump_hit := (body_overlap or (horiz_dist < 1.15 and vert_diff > 0.0 and vert_diff < 1.65)) and player_airborne
-	var close_interact_hit := interact_pressed and horiz_dist < 2.1 and vert_diff > -0.2 and vert_diff < 2.65
-	var first_serve_bump := (not _balloon.active) and horiz_dist < 1.15 and vert_diff < 2.25 and (player_airborne or interact_pressed)
+	var close_jump_hit := (body_overlap or (horiz_dist < 1.18 and vert_diff > -0.15 and vert_diff < 1.75)) and player_airborne
+	var close_interact_hit := interact_pressed and horiz_dist < 2.05 and vert_diff > -0.25 and vert_diff < 2.65
+	var first_serve_bump := (not _balloon.active) and horiz_dist < 1.18 and vert_diff < 2.35 and (player_airborne or interact_pressed)
 
 	if close_jump_hit or close_interact_hit or first_serve_bump:
-		var dir := Vector3(b_pos.x - p_pos.x, 1.35, b_pos.z - p_pos.z)
+		var dir := Vector3(b_pos.x - p_pos.x, 1.38, 0.0)
 		if _player is CharacterBody3D:
 			var p_vel := (_player as CharacterBody3D).velocity
-			dir.x += p_vel.x * 0.16
-			dir.z += p_vel.z * 0.16
-		var power := 6.35 if close_interact_hit else 6.05
+			dir.x += p_vel.x * 0.18
+		var power := 6.4 if close_interact_hit else 6.15
 		_balloon.bop(dir, power, "player")
 
 
-func _update_companion_assist(_delta: float) -> void:
-	if _companion == null or not _balloon.active:
-		return
-
-	var b_pos := _balloon.global_position
-	var c_pos := _companion.global_position
-	var c_horiz := Vector2(b_pos.x - c_pos.x, b_pos.z - c_pos.z).length()
-	var p_horiz := Vector2(b_pos.x - _player.global_position.x, b_pos.z - _player.global_position.z).length()
-
-	# Companion helps rescue-bop only if the balloon is getting low and player is far away
-	if b_pos.y < 1.48 and _balloon.velocity.y < 0.0 and p_horiz > 2.25 and _companion_save_cooldown <= 0.0:
-		if c_horiz < 1.35 and _balloon.can_be_bopped():
-			_companion_save_cooldown = 4.0
-			var rescue_dir := Vector3(_player.global_position.x - b_pos.x, 2.2, _player.global_position.z - b_pos.z)
-			_balloon.bop(rescue_dir, 6.4, "companion")
-			_show_actor_emote(_companion, "heart", 1.5)
-			GameState.emit_subtitle(
-				"Bingo",
-				"Peguei! Vai, Bluey!",
-				"Got it! Go, Bluey!",
-				2.0
-			)
-
-
-func _on_balloon_bopped(by_who: String) -> void:
+func _on_balloon_bopped(_by_who: String) -> void:
 	streak += 1
 	_balloon.set_streak_difficulty(streak)
 	AudioManager.play_sfx("bop")
 	if _camera != null and _camera.has_method("add_trauma"):
 		_camera.call("add_trauma", 0.18)
-	_trigger_actor_squash(_companion if by_who == "companion" else _player)
+	_trigger_actor_squash(_player)
 
 	if streak > best_score:
 		best_score = streak
 		GameState.record_minigame_score("keepy_uppy", best_score)
+
+	if streak % 3 == 0:
+		_cheer_family("heart")
+
+	if streak == 3 or streak == 5 or streak == 8 or (streak >= 10 and streak % 5 == 0):
+		_spawn_bonus_star(streak)
 
 	if streak == BACKYARD_STREAK_THRESHOLD:
 		if not _milestone_backyard_done:
@@ -500,6 +547,7 @@ func _on_balloon_bopped(by_who: String) -> void:
 			GameState.mark_objective_item("streak_5")
 		AudioManager.play_sfx("sparkle")
 		_show_actor_emote(_player, "star", 1.8)
+		_cheer_family("star")
 		if not manual_arena_locked and current_arena != "backyard":
 			_set_arena("backyard", true)
 
@@ -508,7 +556,7 @@ func _on_balloon_bopped(by_who: String) -> void:
 		GameState.mark_objective_item("streak_10")
 		AudioManager.play_sfx("fanfare")
 		_show_actor_emote(_player, "heart", 2.0)
-		_show_actor_emote(_companion, "heart", 2.0)
+		_cheer_family("heart")
 		GameState.emit_subtitle(
 			"Bandit",
 			"Dez toques seguidos! Vocês são demais!",
@@ -517,6 +565,35 @@ func _on_balloon_bopped(by_who: String) -> void:
 		)
 
 	_refresh_hud_texts()
+
+
+func _cheer_family(emote_name: String) -> void:
+	for npc in _cheer_npcs:
+		if not is_instance_valid(npc):
+			continue
+		var vis := npc.get_node_or_null("CharacterVisual")
+		if vis != null and vis.has_method("trigger_happy_hop"):
+			vis.call("trigger_happy_hop", emote_name)
+
+
+func _spawn_bonus_star(combo: int) -> void:
+	var alive: Array[Node3D] = []
+	for s in _bonus_stars:
+		if is_instance_valid(s):
+			alive.append(s)
+	_bonus_stars = alive
+	if _bonus_stars.size() >= 3:
+		return
+
+	var x_choices := [-2.8, 0.0, 2.8]
+	var x_pos: float = x_choices[combo % x_choices.size()]
+	var y_pos := 1.95 if (combo % 2 == 0) else 2.45
+	var star := WonderStarScript.new()
+	star.name = "BonusStar_%d" % combo
+	star.position = Vector3(x_pos, y_pos, 0.0)
+	star.value = 1
+	add_child(star)
+	_bonus_stars.append(star)
 
 
 func _on_balloon_touched_ground() -> void:
@@ -568,7 +645,7 @@ func _reset_round() -> void:
 	if not manual_arena_locked and current_arena != "playroom":
 		_set_arena("playroom", false)
 	if _balloon != null:
-		_balloon.reset_balloon(Vector3(0.0, 2.05, 0.2), false)
+		_balloon.reset_balloon(Vector3(0.0, 2.2, 0.0), false)
 	_refresh_hud_texts()
 
 
@@ -655,8 +732,8 @@ func _refresh_hud_texts() -> void:
 	if _hint_label != null:
 		if streak == 0 and not _round_ending:
 			_hint_label.text = GameState.tr_text(
-				"Pule ou aperte Interagir (E / Y) perto do balão!",
-				"Jump or press Interact (E / Y) near the balloon!"
+				"Pule (ou gire no ar!) perto do balão para não deixar cair!",
+				"Jump (or twirl in mid-air!) near the balloon to keep it up!"
 			)
 		else:
 			_hint_label.text = ""

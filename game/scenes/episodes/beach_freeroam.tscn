@@ -1,10 +1,9 @@
-[gd_scene load_steps=6 format=3 uid="uid://dbeachfreeroam04"]
+[gd_scene load_steps=5 format=3 uid="uid://dbeachfreeroam04"]
 
 [ext_resource type="Script" path="res://scripts/episodes/beach_controller.gd" id="1_beach"]
 [ext_resource type="Script" path="res://scripts/core/player_controller.gd" id="2_player"]
-[ext_resource type="Script" path="res://scripts/core/companion_ai.gd" id="3_comp"]
-[ext_resource type="Script" path="res://scripts/core/camera_diorama.gd" id="4_cam"]
-[ext_resource type="PackedScene" path="res://scenes/ui/hud_overlay.tscn" id="5_hud"]
+[ext_resource type="Script" path="res://scripts/core/camera_diorama.gd" id="3_cam"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud_overlay.tscn" id="4_hud"]
 
 [node name="BeachFreeroam" type="Node3D"]
 script = ExtResource("1_beach")
@@ -14,17 +13,13 @@ script = ExtResource("1_beach")
 [node name="DynamicProps" type="Node3D" parent="."]
 
 [node name="Player" type="CharacterBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16.5, 0.2, 1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16.5, 0.2, 0)
 script = ExtResource("2_player")
 
-[node name="Companion" type="CharacterBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18, 0.2, 1.2)
-script = ExtResource("3_comp")
-
 [node name="CameraDiorama" type="Camera3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.979925, 0.199368, 0, -0.199368, 0.979925, -16.5, 2.95, 9.6)
+transform = Transform3D(1, 0, 0, 0, 0.987688, 0.156434, 0, -0.156434, 0.987688, -16.5, 2.4, 9.6)
 current = true
-script = ExtResource("4_cam")
+script = ExtResource("3_cam")
 target_path = NodePath("../Player")
 
-[node name="HudOverlay" parent="." instance=ExtResource("5_hud")]
+[node name="HudOverlay" parent="." instance=ExtResource("4_hud")]

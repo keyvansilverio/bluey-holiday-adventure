@@ -5,16 +5,17 @@ const HUD_OVERLAY_SCENE_PATH := "res://scenes/ui/hud_overlay.tscn"
 
 const COLLECTIBLE_SCRIPT := preload("res://scripts/episodes/collectible_item.gd")
 const PLAYER_SCRIPT := preload("res://scripts/core/player_controller.gd")
-const COMPANION_SCRIPT := preload("res://scripts/core/companion_ai.gd")
 const CAMERA_SCRIPT := preload("res://scripts/core/camera_diorama.gd")
 const INTERACTABLE_SCRIPT := preload("res://scripts/core/interactable.gd")
 const CHARACTER_VISUAL_SCRIPT := preload("res://scripts/core/character_visual.gd")
 const BACKDROP_SCRIPT := preload("res://scripts/core/backdrop_diorama.gd")
 const FAMILY_NPC_SCRIPT := preload("res://scripts/core/family_npc.gd")
+const WONDER_BLOCK_SCRIPT := preload("res://scripts/core/wonder_block.gd")
+const WONDER_STAR_SCRIPT := preload("res://scripts/core/wonder_star.gd")
+const SPRING_PAD_SCRIPT := preload("res://scripts/core/spring_pad_3d.gd")
 
 var _dialogues: Dictionary = {}
 var _player: CharacterBody3D
-var _companion: CharacterBody3D
 var _camera: Camera3D
 var _world_root: Node3D
 var _dynamic_props: Node3D
@@ -43,6 +44,7 @@ func _ready() -> void:
 	BACKDROP_SCRIPT.attach(self, "res://assets/art/bg_beach.png", "beach", -6.4)
 	_build_beach_diorama()
 	_configure_player_and_camera()
+	_spawn_beach_wonder_toys()
 	_spawn_beach_npcs_and_castle_trigger()
 	_spawn_beach_collectibles()
 	_update_beach_objective()
@@ -90,12 +92,9 @@ func _ensure_scene_nodes() -> void:
 		_player.set_script(PLAYER_SCRIPT)
 		add_child(_player)
 
-	_companion = get_node_or_null("Companion")
-	if _companion == null:
-		_companion = CharacterBody3D.new()
-		_companion.name = "Companion"
-		_companion.set_script(COMPANION_SCRIPT)
-		add_child(_companion)
+	var old_comp := get_node_or_null("Companion")
+	if old_comp != null:
+		old_comp.queue_free()
 
 	_camera = get_node_or_null("CameraDiorama")
 	if _camera == null:
@@ -153,15 +152,15 @@ func _build_beach_diorama() -> void:
 	wet_mat.albedo_color = Color(0.84, 0.78, 0.70)
 	wet_sand.material_override = wet_mat
 
-	# Gentle sunset sand dune on the right side
-	var dune := _add_cylinder(_world_root, "SandDune", Vector3(17.5, 0.32, 1.8), 4.2, 0.75, Color(0.96, 0.84, 0.58), true)
+	# Gentle sunset sand dune on the right side (on z=0 Mario lane!)
+	var dune := _add_cylinder(_world_root, "SandDune", Vector3(17.5, 0.32, 0.0), 4.2, 0.75, Color(0.96, 0.84, 0.58), true)
 	dune.material_override = BACKDROP_SCRIPT.make_textured_floor_material("sand")
 
-	# Wooden boardwalk entrance on the left (x = -22 .. -15)
-	var boardwalk := _add_box(_world_root, "BoardwalkDeck", Vector3(-18.5, 0.06, 1.6), Vector3(6.8, 0.16, 3.2), Color(0.72, 0.52, 0.34), true)
+	# Wooden boardwalk entrance on the left (x = -22 .. -15, z=0)
+	var boardwalk := _add_box(_world_root, "BoardwalkDeck", Vector3(-18.5, 0.06, 0.0), Vector3(6.8, 0.16, 3.2), Color(0.72, 0.52, 0.34), true)
 	boardwalk.material_override = BACKDROP_SCRIPT.make_textured_floor_material("wood")
 	for p_i in 6:
-		_add_box(_world_root, "BoardwalkPost_%d" % p_i, Vector3(-21.2 + float(p_i) * 1.1, 0.38, 3.1), Vector3(0.14, 0.65, 0.14), Color(0.58, 0.40, 0.24), false)
+		_add_box(_world_root, "BoardwalkPost_%d" % p_i, Vector3(-21.2 + float(p_i) * 1.1, 0.38, -1.6), Vector3(0.14, 0.65, 0.14), Color(0.58, 0.40, 0.24), false)
 
 	# Animated Ocean Waves along the back (z = -3.8 .. -6.2 in front of bg_beach backdrop)
 	var deep_ocean := _add_box(_world_root, "DeepOcean", Vector3(0.0, -0.42, -5.05), Vector3(68.0, 0.3, 2.7), Color(0.14, 0.48, 0.74), false)
@@ -217,20 +216,20 @@ func _build_beach_diorama() -> void:
 	_foam_strip.position = Vector3(0.0, -0.02, -3.95)
 	_world_root.add_child(_foam_strip)
 
-	# Iconic Sandcastle centerpiece (x = 2.0, z = -0.6)
-	_build_sandcastle(Vector3(2.0, 0.0, -0.6))
+	# Iconic Sandcastle centerpiece behind z=0 lane
+	_build_sandcastle(Vector3(2.0, 0.0, -1.65))
 
-	# 4 Swaying Palm Trees framing the beach
+	# 4 Swaying Palm Trees framing the back edge (clear of z=0)
 	for p_spec in [
-		{"pos": Vector3(-13.8, 0.0, -2.1), "tilt": 0.14},
-		{"pos": Vector3(-5.2, 0.0, 2.9), "tilt": -0.10},
+		{"pos": Vector3(-13.8, 0.0, -2.2), "tilt": 0.14},
+		{"pos": Vector3(-5.2, 0.0, -2.3), "tilt": -0.10},
 		{"pos": Vector3(9.8, 0.0, -2.2), "tilt": -0.12},
-		{"pos": Vector3(19.8, 0.55, 2.4), "tilt": 0.10},
+		{"pos": Vector3(19.8, 0.45, -2.2), "tilt": 0.10},
 	]:
 		_build_palm_tree(p_spec["pos"], float(p_spec["tilt"]))
 
-	# Cozy beach umbrella, picnic blanket, and surfboard
-	_build_beach_camp(Vector3(-8.5, 0.0, 0.4))
+	# Cozy beach umbrella, picnic blanket, and surfboard in background
+	_build_beach_camp(Vector3(-8.5, 0.0, -1.9))
 
 	# Invisible perimeter bounds
 	var bounds := Node3D.new()
@@ -329,28 +328,55 @@ func _build_beach_camp(pos: Vector3) -> void:
 
 
 func _configure_player_and_camera() -> void:
-	_player.global_position = Vector3(-16.5, 0.2, 1.0)
-	_player.set("bounds_min", Vector3(-23.5, -1.5, -3.4))
-	_player.set("bounds_max", Vector3(23.5, 10.0, 3.8))
-
-	_companion.global_position = Vector3(-18.0, 0.2, 1.2)
-	_companion.set("target_player_path", _companion.get_path_to(_player))
+	_player.global_position = Vector3(-16.5, 0.2, 0.0)
+	_player.set("side_scroll_2d", true)
+	_player.set("bounds_min", Vector3(-23.5, -1.5, -0.5))
+	_player.set("bounds_max", Vector3(23.5, 10.0, 0.5))
 
 	_camera.set("target_path", _camera.get_path_to(_player))
 	if _camera.has_method("set_room_bounds"):
-		_camera.call("set_room_bounds", Vector3(-18.5, 2.0, 7.6), Vector3(18.5, 9.5, 10.6))
+		_camera.call("set_room_bounds", Vector3(-18.5, 1.8, 8.6), Vector3(18.5, 9.5, 11.2))
 	if _camera.has_method("snap_to_target"):
 		_camera.call("snap_to_target")
+
+
+func _spawn_beach_wonder_toys() -> void:
+	for wb_pos in [
+		Vector3(-12.0, 2.9, 0.0),
+		Vector3(2.0, 3.1, 0.0),
+		Vector3(16.5, 3.6, 0.0),
+	]:
+		var wb: StaticBody3D = WONDER_BLOCK_SCRIPT.new()
+		wb.position = wb_pos
+		_dynamic_props.add_child(wb)
+
+	for sp_pos in [Vector3(-6.0, 0.02, 0.0), Vector3(11.0, 0.02, 0.0)]:
+		var pad: Area3D = SPRING_PAD_SCRIPT.new()
+		pad.position = sp_pos
+		pad.set("launch_power", 14.5)
+		pad.set("pad_color", Color(0.98, 0.56, 0.24))
+		_dynamic_props.add_child(pad)
+
+	for star_pos in [
+		Vector3(-14.5, 1.3, 0.0), Vector3(-13.2, 2.1, 0.0),
+		Vector3(-6.0, 1.8, 0.0), Vector3(-6.0, 3.2, 0.0),
+		Vector3(0.8, 1.5, 0.0), Vector3(3.2, 1.5, 0.0),
+		Vector3(11.0, 1.8, 0.0), Vector3(11.0, 3.2, 0.0),
+		Vector3(15.2, 1.9, 0.0), Vector3(17.8, 2.1, 0.0),
+	]:
+		var st: Area3D = WONDER_STAR_SCRIPT.new()
+		st.position = star_pos
+		_dynamic_props.add_child(st)
 
 
 func _spawn_beach_npcs_and_castle_trigger() -> void:
 	var bandit := FAMILY_NPC_SCRIPT.new()
 	bandit.name = "BanditSunset"
-	bandit.position = Vector3(-9.2, 0.15, -0.3)
+	bandit.position = Vector3(-9.2, 0.15, -1.45)
 	bandit.set("character_id", "bandit")
 	bandit.set("display_name_pt", "Papai")
 	bandit.set("display_name_en", "Dad")
-	bandit.set("wander_radius", 1.8)
+	bandit.set("wander_radius", 1.2)
 	bandit.set("hint_provider", Callable(self, "_get_beach_hint"))
 	var b_lines: Array[Dictionary] = [
 		{"speaker": "Bandit", "pt": "O sol se pondo no mar... não tem jeito melhor de terminar as férias!", "en": "The sun setting over the ocean... no better way to wrap up the holidays!"},
@@ -362,11 +388,11 @@ func _spawn_beach_npcs_and_castle_trigger() -> void:
 
 	var chilli := FAMILY_NPC_SCRIPT.new()
 	chilli.name = "ChilliSunset"
-	chilli.position = Vector3(-6.8, 0.15, 0.4)
+	chilli.position = Vector3(-6.8, 0.15, -1.45)
 	chilli.set("character_id", "chilli")
 	chilli.set("display_name_pt", "Mamãe")
 	chilli.set("display_name_en", "Mum")
-	chilli.set("wander_radius", 1.8)
+	chilli.set("wander_radius", 1.2)
 	var c_lines: Array[Dictionary] = [
 		{"speaker": "Chilli", "pt": "Sabe qual é o verdadeiro tesouro? As memórias em família na praia!", "en": "You know what the real treasure is? Family memories at the beach!"},
 		{"speaker": "Chilli", "pt": "Vão admirar aquele Castelo de Areia gigante ali na frente!", "en": "Go check out that giant Sandcastle down the beach!"},
@@ -375,10 +401,24 @@ func _spawn_beach_npcs_and_castle_trigger() -> void:
 	_dynamic_props.add_child(chilli)
 	_chilli_vis = chilli.get_node_or_null("CharacterVisual")
 
-	# Sandcastle admire trigger (also unlocks sand_castle sticker!)
+	var sib_id := "bingo" if GameState.active_character != "bingo" else "bluey"
+	var sib := FAMILY_NPC_SCRIPT.new()
+	sib.name = "SiblingSunset"
+	sib.position = Vector3(-14.0, 0.15, -1.45)
+	sib.set("character_id", sib_id)
+	sib.set("display_name_pt", "Bingo" if sib_id == "bingo" else "Bluey")
+	sib.set("display_name_en", "Bingo" if sib_id == "bingo" else "Bluey")
+	sib.set("wander_radius", 1.2)
+	var s_lines: Array[Dictionary] = [
+		{"speaker": sib.get("display_name_pt"), "pt": "Vamos saltar pelas ondas douradas da praia!", "en": "Let's leap along the golden sunset beach!"},
+	]
+	sib.set("dialogue_lines", s_lines)
+	_dynamic_props.add_child(sib)
+
+	# Sandcastle admire trigger on z=0 (also unlocks sand_castle sticker!)
 	var castle_trigger := INTERACTABLE_SCRIPT.new()
 	castle_trigger.name = "SandcastleInteractable"
-	castle_trigger.position = Vector3(2.0, 0.4, 0.8)
+	castle_trigger.position = Vector3(2.0, 0.4, 0.0)
 	castle_trigger.set("interact_id", "sandcastle_admire")
 	castle_trigger.set("action_kind", "use")
 	castle_trigger.set("prompt_pt", "Ver Castelo!")
@@ -387,7 +427,7 @@ func _spawn_beach_npcs_and_castle_trigger() -> void:
 	castle_trigger.set("auto_pickup", false)
 	castle_trigger.set("one_shot", false)
 	castle_trigger.set("indicator_height", 1.6)
-	castle_trigger.set("trigger_radius", 1.8)
+	castle_trigger.set("trigger_radius", 2.0)
 	castle_trigger.connect("interacted", func(_p: Node) -> void:
 		AudioManager.play_sfx("sparkle")
 		GameState.unlock_sticker("sand_castle")
@@ -416,10 +456,10 @@ func _get_beach_hint() -> Dictionary:
 func _spawn_beach_collectibles() -> void:
 	_remaining_collectibles = 0
 	var spots := {
-		"books": [Vector3(-18.5, 0.25, 1.6), Vector3(-2.5, 0.2, 2.2), Vector3(14.5, 0.2, -1.8)],
-		"toys": [Vector3(-11.8, 0.2, -1.5), Vector3(4.2, 0.2, 1.4), Vector3(18.5, 0.8, 1.2)],
-		"nature": [Vector3(-14.2, 0.2, 2.4), Vector3(0.4, 0.2, -2.5), Vector3(11.6, 0.2, 2.2)],
-		"popsicles": [Vector3(-6.4, 0.2, -1.6), Vector3(7.4, 0.2, 0.2), Vector3(21.2, 0.2, -1.4)],
+		"books": [Vector3(-18.5, 0.25, 0.0), Vector3(-2.5, 0.2, 0.0), Vector3(14.5, 0.2, 0.0)],
+		"toys": [Vector3(-11.8, 0.2, 0.0), Vector3(4.2, 0.2, 0.0), Vector3(18.5, 0.8, 0.0)],
+		"nature": [Vector3(-14.2, 0.2, 0.0), Vector3(0.4, 0.2, 0.0), Vector3(11.6, 0.2, 0.0)],
+		"popsicles": [Vector3(-6.0, 2.5, 0.0), Vector3(7.4, 0.2, 0.0), Vector3(21.2, 0.2, 0.0)],
 	}
 
 	for ctype in spots.keys():

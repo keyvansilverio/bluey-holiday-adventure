@@ -28,6 +28,8 @@ var _has_home: bool = false
 
 func _ready() -> void:
 	add_to_group("family_npcs")
+	collision_layer = 2
+	collision_mask = 1
 	floor_snap_length = 0.25
 	if not _has_home:
 		home_position = global_position
@@ -182,7 +184,7 @@ func _ensure_interactable() -> void:
 	_interactable.action_kind = "talk"
 	_interactable.prompt_pt = "Falar com " + display_name_pt
 	_interactable.prompt_en = "Talk to " + display_name_en
-	_interactable.trigger_radius = 1.65
+	_interactable.trigger_radius = 2.5
 	_interactable.indicator_height = 1.85
 	_interactable.interacted.connect(_on_talk_interacted)
 	add_child(_interactable)

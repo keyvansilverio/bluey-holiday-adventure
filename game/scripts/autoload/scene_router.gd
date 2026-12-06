@@ -4,6 +4,7 @@ const SCENE_MAIN_MENU := "res://scenes/ui/main_menu.tscn"
 const SCENE_TITLE_CARD := "res://scenes/ui/episode_title_card.tscn"
 const SCENE_EPISODE_COMPLETE := "res://scenes/ui/episode_complete.tscn"
 const SCENE_STICKER_BOOK := "res://scenes/ui/sticker_book.tscn"
+const SCENE_CHARACTER_SELECT := "res://scenes/ui/character_select.tscn"
 const SCENE_HUD_OVERLAY := "res://scenes/ui/hud_overlay.tscn"
 
 const SCENE_HEELER_HOUSE := "res://scenes/episodes/heeler_house.tscn"
@@ -23,10 +24,12 @@ var pending_location_params: Dictionary = {}
 var pending_minigame_return_to: String = "menu"
 
 var _sticker_book_instance: Node = null
+var _character_select_instance: Node = null
 
 
 func goto_main_menu() -> void:
 	close_sticker_book()
+	close_character_select()
 	get_tree().change_scene_to_file(SCENE_MAIN_MENU)
 
 
@@ -38,6 +41,7 @@ func goto_episode_title(
 	next_scene_path: String
 ) -> void:
 	close_sticker_book()
+	close_character_select()
 	pending_title_card = {
 		"ep_id": ep_id,
 		"title_pt": title_pt,
@@ -69,6 +73,7 @@ func goto_episode(ep_id: String) -> void:
 
 func goto_location(location_id: String, start_episode: String = "") -> void:
 	close_sticker_book()
+	close_character_select()
 	pending_location_params = {
 		"location_id": location_id,
 		"start_episode": start_episode,
@@ -93,6 +98,7 @@ func goto_location(location_id: String, start_episode: String = "") -> void:
 
 func goto_minigame(minigame_id: String, return_to: String = "menu") -> void:
 	close_sticker_book()
+	close_character_select()
 	pending_minigame_return_to = return_to
 	var target := SCENE_KEEPY_UPPY
 	match minigame_id:
@@ -114,6 +120,7 @@ func goto_minigame(minigame_id: String, return_to: String = "menu") -> void:
 
 func goto_episode_complete(ep_id: String, minigame_id: String) -> void:
 	close_sticker_book()
+	close_character_select()
 	pending_episode_complete = {
 		"ep_id": ep_id,
 		"minigame_id": minigame_id,
@@ -145,3 +152,31 @@ func close_sticker_book() -> void:
 		else:
 			_sticker_book_instance.queue_free()
 	_sticker_book_instance = null
+
+
+func open_character_select() -> void:
+	if is_instance_valid(_character_select_instance):
+		return
+	if not ResourceLoader.exists(SCENE_CHARACTER_SELECT):
+		GameState.cycle_character()
+		return
+	var packed: PackedScene = load(SCENE_CHARACTER_SELECT)
+	if packed == null:
+		GameState.cycle_character()
+		return
+	_character_select_instance = packed.instantiate()
+	var layer := CanvasLayer.new()
+	layer.name = "CharacterSelectOverlay"
+	layer.layer = 55
+	layer.add_child(_character_select_instance)
+	get_tree().root.add_child(layer)
+
+
+func close_character_select() -> void:
+	if is_instance_valid(_character_select_instance):
+		var parent := _character_select_instance.get_parent()
+		if is_instance_valid(parent) and parent.name == "CharacterSelectOverlay":
+			parent.queue_free()
+		else:
+			_character_select_instance.queue_free()
+	_character_select_instance = null

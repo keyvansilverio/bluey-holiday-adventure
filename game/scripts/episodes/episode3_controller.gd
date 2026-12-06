@@ -5,7 +5,6 @@ const HUD_OVERLAY_SCENE_PATH := "res://scenes/ui/hud_overlay.tscn"
 
 const HOUSE_BUILDER_SCRIPT := preload("res://scripts/episodes/chattermax_house_builder.gd")
 const PLAYER_SCRIPT := preload("res://scripts/core/player_controller.gd")
-const COMPANION_SCRIPT := preload("res://scripts/core/companion_ai.gd")
 const CAMERA_SCRIPT := preload("res://scripts/core/camera_diorama.gd")
 const INTERACTABLE_SCRIPT := preload("res://scripts/core/interactable.gd")
 const PUSHABLE_SCRIPT := preload("res://scripts/core/pushable_object.gd")
@@ -33,7 +32,6 @@ var _refs: Dictionary = {}
 
 var _builder: Node3D
 var _player: CharacterBody3D
-var _companion: CharacterBody3D
 var _camera: Camera3D
 var _dynamic_props: Node3D
 
@@ -157,12 +155,9 @@ func _ensure_scene_nodes() -> void:
 		_player.set_script(PLAYER_SCRIPT)
 		add_child(_player)
 
-	_companion = get_node_or_null("Companion")
-	if _companion == null:
-		_companion = CharacterBody3D.new()
-		_companion.name = "Companion"
-		_companion.set_script(COMPANION_SCRIPT)
-		add_child(_companion)
+	var old_comp := get_node_or_null("Companion")
+	if old_comp != null:
+		old_comp.queue_free()
 
 	_camera = get_node_or_null("CameraDiorama")
 	if _camera == null:
@@ -187,17 +182,16 @@ func _mount_hud_overlay() -> void:
 func _configure_player_and_camera() -> void:
 	_player.set("bounds_min", Vector3(-23.8, -1.5, -3.2))
 	_player.set("bounds_max", Vector3(33.8, 12.0, 3.2))
-	_companion.set("target_player_path", _companion.get_path_to(_player))
+	_player.set("side_scroll_2d", true)
 	_camera.set("target_path", _camera.get_path_to(_player))
-	_camera.set("offset", Vector3(0.0, 2.75, 8.6))
-	_camera.set("pitch_degrees", -11.5)
+	_camera.set("offset", Vector3(0.0, 2.4, 9.6))
+	_camera.set("pitch_degrees", -9.0)
 	if _camera.has_method("set_room_bounds"):
-		_camera.call("set_room_bounds", Vector3(-19.5, 2.2, 7.2), Vector3(30.5, 9.2, 10.6))
+		_camera.call("set_room_bounds", Vector3(-19.5, 2.0, 7.6), Vector3(30.5, 9.2, 11.4))
 
 
 func _start_episode_3() -> void:
-	_player.global_position = _markers.get("player_spawn", Vector3(14.5, 0.3, 0.6))
-	_companion.global_position = _markers.get("companion_spawn", Vector3(13.3, 0.3, 0.9))
+	_player.global_position = _markers.get("player_spawn", Vector3(14.5, 0.3, 0.0))
 	if _camera.has_method("snap_to_target"):
 		_camera.call("snap_to_target")
 
@@ -249,20 +243,20 @@ func _setup_stage_1_sprinklers() -> void:
 		valve.connect("interacted", _on_valve_interacted.bind(vid, valve))
 		_dynamic_props.add_child(valve)
 
-	# Pushable Garden Bench to jump over the bushes
-	var bench_spawn: Vector3 = _markers.get("garden_bench_spawn", Vector3(21.2, 0.05, 0.1))
-	var bench_target: Vector3 = _markers.get("garden_bench_target", Vector3(23.1, 0.05, 0.1))
+	# Pushable Garden Bench to jump over the bushes (aligned on z = 0.0 lane)
+	var bench_spawn: Vector3 = _markers.get("garden_bench_spawn", Vector3(21.0, 0.05, 0.0))
+	var bench_target: Vector3 = _markers.get("garden_bench_target", Vector3(23.1, 0.05, 0.0))
 	_garden_bench = PUSHABLE_SCRIPT.new()
 	_garden_bench.name = "GardenBench"
 	_garden_bench.position = bench_spawn
 	_garden_bench.set("object_id", "garden_bench")
 	_garden_bench.set("requires_teamwork", false)
-	_garden_bench.set("push_speed", 3.2)
+	_garden_bench.set("push_speed", 3.4)
 	_garden_bench.set("box_size", Vector3(1.5, 0.72, 1.05))
 	_garden_bench.set("bounds_min_x", 18.4)
 	_garden_bench.set("bounds_max_x", 23.4)
-	_garden_bench.set("bounds_min_z", -2.8)
-	_garden_bench.set("bounds_max_z", 2.8)
+	_garden_bench.set("bounds_min_z", 0.0)
+	_garden_bench.set("bounds_max_z", 0.0)
 	_garden_bench.set("has_target", true)
 	_garden_bench.set("target_position", bench_target)
 	_garden_bench.set("target_radius", 1.15)
@@ -354,10 +348,10 @@ func _open_bush_gate() -> void:
 func _enter_stage_2_fetch_healthy() -> void:
 	current_stage = Stage.STAGE_2_FETCH_HEALTHY
 
-	# Move Uncle Rad near deck edge so backyard lawn becomes social hub
+	# Move Uncle Rad near deck edge (behind z = 0.0 lane)
 	if is_instance_valid(_uncle_rad):
-		_uncle_rad.move_to_anchor(Vector3(19.2, 0.2, -1.6))
-		_uncle_rad.wander_radius = 1.6
+		_uncle_rad.move_to_anchor(Vector3(19.2, 0.2, -1.35))
+		_uncle_rad.wander_radius = 0.9
 
 	_spawn_chattermax_on_perch()
 
@@ -423,23 +417,23 @@ func _enter_stage_3_fetch_squeaky() -> void:
 	)
 	_play_dialogue_sequence(_get_ep3_dialogue("chattermax_prompt_2_squeaky"))
 
-	# Pushable Bath Step Stool
-	var stool_spawn: Vector3 = _markers.get("bath_stool_spawn", Vector3(-2.6, 0.05, -0.4))
-	var stool_target: Vector3 = _markers.get("bath_stool_target", Vector3(-5.5, 0.05, -1.1))
+	# Pushable Bath Step Stool (aligned on z = 0.0 lane)
+	var stool_spawn: Vector3 = _markers.get("bath_stool_spawn", Vector3(-2.6, 0.05, 0.0))
+	var stool_target: Vector3 = _markers.get("bath_stool_target", Vector3(-5.5, 0.05, 0.0))
 	_bath_stool = PUSHABLE_SCRIPT.new()
 	_bath_stool.name = "BathStepStool"
 	_bath_stool.position = stool_spawn
 	_bath_stool.set("object_id", "bath_stool")
 	_bath_stool.set("requires_teamwork", false)
-	_bath_stool.set("push_speed", 3.0)
+	_bath_stool.set("push_speed", 3.2)
 	_bath_stool.set("box_size", Vector3(0.9, 0.55, 0.75))
 	_bath_stool.set("bounds_min_x", -11.4)
 	_bath_stool.set("bounds_max_x", -0.6)
-	_bath_stool.set("bounds_min_z", -2.8)
-	_bath_stool.set("bounds_max_z", 2.8)
+	_bath_stool.set("bounds_min_z", 0.0)
+	_bath_stool.set("bounds_max_z", 0.0)
 	_bath_stool.set("has_target", true)
 	_bath_stool.set("target_position", stool_target)
-	_bath_stool.set("target_radius", 1.2)
+	_bath_stool.set("target_radius", 1.25)
 	_bath_stool.add_child(_build_bath_stool_mesh())
 	_bath_stool.connect("reached_target", _on_stool_reached_target)
 	_dynamic_props.add_child(_bath_stool)
@@ -447,34 +441,36 @@ func _enter_stage_3_fetch_squeaky() -> void:
 	_stool_ring = _build_target_ring(stool_target + Vector3(0.0, 0.04, 0.0), 0.75, Color(0.28, 0.78, 0.98, 0.78))
 	_dynamic_props.add_child(_stool_ring)
 
-	# Bathtub Tap (enabled once stool reaches target!)
+	# Bathtub Tap (trigger on z = 0.0 lane!)
 	_bath_tap_area = INTERACTABLE_SCRIPT.new()
 	_bath_tap_area.name = "BathTapInteract"
-	_bath_tap_area.position = _markers.get("bath_tap", Vector3(-6.1, 0.95, -1.6))
+	_bath_tap_area.position = _markers.get("bath_tap", Vector3(-6.1, 0.95, 0.0))
 	_bath_tap_area.set("interact_id", "bath_tap")
 	_bath_tap_area.set("prompt_pt", "Abrir Torneira")
 	_bath_tap_area.set("prompt_en", "Turn On Tap")
+	_bath_tap_area.set("action_kind", "use")
 	_bath_tap_area.set("show_objective_arrow", false)
 	_bath_tap_area.set("auto_pickup", false)
 	_bath_tap_area.set("one_shot", true)
 	_bath_tap_area.set("indicator_height", 1.15)
-	_bath_tap_area.set("trigger_radius", 1.55)
+	_bath_tap_area.set("trigger_radius", 1.85)
 	_bath_tap_area.call("set_enabled", false)
 	_bath_tap_area.connect("interacted", _on_bath_tap_turned)
 	_dynamic_props.add_child(_bath_tap_area)
 
-	# Rubber Ducky inside the empty bathtub (rises with water!)
+	# Rubber Ducky inside the empty bathtub (rises with water; reachable from z = 0.0!)
 	_ducky_area = INTERACTABLE_SCRIPT.new()
 	_ducky_area.name = "RubberDuckyPickup"
-	_ducky_area.position = _markers.get("ducky_tub_low", Vector3(-7.8, 0.30, -1.8))
+	_ducky_area.position = _markers.get("ducky_tub_low", Vector3(-7.8, 0.35, -1.45))
 	_ducky_area.set("interact_id", "rubber_ducky")
 	_ducky_area.set("prompt_pt", "Pegar Patinho")
 	_ducky_area.set("prompt_en", "Grab Rubber Ducky")
+	_ducky_area.set("action_kind", "pickup")
 	_ducky_area.set("show_objective_arrow", false)
 	_ducky_area.set("auto_pickup", true)
 	_ducky_area.set("one_shot", true)
 	_ducky_area.set("indicator_height", 1.05)
-	_ducky_area.set("trigger_radius", 1.75)
+	_ducky_area.set("trigger_radius", 2.2)
 	_ducky_area.add_child(_build_rubber_ducky_mesh())
 	_ducky_area.call("set_enabled", false)
 	_ducky_area.connect("interacted", _on_ducky_picked)
@@ -614,17 +610,17 @@ func _on_flower_picked(_by_player: Node) -> void:
 # ==============================================================================
 
 func _spawn_chattermax_on_perch() -> void:
-	var perch_pos: Vector3 = _markers.get("chattermax_perch", Vector3(20.6, 0.2, 0.6))
+	var perch_pos: Vector3 = _markers.get("chattermax_perch", Vector3(20.6, 0.2, 0.0))
 	_chattermax_perch = Node3D.new()
 	_chattermax_perch.name = "ChattermaxPerch"
 	_chattermax_perch.position = perch_pos
 	_dynamic_props.add_child(_chattermax_perch)
 
-	# Colorful crate perch + Red Chattermax
-	_add_part_box(_chattermax_perch, Vector3(0.0, 0.22, 0.0), Vector3(0.95, 0.44, 0.95), Color(0.96, 0.78, 0.28))
+	# Colorful crate perch behind z = 0.0 so player never snags, trigger centered on z = 0.0
+	_add_part_box(_chattermax_perch, Vector3(0.0, 0.22, -0.85), Vector3(0.95, 0.44, 0.95), Color(0.96, 0.78, 0.28))
 	var cmesh := _build_chattermax_mesh(true, false)
 	cmesh.name = "ChattermaxVisual"
-	cmesh.position = Vector3(0.0, 0.44, 0.0)
+	cmesh.position = Vector3(0.0, 0.44, -0.85)
 	_chattermax_perch.add_child(cmesh)
 	_chattermax_perch_vis = cmesh as CharacterVisual
 	if is_instance_valid(_chattermax_perch_vis):
@@ -729,7 +725,7 @@ func _trigger_wallet_theft_to_stage_5() -> void:
 func _spawn_stair_guide() -> void:
 	_stair_guide_arrow = Node3D.new()
 	_stair_guide_arrow.name = "StairGuideArrow"
-	_stair_guide_arrow.position = Vector3(5.0, 1.6, -2.0)
+	_stair_guide_arrow.position = Vector3(8.2, 1.6, 0.0)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_color = Color(1.0, 0.86, 0.16)
@@ -772,11 +768,11 @@ func _enter_stage_6_catch_chattermax() -> void:
 	)
 
 	_chase_waypoints = [
-		_markers.get("chase_wp_0", Vector3(2.4, 0.25, 1.8)),
-		_markers.get("chase_wp_1", Vector3(6.8, 0.25, 0.4)),
-		_markers.get("chase_wp_2", Vector3(10.2, 0.25, 1.4)),
-		_markers.get("chase_wp_3", Vector3(1.6, 0.25, 0.2)),
-		_markers.get("chase_wp_4", Vector3(5.5, 0.25, 2.1)),
+		_markers.get("chase_wp_0", Vector3(2.4, 0.25, 0.0)),
+		_markers.get("chase_wp_1", Vector3(6.8, 1.85, 0.0)),
+		_markers.get("chase_wp_2", Vector3(10.6, 0.25, 0.0)),
+		_markers.get("chase_wp_3", Vector3(-1.8, 0.25, 0.0)),
+		_markers.get("chase_wp_4", Vector3(4.8, 0.25, 0.0)),
 	]
 	_chase_wp_idx = 1
 	_chase_pause_timer = 0.6
@@ -820,10 +816,10 @@ func _on_red_chattermax_caught(_by_player: Node) -> void:
 	if is_instance_valid(_red_chase_node):
 		_red_chase_node.queue_free()
 
-	# Move Uncle Rad to Living Room for the Map Piece 3/3 celebration!
+	# Move Uncle Rad to Living Room (behind z = 0.0) for the Map Piece 3/3 celebration!
 	if is_instance_valid(_uncle_rad):
-		_uncle_rad.move_to_anchor(Vector3(4.2, 0.2, -0.3))
-		_uncle_rad.wander_radius = 1.4
+		_uncle_rad.move_to_anchor(Vector3(4.2, 0.2, -1.35))
+		_uncle_rad.wander_radius = 0.9
 		if _uncle_rad._visual != null:
 			_uncle_rad._visual.show_emote("heart", 3.0)
 
@@ -1029,7 +1025,7 @@ func _spawn_uncle_rad() -> void:
 	_uncle_rad.character_id = "uncle_rad"
 	_uncle_rad.display_name_pt = "Tio Rad"
 	_uncle_rad.display_name_en = "Uncle Rad"
-	_uncle_rad.position = _markers.get("rad_backyard", Vector3(30.2, 0.2, 0.3))
+	_uncle_rad.position = _markers.get("rad_backyard", Vector3(30.2, 0.2, -1.35))
 	_uncle_rad.wander_radius = 0.65
 	_uncle_rad.dialogue_lines = [
 		{"speaker": "Tio Rad", "pt": "Meu topete levou duas horas de secador! Não posso molhar!", "en": "My blowout took two hours! I can't get wet!"},
@@ -1048,8 +1044,8 @@ func _spawn_parents() -> void:
 	_bandit_npc.character_id = "bandit"
 	_bandit_npc.display_name_pt = "Papai"
 	_bandit_npc.display_name_en = "Dad"
-	_bandit_npc.position = Vector3(3.2, 0.2, 0.6)
-	_bandit_npc.wander_radius = 2.0
+	_bandit_npc.position = Vector3(3.2, 0.2, -1.35)
+	_bandit_npc.wander_radius = 0.9
 	_bandit_npc.dialogue_lines = [
 		{"speaker": "Papai", "pt": "Aquele Chattermax faz mais barulho que o Bingo no xilofone!", "en": "That Chattermax is louder than Bingo on the xylophone!"},
 		{"speaker": "Papai", "pt": "O nosso Chattermax antigo azul ficava lá em cima no armário!", "en": "Our old blue Chattermax used to live in the upstairs cupboard!"},
@@ -1062,8 +1058,8 @@ func _spawn_parents() -> void:
 	_chilli_npc.character_id = "chilli"
 	_chilli_npc.display_name_pt = "Mamãe"
 	_chilli_npc.display_name_en = "Mum"
-	_chilli_npc.position = Vector3(-14.0, 0.2, 0.5)
-	_chilli_npc.wander_radius = 2.2
+	_chilli_npc.position = Vector3(-14.0, 0.2, -1.35)
+	_chilli_npc.wander_radius = 0.9
 	_chilli_npc.dialogue_lines = [
 		{"speaker": "Mamãe", "pt": "Tem morangos fresquinhos na ilha da cozinha!", "en": "There are fresh strawberries on the kitchen island!"},
 		{"speaker": "Mamãe", "pt": "Empurrem o banquinho do banheiro para alcançar a torneira da banheira!", "en": "Push the bath step stool to reach the bathtub tap!"},
@@ -1110,8 +1106,8 @@ func _build_chattermax_mesh(is_red: bool, with_wallet: bool) -> Node3D:
 	vis.character_id = "chattermax"
 	vis.show_active_ring = false
 	vis.ready.connect(func() -> void:
-		if not is_red and vis._sprite != null:
-			vis._sprite.modulate = Color(0.42, 0.74, 1.0, 1.0)
+		if not is_red:
+			vis.set_tint(Color(0.32, 0.68, 1.0, 1.0))
 	, CONNECT_ONE_SHOT)
 
 	if with_wallet:

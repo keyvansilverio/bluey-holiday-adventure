@@ -6,13 +6,15 @@ const HUD_OVERLAY_SCENE_PATH := "res://scenes/ui/hud_overlay.tscn"
 const CREEK_BUILDER_SCRIPT := preload("res://scripts/episodes/creek_builder.gd")
 const COLLECTIBLE_SCRIPT := preload("res://scripts/episodes/collectible_item.gd")
 const PLAYER_SCRIPT := preload("res://scripts/core/player_controller.gd")
-const COMPANION_SCRIPT := preload("res://scripts/core/companion_ai.gd")
 const CAMERA_SCRIPT := preload("res://scripts/core/camera_diorama.gd")
 const INTERACTABLE_SCRIPT := preload("res://scripts/core/interactable.gd")
 const PUSHABLE_SCRIPT := preload("res://scripts/core/pushable_object.gd")
 const CHARACTER_VISUAL_SCRIPT := preload("res://scripts/core/character_visual.gd")
 const BACKDROP_SCRIPT := preload("res://scripts/core/backdrop_diorama.gd")
 const FAMILY_NPC_SCRIPT := preload("res://scripts/core/family_npc.gd")
+const WONDER_BLOCK_SCRIPT := preload("res://scripts/core/wonder_block.gd")
+const WONDER_STAR_SCRIPT := preload("res://scripts/core/wonder_star.gd")
+const SPRING_PAD_SCRIPT := preload("res://scripts/core/spring_pad_3d.gd")
 
 enum Stage {
 	FREE_ROAM,
@@ -35,9 +37,9 @@ var _stepping_stones: Array = []
 
 var _builder: Node3D
 var _player: CharacterBody3D
-var _companion: CharacterBody3D
 var _camera: Camera3D
 var _dynamic_props: Node3D
+var _sibling_npc: Node3D
 
 var _dialogue_queue: Array = []
 var _dialogue_timer: float = 0.0
@@ -56,7 +58,6 @@ var _burst_particles: CPUParticles3D
 # Stage 2: 3-Item Supply Hunt
 var _stool_pushable: CharacterBody3D
 var _collected_supplies: Array[String] = []
-var _bed_bounce_cooldown: float = 0.0
 
 # Stage 3: Creek Crossing & Mosquito Rescue
 var _crossed_creek: bool = false
@@ -154,12 +155,9 @@ func _ensure_scene_nodes() -> void:
 		_player.set_script(PLAYER_SCRIPT)
 		add_child(_player)
 
-	_companion = get_node_or_null("Companion")
-	if _companion == null:
-		_companion = CharacterBody3D.new()
-		_companion.name = "Companion"
-		_companion.set_script(COMPANION_SCRIPT)
-		add_child(_companion)
+	var old_comp := get_node_or_null("Companion")
+	if old_comp != null:
+		old_comp.queue_free()
 
 	_camera = get_node_or_null("CameraDiorama")
 	if _camera == null:
@@ -182,12 +180,12 @@ func _mount_hud_overlay() -> void:
 
 
 func _configure_player_and_camera() -> void:
-	_player.set("bounds_min", Vector3(-24.5, -1.5, -3.5))
-	_player.set("bounds_max", Vector3(41.2, 14.0, 3.5))
-	_companion.set("target_player_path", _companion.get_path_to(_player))
+	_player.set("side_scroll_2d", true)
+	_player.set("bounds_min", Vector3(-24.5, -1.5, -0.5))
+	_player.set("bounds_max", Vector3(41.2, 14.0, 0.5))
 	_camera.set("target_path", _camera.get_path_to(_player))
 	if _camera.has_method("set_room_bounds"):
-		_camera.call("set_room_bounds", Vector3(-20.2, 2.0, 7.6), Vector3(37.5, 10.0, 10.6))
+		_camera.call("set_room_bounds", Vector3(-20.2, 1.8, 8.6), Vector3(37.5, 9.5, 11.2))
 
 
 func _consume_start_mode() -> bool:
@@ -212,14 +210,15 @@ func _consume_start_mode() -> bool:
 # ==============================================================================
 
 func _start_story_mode() -> void:
-	_player.global_position = _markers.get("player_spawn", Vector3(-21.6, 0.2, 0.5))
-	_companion.global_position = _markers.get("companion_spawn", Vector3(-23.0, 0.2, 0.5))
+	_player.global_position = _markers.get("player_spawn", Vector3(-22.0, 0.2, 0.0))
 	if _camera.has_method("snap_to_target"):
 		_camera.call("snap_to_target")
 
 	_water_target_color = Color(0.50, 0.48, 0.30, 0.88)
-	_spawn_granddad_mort(_markers.get("mort_porch_pos", Vector3(-17.4, 0.2, 0.0)))
-	_spawn_bandit_npc(Vector3(-16.0, 0.2, -1.6))
+	_spawn_wonder_course_toys()
+	_spawn_granddad_mort(_markers.get("mort_porch_pos", Vector3(-18.6, 0.2, -1.45)))
+	_spawn_bandit_npc(Vector3(-15.5, 0.2, -1.55))
+	_spawn_sibling_npc(Vector3(-21.0, 0.2, -1.50))
 	_enter_stage_1_xylophone()
 
 
@@ -283,6 +282,64 @@ func _spawn_bandit_npc(pos: Vector3) -> void:
 	_bandit_npc = bandit
 
 
+func _spawn_sibling_npc(pos: Vector3) -> void:
+	if is_instance_valid(_sibling_npc):
+		_sibling_npc.queue_free()
+	var sib_id := "bingo" if GameState.active_character != "bingo" else "bluey"
+	var sib := FAMILY_NPC_SCRIPT.new()
+	sib.name = "SiblingCreekNPC"
+	sib.position = pos
+	sib.set("character_id", sib_id)
+	sib.set("display_name_pt", "Bingo" if sib_id == "bingo" else "Bluey")
+	sib.set("display_name_en", "Bingo" if sib_id == "bingo" else "Bluey")
+	sib.set("wander_radius", 1.2)
+	sib.set("move_speed", 2.4)
+	var sib_lines: Array[Dictionary] = [
+		{"speaker": sib.get("display_name_pt"), "pt": "Uhuu! Olha esses saltos no riacho!", "en": "Woohoo! Look at those creek jumps!"},
+		{"speaker": sib.get("display_name_pt"), "pt": "Aperta Pular de novo no ar pra dar um giro!", "en": "Tap Jump again in mid-air to do a twirl!"},
+	]
+	sib.set("dialogue_lines", sib_lines)
+	_dynamic_props.add_child(sib)
+	_sibling_npc = sib
+
+
+func _spawn_wonder_course_toys() -> void:
+	# 5 WonderBlocks (?) on z=0 Mario lane
+	for wb_pos in [
+		Vector3(-20.4, 3.0, 0.0),
+		Vector3(-14.2, 3.1, 0.0),
+		Vector3(13.5, 2.9, 0.0),
+		Vector3(21.0, 2.9, 0.0),
+		Vector3(35.8, 4.5, 0.0),
+	]:
+		var wb: StaticBody3D = WONDER_BLOCK_SCRIPT.new()
+		wb.position = wb_pos
+		_dynamic_props.add_child(wb)
+
+	# 2 Bouncy SpringPad3D cushions on CampBedA & before Treasure Ridge
+	for sp_spec in [
+		{"pos": _markers.get("bed_a", Vector3(-9.4, 0.56, 0.0)), "power": 15.2, "col": Color(0.95, 0.30, 0.28)},
+		{"pos": Vector3(23.6, 0.02, 0.0), "power": 14.2, "col": Color(0.28, 0.74, 0.94)},
+	]:
+		var pad: Area3D = SPRING_PAD_SCRIPT.new()
+		pad.position = sp_spec["pos"]
+		pad.set("launch_power", sp_spec["power"])
+		pad.set("pad_color", sp_spec["col"])
+		_dynamic_props.add_child(pad)
+
+	# Parabolic arcs of spinning WonderStars along z=0
+	for star_pos in [
+		Vector3(-17.8, 1.4, 0.0), Vector3(-16.6, 2.4, 0.0), Vector3(-15.4, 1.4, 0.0),
+		Vector3(-9.4, 2.0, 0.0), Vector3(-9.4, 3.5, 0.0),
+		Vector3(-4.4, 1.3, 0.0), Vector3(-2.1, 1.7, 0.0), Vector3(0.2, 1.3, 0.0),
+		Vector3(3.2, 1.4, 0.0), Vector3(4.6, 1.4, 0.0),
+		Vector3(31.2, 2.9, 0.0), Vector3(32.5, 3.6, 0.0), Vector3(38.0, 2.6, 0.0),
+	]:
+		var st: Area3D = WONDER_STAR_SCRIPT.new()
+		st.position = star_pos
+		_dynamic_props.add_child(st)
+
+
 func _get_mort_hint() -> Dictionary:
 	match current_stage:
 		Stage.STAGE_1_XYLOPHONE:
@@ -318,7 +375,7 @@ func _enter_stage_1_xylophone() -> void:
 	_mort_frozen = false
 
 	_xylophone_node = _build_xylophone_prop()
-	_xylophone_node.position = _markers.get("xylophone_pos", Vector3(-19.6, 0.0, 0.2))
+	_xylophone_node.position = _markers.get("xylophone_pos", Vector3(-20.0, 0.0, 0.0))
 	_dynamic_props.add_child(_xylophone_node)
 
 	_xylophone_interactable = INTERACTABLE_SCRIPT.new()
@@ -332,14 +389,14 @@ func _enter_stage_1_xylophone() -> void:
 	_xylophone_interactable.set("auto_pickup", false)
 	_xylophone_interactable.set("one_shot", false)
 	_xylophone_interactable.set("indicator_height", 1.35)
-	_xylophone_interactable.set("trigger_radius", 1.55)
+	_xylophone_interactable.set("trigger_radius", 1.8)
 	_xylophone_interactable.connect("interacted", _on_xylophone_struck)
 	_xylophone_node.add_child(_xylophone_interactable)
 
-	# Tail unfreeze interactable behind Granddad Mort (enabled once frozen)
+	# Tail unfreeze interactable aligned to z=0 right in front of Granddad Mort
 	_mort_tail_interactable = INTERACTABLE_SCRIPT.new()
 	_mort_tail_interactable.name = "MortTailInteractable"
-	_mort_tail_interactable.position = Vector3(0.0, 0.45, -0.55)
+	_mort_tail_interactable.position = Vector3(0.0, 0.45, 1.45)
 	_mort_tail_interactable.set("interact_id", "mort_tail_unfreeze")
 	_mort_tail_interactable.set("action_kind", "play")
 	_mort_tail_interactable.set("prompt_pt", "Descongelar Rabo!")
@@ -348,7 +405,7 @@ func _enter_stage_1_xylophone() -> void:
 	_mort_tail_interactable.set("auto_pickup", false)
 	_mort_tail_interactable.set("one_shot", true)
 	_mort_tail_interactable.set("indicator_height", 1.45)
-	_mort_tail_interactable.set("trigger_radius", 1.5)
+	_mort_tail_interactable.set("trigger_radius", 2.0)
 	_mort_tail_interactable.call("set_enabled", false)
 	_mort_tail_interactable.connect("interacted", _on_mort_tail_unfrozen)
 	_mort_node.add_child(_mort_tail_interactable)
@@ -373,8 +430,8 @@ func _on_xylophone_struck(_by_player: Node) -> void:
 	if is_instance_valid(_camera) and _camera.has_method("add_trauma"):
 		_camera.call("add_trauma", 0.16)
 	if is_instance_valid(_mort_visual):
-		if "_sprite" in _mort_visual and is_instance_valid(_mort_visual._sprite):
-			_mort_visual._sprite.modulate = Color(0.68, 0.90, 1.0)
+		if _mort_visual.has_method("set_tint"):
+			_mort_visual.call("set_tint", Color(0.62, 0.88, 1.0))
 		if _mort_visual.has_method("show_emote"):
 			_mort_visual.call("show_emote", "music", 2.0)
 	if is_instance_valid(_mort_node):
@@ -403,8 +460,8 @@ func _on_mort_tail_unfrozen(_by_player: Node) -> void:
 	if is_instance_valid(_mort_ice_overlay):
 		_mort_ice_overlay.visible = false
 	if is_instance_valid(_mort_visual):
-		if "_sprite" in _mort_visual and is_instance_valid(_mort_visual._sprite):
-			_mort_visual._sprite.modulate = Color.WHITE
+		if _mort_visual.has_method("set_tint"):
+			_mort_visual.call("set_tint", Color.WHITE)
 		if _mort_visual.has_method("show_emote"):
 			_mort_visual.call("show_emote", "heart", 2.0)
 	if is_instance_valid(_mort_node):
@@ -424,38 +481,38 @@ func _enter_stage_2_supplies() -> void:
 	current_stage = Stage.STAGE_2_SUPPLIES
 	_collected_supplies.clear()
 
-	# Movable Stool to reach the high shelf
+	# Movable Stool to reach the high shelf (z=0 Mario lane)
 	_stool_pushable = PUSHABLE_SCRIPT.new()
 	_stool_pushable.name = "MovableStool"
-	_stool_pushable.position = _markers.get("stool_spawn", Vector3(-15.2, 0.05, -0.6))
+	_stool_pushable.position = _markers.get("stool_spawn", Vector3(-13.9, 0.05, 0.0))
 	_stool_pushable.set("object_id", "movable_stool")
 	_stool_pushable.set("requires_teamwork", false)
-	_stool_pushable.set("push_speed", 3.2)
+	_stool_pushable.set("push_speed", 3.4)
 	_stool_pushable.set("box_size", Vector3(1.0, 0.78, 1.0))
-	_stool_pushable.set("bounds_min_x", -17.5)
+	_stool_pushable.set("bounds_min_x", -15.2)
 	_stool_pushable.set("bounds_max_x", -10.8)
-	_stool_pushable.set("bounds_min_z", -2.4)
-	_stool_pushable.set("bounds_max_z", 1.2)
+	_stool_pushable.set("bounds_min_z", 0.0)
+	_stool_pushable.set("bounds_max_z", 0.0)
 	_stool_pushable.add_child(_build_stool_mesh())
 	_dynamic_props.add_child(_stool_pushable)
 
-	# 3 Supply items
+	# 3 Supply items on z=0
 	var supply_specs := [
 		{
 			"id": "garbage_bags",
-			"pos": _markers.get("shelf_garbage_bags", Vector3(-12.4, 1.62, -1.6)),
+			"pos": _markers.get("shelf_garbage_bags", Vector3(-12.0, 2.02, 0.0)),
 			"pt": "Sacos de Lixo",
 			"en": "Garbage Bags",
 		},
 		{
 			"id": "shovel",
-			"pos": _markers.get("rug_island_shovel", Vector3(-15.0, 1.52, 2.0)),
+			"pos": _markers.get("rug_island_shovel", Vector3(-16.6, 1.55, 0.0)),
 			"pt": "Pá",
 			"en": "Shovel",
 		},
 		{
 			"id": "bug_spray",
-			"pos": _markers.get("bed_bounce_spray", Vector3(-10.0, 2.25, -1.2)),
+			"pos": _markers.get("bed_bounce_spray", Vector3(-9.4, 2.95, 0.0)),
 			"pt": "Repelente",
 			"en": "Bug Spray",
 		},
@@ -521,10 +578,12 @@ func _enter_stage_3_creek_mosquito() -> void:
 			_mort_visual.call("show_emote", "alert", 3.5)
 
 	if is_instance_valid(_bandit_npc):
-		_bandit_npc.call("move_to_anchor", _markers.get("bandit_bag_pos", Vector3(13.2, 0.2, -1.6)))
+		_bandit_npc.call("move_to_anchor", _markers.get("bandit_bag_pos", Vector3(13.2, 0.2, -1.55)))
 		_bandit_npc.set("wander_radius", 0.8)
 		if _bandit_npc.get_node_or_null("BanditGarbageBag") == null:
 			_bandit_npc.add_child(_build_bandit_bag_prop())
+	if is_instance_valid(_sibling_npc):
+		_sibling_npc.call("move_to_anchor", Vector3(9.2, 0.2, -1.55))
 
 	# Buzzing mosquito swarm around Granddad Mort
 	_mosquito_swarm = _build_mosquito_swarm()
@@ -533,7 +592,7 @@ func _enter_stage_3_creek_mosquito() -> void:
 
 	_mosquito_interactable = INTERACTABLE_SCRIPT.new()
 	_mosquito_interactable.name = "MosquitoRescueInteractable"
-	_mosquito_interactable.position = _mort_node.position + Vector3(0.0, 0.5, 0.0)
+	_mosquito_interactable.position = Vector3(_mort_node.position.x, 0.5, 0.0)
 	_mosquito_interactable.set("interact_id", "rescue_mort_spray")
 	_mosquito_interactable.set("action_kind", "use")
 	_mosquito_interactable.set("prompt_pt", "Usar Repelente!")
@@ -542,7 +601,7 @@ func _enter_stage_3_creek_mosquito() -> void:
 	_mosquito_interactable.set("auto_pickup", false)
 	_mosquito_interactable.set("one_shot", true)
 	_mosquito_interactable.set("indicator_height", 1.85)
-	_mosquito_interactable.set("trigger_radius", 1.8)
+	_mosquito_interactable.set("trigger_radius", 2.2)
 	_mosquito_interactable.connect("interacted", _on_mosquito_rescued)
 	_dynamic_props.add_child(_mosquito_interactable)
 
@@ -591,11 +650,11 @@ func _enter_stage_4_creek_cleanup() -> void:
 	_rubbish_collected = 0
 
 	var spots: Array = _markers.get("rubbish_spots", [
-		Vector3(12.2, 0.12, 1.4),
-		Vector3(14.8, 0.12, -1.2),
-		Vector3(17.5, 0.12, 1.6),
-		Vector3(20.0, 0.12, -0.8),
-		Vector3(22.4, 0.12, 1.2),
+		Vector3(12.2, 0.12, 0.0),
+		Vector3(14.8, 0.12, 0.0),
+		Vector3(17.5, 0.12, 0.0),
+		Vector3(20.0, 0.12, 0.0),
+		Vector3(22.4, 0.12, 0.0),
 	])
 	var items: Array = []
 	for i in spots.size():
@@ -651,16 +710,16 @@ func _enter_stage_5_stone_steps() -> void:
 	current_stage = Stage.STAGE_5_STONE_STEPS
 	_rocks_placed = 0
 
-	var t1: Vector3 = _markers.get("rock_step_1_target", Vector3(27.2, 0.05, 0.2))
-	var t2: Vector3 = _markers.get("rock_step_2_target", Vector3(28.7, 0.05, 0.2))
+	var t1: Vector3 = _markers.get("rock_step_1_target", Vector3(27.2, 0.05, 0.0))
+	var t2: Vector3 = _markers.get("rock_step_2_target", Vector3(28.7, 0.05, 0.0))
 
 	_rock_ring_1 = _build_target_ring(t1)
 	_rock_ring_2 = _build_target_ring(t2)
 	_dynamic_props.add_child(_rock_ring_1)
 	_dynamic_props.add_child(_rock_ring_2)
 
-	_rock_1 = _spawn_step_rock("RockStep1", _markers.get("rock_step_1_spawn", Vector3(24.6, 0.05, -1.3)), t1, Vector3(1.4, 0.65, 1.65))
-	_rock_2 = _spawn_step_rock("RockStep2", _markers.get("rock_step_2_spawn", Vector3(25.8, 0.05, 1.6)), t2, Vector3(1.4, 1.20, 1.65))
+	_rock_1 = _spawn_step_rock("RockStep1", _markers.get("rock_step_1_spawn", Vector3(24.4, 0.05, 0.0)), t1, Vector3(1.4, 0.65, 1.65))
+	_rock_2 = _spawn_step_rock("RockStep2", _markers.get("rock_step_2_spawn", Vector3(25.8, 0.05, 0.0)), t2, Vector3(1.4, 1.20, 1.65))
 
 	GameState.set_objective(
 		"Mover 2 Pedras para fazer degraus",
@@ -683,11 +742,11 @@ func _spawn_step_rock(node_name: String, spawn_pos: Vector3, tgt_pos: Vector3, s
 	rock.set("box_size", sz)
 	rock.set("bounds_min_x", 22.5)
 	rock.set("bounds_max_x", 29.2)
-	rock.set("bounds_min_z", -2.5)
-	rock.set("bounds_max_z", 2.6)
+	rock.set("bounds_min_z", 0.0)
+	rock.set("bounds_max_z", 0.0)
 	rock.set("has_target", true)
 	rock.set("target_position", tgt_pos)
-	rock.set("target_radius", 1.45)
+	rock.set("target_radius", 1.55)
 
 	var mesh := MeshInstance3D.new()
 	var box := BoxMesh.new()
@@ -729,11 +788,11 @@ func _enter_stage_6_giant_boulder() -> void:
 	current_stage = Stage.STAGE_6_GIANT_BOULDER
 	_boulder_cleared = false
 	_boulder_teamwork_spoken = false
-	_boulder_spawn = _markers.get("boulder_spawn", Vector3(33.5, 1.65, 0.2))
+	_boulder_spawn = _markers.get("boulder_spawn", Vector3(33.5, 1.65, 0.0))
 
 	# Prepare dig mound underneath boulder (hidden/disabled until boulder moves)
 	_dig_mound_node = _build_dig_mound_visual()
-	_dig_mound_node.position = _markers.get("dig_spot", Vector3(33.7, 1.66, 0.2))
+	_dig_mound_node.position = _markers.get("dig_spot", Vector3(33.7, 1.66, 0.0))
 	_dig_mound_node.visible = false
 	_dynamic_props.add_child(_dig_mound_node)
 
@@ -763,8 +822,8 @@ func _enter_stage_6_giant_boulder() -> void:
 	_giant_boulder.set("box_size", Vector3(1.85, 1.65, 1.85))
 	_giant_boulder.set("bounds_min_x", 30.8)
 	_giant_boulder.set("bounds_max_x", 40.5)
-	_giant_boulder.set("bounds_min_z", -2.6)
-	_giant_boulder.set("bounds_max_z", 2.6)
+	_giant_boulder.set("bounds_min_z", 0.0)
+	_giant_boulder.set("bounds_max_z", 0.0)
 	_giant_boulder.add_child(_build_boulder_mesh())
 	_giant_boulder.connect("teamwork_needed", _on_boulder_teamwork_needed)
 	_giant_boulder.connect("pushed", _on_boulder_pushed)
@@ -886,28 +945,14 @@ func _tick_ambient_animations(delta: float) -> void:
 
 
 func _tick_stage_logic(delta: float) -> void:
-	if _bed_bounce_cooldown > 0.0:
-		_bed_bounce_cooldown -= delta
-
-	# Bouncy Camp Beds active throughout story & free roam
-	if is_instance_valid(_player) and _bed_bounce_cooldown <= 0.0:
-		var p := _player.global_position
-		var on_bed_a := absf(p.x - (-10.0)) < 1.25 and absf(p.z - (-1.2)) < 0.85
-		var on_bed_b := absf(p.x - (-10.0)) < 1.25 and absf(p.z - 1.5) < 0.85
-		if (on_bed_a or on_bed_b) and p.y >= 0.42 and p.y <= 1.05 and _player.velocity.y <= 0.2:
-			_player.velocity.y = 11.4
-			_bed_bounce_cooldown = 0.35
-			AudioManager.play_sfx("jump")
-
-	# Friendly creek splash recovery if player steps into water between x = -6.2 .. 6.8
 	if is_instance_valid(_player) and _player.global_position.y < -0.22:
 		var px := _player.global_position.x
 		if px > -6.5 and px < 7.2:
 			AudioManager.play_sfx("drop")
 			if px < 0.5:
-				_player.global_position = _markers.get("creek_bank_west", Vector3(-7.4, 0.35, 0.2))
+				_player.global_position = _markers.get("creek_bank_west", Vector3(-7.4, 0.35, 0.0))
 			else:
-				_player.global_position = _markers.get("creek_bank_east", Vector3(7.6, 0.35, 0.2))
+				_player.global_position = _markers.get("creek_bank_east", Vector3(7.6, 0.35, 0.0))
 			_player.velocity = Vector3.ZERO
 
 	if current_stage == Stage.STAGE_3_CROSSING_AND_MOSQUITO and not _crossed_creek and is_instance_valid(_player):
@@ -934,8 +979,7 @@ func _tick_stage_logic(delta: float) -> void:
 
 func _start_free_roam_mode() -> void:
 	current_stage = Stage.FREE_ROAM
-	_player.global_position = _markers.get("free_roam_spawn", Vector3(12.0, 0.25, 0.6))
-	_companion.global_position = _player.global_position + Vector3(-1.8, 0.0, 0.4)
+	_player.global_position = _markers.get("free_roam_spawn", Vector3(12.0, 0.25, 0.0))
 	if _camera.has_method("snap_to_target"):
 		_camera.call("snap_to_target")
 
@@ -944,12 +988,14 @@ func _start_free_roam_mode() -> void:
 	if _water_material != null:
 		_water_material.albedo_color = _water_target_color
 
-	_spawn_granddad_mort(_markers.get("mort_porch_pos", Vector3(-17.4, 0.2, 0.0)))
+	_spawn_wonder_course_toys()
+	_spawn_granddad_mort(_markers.get("mort_porch_pos", Vector3(-18.6, 0.2, -1.45)))
 	if is_instance_valid(_mort_node):
 		_mort_node.set("wander_radius", 1.6)
-	_spawn_bandit_npc(Vector3(12.8, 0.2, -1.6))
-	_spawn_step_rock("FreeRoamStep1", _markers.get("rock_step_1_target", Vector3(27.2, 0.0, 0.2)), Vector3.ZERO, Vector3(1.4, 0.65, 1.65)).set("locked", true)
-	_spawn_step_rock("FreeRoamStep2", _markers.get("rock_step_2_target", Vector3(28.7, 0.0, 0.2)), Vector3.ZERO, Vector3(1.4, 1.20, 1.65)).set("locked", true)
+	_spawn_bandit_npc(Vector3(12.8, 0.2, -1.55))
+	_spawn_sibling_npc(Vector3(10.5, 0.2, -1.50))
+	_spawn_step_rock("FreeRoamStep1", _markers.get("rock_step_1_target", Vector3(27.2, 0.0, 0.0)), Vector3.ZERO, Vector3(1.4, 0.65, 1.65)).set("locked", true)
+	_spawn_step_rock("FreeRoamStep2", _markers.get("rock_step_2_target", Vector3(28.7, 0.0, 0.0)), Vector3.ZERO, Vector3(1.4, 1.20, 1.65)).set("locked", true)
 
 	_spawn_free_roam_collectibles()
 	_play_dialogue_sequence(_get_ep4_dialogue("free_roam_intro"))
@@ -959,10 +1005,10 @@ func _start_free_roam_mode() -> void:
 func _spawn_free_roam_collectibles() -> void:
 	_free_roam_remaining = 0
 	var spots := {
-		"books": [Vector3(-20.5, 0.2, -1.8), Vector3(11.0, 0.2, 2.2), Vector3(31.5, 1.75, -1.8)],
-		"toys": [Vector3(-15.0, 1.55, 2.0), Vector3(16.8, 0.2, -1.4), Vector3(35.8, 1.75, 1.5)],
-		"nature": [Vector3(-2.1, 0.35, -0.4), Vector3(21.2, 0.2, 2.1), Vector3(38.5, 1.75, -1.0)],
-		"popsicles": [Vector3(-10.0, 0.75, 1.5), Vector3(13.5, 0.2, -1.5), Vector3(33.7, 1.75, 0.2)],
+		"books": [Vector3(-20.5, 0.2, 0.0), Vector3(9.8, 0.2, 0.0), Vector3(31.5, 1.75, 0.0)],
+		"toys": [Vector3(-16.6, 1.55, 0.0), Vector3(16.8, 0.2, 0.0), Vector3(35.8, 1.75, 0.0)],
+		"nature": [Vector3(-2.1, 0.45, 0.0), Vector3(21.2, 0.2, 0.0), Vector3(38.5, 1.75, 0.0)],
+		"popsicles": [Vector3(-9.4, 2.75, 0.0), Vector3(13.5, 0.2, 0.0), Vector3(33.7, 1.75, 0.0)],
 	}
 
 	for ctype in spots.keys():

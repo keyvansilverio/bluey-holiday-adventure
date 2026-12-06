@@ -1,11 +1,14 @@
 extends Node3D
 
 const PLAYER_SCRIPT := preload("res://scripts/core/player_controller.gd")
-const COMPANION_SCRIPT := preload("res://scripts/core/companion_ai.gd")
+const FAMILY_NPC_SCRIPT := preload("res://scripts/core/family_npc.gd")
 const CAMERA_SCRIPT := preload("res://scripts/core/camera_diorama.gd")
 const INTERACTABLE_SCRIPT := preload("res://scripts/core/interactable.gd")
+const WONDER_BLOCK_SCRIPT := preload("res://scripts/core/wonder_block.gd")
+const WONDER_STAR_SCRIPT := preload("res://scripts/core/wonder_star.gd")
+const SPRING_PAD_SCRIPT := preload("res://scripts/core/spring_pad_3d.gd")
 
-const START_POS := Vector3(-7.8, 0.7, 0.0)
+const START_POS := Vector3(-8.4, 0.7, 0.0)
 const RESET_DELAY := 1.1
 
 var score: int = 0
@@ -15,18 +18,17 @@ var best_score: int = 0
 
 var _round_ending: bool = false
 var _reset_timer: float = 0.0
-var _frog_cooldown: float = 0.0
 var _lava_time: float = 0.0
 
 var _player: CharacterBody3D
-var _companion: CharacterBody3D
+var _sister_npc: CharacterBody3D
 var _camera: Camera3D
 var _env: WorldEnvironment
 var _sun_light: DirectionalLight3D
 
 var _lava_area: Area3D
 var _lava_meshes: Array[MeshInstance3D] = []
-var _spring_frogs: Array[Dictionary] = []
+var _spring_frogs: Array[Area3D] = []
 var _moving_platforms: Array[Dictionary] = []
 var _star_nodes: Array[Area3D] = []
 var _stars_remaining: int = 0
@@ -90,9 +92,6 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _frog_cooldown > 0.0:
-		_frog_cooldown -= delta
-
 	if _round_ending:
 		_reset_timer -= delta
 		if _reset_timer <= 0.0:
@@ -102,7 +101,6 @@ func _physics_process(delta: float) -> void:
 	if _player == null:
 		return
 
-	_check_spring_frogs()
 	_check_lava_touch()
 
 
@@ -129,11 +127,11 @@ func _setup_lighting_and_camera() -> void:
 	_camera = Camera3D.new()
 	_camera.set_script(CAMERA_SCRIPT)
 	_camera.name = "DioramaCamera"
-	_camera.position = Vector3(-4.0, 3.6, 9.0)
+	_camera.position = Vector3(-4.0, 3.1, 9.6)
 	_camera.current = true
-	_camera.set("offset", Vector3(0.0, 2.9, 9.0))
-	_camera.set("pitch_degrees", -12.0)
-	_camera.call("set_room_bounds", Vector3(-6.0, 2.4, 8.0), Vector3(6.0, 8.5, 11.0))
+	_camera.set("offset", Vector3(0.0, 2.4, 9.6))
+	_camera.set("pitch_degrees", -9.0)
+	_camera.call("set_room_bounds", Vector3(-6.0, 2.0, 8.0), Vector3(6.0, 8.5, 11.0))
 	add_child(_camera)
 
 
@@ -189,33 +187,47 @@ func _build_arena() -> void:
 	_add_invisible_wall(arena, "LeftWall", Vector3(-10.5, 4.0, 0.0), Vector3(0.5, 10.0, 9.0))
 	_add_invisible_wall(arena, "RightWall", Vector3(10.5, 4.0, 0.0), Vector3(0.5, 10.0, 9.0))
 
-	# Tier 1: Safe Starting & Finish Decks
+	# Tier 1: Safe Starting & Finish Decks along z = 0.0
 	_add_box(arena, "StartDeck", Vector3(-7.8, 0.30, 0.0), Vector3(3.2, 0.6, 4.2), Color(0.42, 0.78, 0.38), true, mat_grass)
-	_add_box(arena, "MidSteppingA", Vector3(-4.2, 0.45, 1.2), Vector3(2.2, 0.6, 2.2), Color(0.80, 0.60, 0.36), true, mat_wood)
-	_add_box(arena, "MidSteppingB", Vector3(-1.2, 0.58, -1.2), Vector3(2.4, 0.75, 2.2), Color(0.80, 0.60, 0.36), true, mat_wood)
+	_add_box(arena, "MidSteppingA", Vector3(-4.2, 0.45, 0.0), Vector3(2.2, 0.6, 2.2), Color(0.80, 0.60, 0.36), true, mat_wood)
+	_add_box(arena, "MidSteppingB", Vector3(-1.2, 0.58, 0.0), Vector3(2.4, 0.75, 2.2), Color(0.80, 0.60, 0.36), true, mat_wood)
 	_add_box(arena, "EastDeck", Vector3(7.6, 0.48, 0.0), Vector3(3.0, 0.7, 4.0), Color(0.42, 0.78, 0.38), true, mat_grass)
 
-	# Tier 2: Mid-High Playground Platforms
-	_add_box(arena, "HighLeftTower", Vector3(-4.0, 1.45, -1.3), Vector3(2.5, 0.38, 2.2), Color(0.32, 0.66, 0.92), true)
-	_add_box(arena, "HighCenterDeck", Vector3(2.2, 1.65, 0.9), Vector3(2.8, 0.38, 2.4), Color(0.96, 0.58, 0.28), true)
-	_add_box(arena, "HighEastTower", Vector3(7.5, 2.15, -1.2), Vector3(2.6, 0.38, 2.2), Color(0.95, 0.76, 0.26), true)
+	# Tier 2: Mid-High Playground Platforms along z = 0.0
+	_add_box(arena, "HighLeftTower", Vector3(-4.0, 1.55, 0.0), Vector3(2.5, 0.38, 2.2), Color(0.32, 0.66, 0.92), true)
+	_add_box(arena, "HighCenterDeck", Vector3(2.2, 1.65, 0.0), Vector3(2.8, 0.38, 2.2), Color(0.96, 0.58, 0.28), true)
+	_add_box(arena, "HighEastTower", Vector3(7.5, 2.15, 0.0), Vector3(2.6, 0.38, 2.2), Color(0.95, 0.76, 0.26), true)
 
-	# Tier 3: Top Sky Bridge & Moving Platform
-	_add_box(arena, "SkyBridgeTop", Vector3(2.0, 3.05, -1.1), Vector3(3.0, 0.34, 2.1), Color(0.62, 0.44, 0.88), true)
+	# Tier 3: Top Sky Bridge & X-Sliding Platform along z = 0.0
+	_add_box(arena, "SkyBridgeTop", Vector3(2.0, 3.10, 0.0), Vector3(3.0, 0.34, 2.1), Color(0.62, 0.44, 0.88), true)
 
-	var mover := _add_moving_platform(arena, "MovingPlank", Vector3(4.8, 0.95, -0.2), Vector3(2.1, 0.32, 2.0), Color(0.32, 0.78, 0.58), mat_wood)
+	var mover := _add_moving_platform(arena, "MovingPlank", Vector3(4.8, 0.95, 0.0), Vector3(2.1, 0.32, 2.0), Color(0.32, 0.78, 0.58), mat_wood)
 	_moving_platforms.append({
 		"node": mover,
-		"base_pos": Vector3(4.8, 0.95, -0.2),
-		"amp": Vector3(0.0, 0.0, 1.5),
-		"speed": 2.2,
+		"base_pos": Vector3(4.8, 0.95, 0.0),
+		"amp": Vector3(1.1, 0.0, 0.0),
+		"speed": 2.0,
 		"phase": 0.0,
 	})
 
-	# Spring-Rider Frogs!
-	_build_spring_frog(arena, "FrogStart", Vector3(-6.8, 0.62, -1.2), 12.6)
-	_build_spring_frog(arena, "FrogMid", Vector3(-1.2, 0.96, -1.2), 13.4)
-	_build_spring_frog(arena, "FrogEast", Vector3(7.5, 0.84, 1.1), 13.2)
+	# SpringPad3D Spring-Rider Frogs along z = 0.0!
+	_build_spring_frog(arena, "FrogStart", Vector3(-6.6, 0.62, 0.0), 14.2)
+	_build_spring_frog(arena, "FrogMid", Vector3(-1.2, 0.96, 0.0), 14.8)
+	_build_spring_frog(arena, "FrogEast", Vector3(7.5, 0.84, 0.0), 14.5)
+
+	# 3 WonderBlocks + Parabolic WonderStar Jump Arcs along z = 0.0
+	for i_wb in [Vector3(-4.0, 3.6, 0.0), Vector3(2.0, 5.1, 0.0), Vector3(7.5, 4.2, 0.0)]:
+		var wb: StaticBody3D = WONDER_BLOCK_SCRIPT.new()
+		wb.position = i_wb
+		arena.add_child(wb)
+
+	for ws_pos in [
+		Vector3(-6.1, 2.0, 0.0), Vector3(-5.2, 2.5, 0.0), Vector3(-4.4, 2.3, 0.0),
+		Vector3(0.4, 2.3, 0.0), Vector3(1.2, 2.8, 0.0), Vector3(2.0, 2.5, 0.0),
+	]:
+		var ws: Area3D = WONDER_STAR_SCRIPT.new()
+		ws.position = ws_pos
+		arena.add_child(ws)
 
 
 func _spawn_characters() -> void:
@@ -228,6 +240,7 @@ func _spawn_characters() -> void:
 	_player.name = "Player"
 	_player.position = START_POS
 	_player.set("character_id", active_id)
+	_player.set("side_scroll_2d", true)
 	_player.set("bounds_min", Vector3(-10.0, -1.0, -3.4))
 	_player.set("bounds_max", Vector3(10.0, 12.0, 3.4))
 	add_child(_player)
@@ -238,13 +251,18 @@ func _spawn_characters() -> void:
 			_camera.call("snap_to_target")
 
 	var companion_id := "bingo" if active_id != "bingo" else "bluey"
-	_companion = CharacterBody3D.new()
-	_companion.set_script(COMPANION_SCRIPT)
-	_companion.name = "Companion"
-	_companion.position = START_POS + Vector3(-1.1, 0.0, 0.8)
-	_companion.set("character_id", companion_id)
-	add_child(_companion)
-	_companion.set("target_player_path", _companion.get_path_to(_player))
+	_sister_npc = FAMILY_NPC_SCRIPT.new()
+	_sister_npc.name = "SisterCheerNPC"
+	_sister_npc.set("character_id", companion_id)
+	_sister_npc.set("display_name_pt", "Bingo" if companion_id == "bingo" else "Bluey")
+	_sister_npc.set("display_name_en", "Bingo" if companion_id == "bingo" else "Bluey")
+	_sister_npc.set("wander_radius", 0.5)
+	_sister_npc.position = START_POS + Vector3(-0.2, 0.0, -1.35)
+	_sister_npc.set("dialogue_lines", [
+		{"speaker": "Bingo" if companion_id == "bingo" else "Bluey", "pt": "Não pise na lava! Pegue todas as estrelas!", "en": "Don't touch the lava! Grab all the stars!"},
+	])
+	add_child(_sister_npc)
+	_sister_npc.call("move_to_anchor", START_POS + Vector3(-0.2, 0.0, -1.35))
 
 
 func _spawn_star_wave() -> void:
@@ -254,11 +272,11 @@ func _spawn_star_wave() -> void:
 	_star_nodes.clear()
 
 	var star_positions := [
-		Vector3(-4.2, 1.05, 1.2),
-		Vector3(-4.0, 2.0, -1.3),
-		Vector3(2.2, 2.2, 0.9),
-		Vector3(2.0, 3.6, -1.1),
-		Vector3(7.5, 2.7, -1.2),
+		Vector3(-4.2, 1.05, 0.0),
+		Vector3(-4.0, 2.05, 0.0),
+		Vector3(2.2, 2.20, 0.0),
+		Vector3(2.0, 3.65, 0.0),
+		Vector3(7.5, 2.70, 0.0),
 	]
 	_stars_remaining = star_positions.size()
 
@@ -319,28 +337,11 @@ func _on_star_collected(_by_player: Node, star: Area3D) -> void:
 	_refresh_hud_texts()
 
 
-func _check_spring_frogs() -> void:
-	if _frog_cooldown > 0.0:
-		return
-	for pad in _spring_frogs:
-		var area: Area3D = pad.get("area", null)
-		if is_instance_valid(area) and area.overlaps_body(_player) and _player.velocity.y <= 1.0:
-			_frog_cooldown = 0.28
-			_player.velocity.y = float(pad.get("bounce_velocity", 13.0))
-			AudioManager.play_sfx("jump")
-			AudioManager.play_sfx("bop")
-			var vis: Node3D = pad.get("visual", null)
-			if is_instance_valid(vis):
-				var tw := create_tween()
-				tw.tween_property(vis, "scale", Vector3(1.18, 0.72, 1.18), 0.08)
-				tw.tween_property(vis, "scale", Vector3.ONE, 0.14)
-			var p_vis := _get_player_visual()
-			if p_vis != null and p_vis.has_method("trigger_jump_squash"):
-				p_vis.call("trigger_jump_squash")
-			if is_instance_valid(_camera) and _camera.has_method("add_trauma"):
-				_camera.call("add_trauma", 0.18)
-			_emit_sparkle_burst(area.global_position + Vector3(0.0, 0.3, 0.0))
-			break
+func _on_spring_frog_bounced(_by_player: Node, pad: Area3D) -> void:
+	if is_instance_valid(_camera) and _camera.has_method("add_trauma"):
+		_camera.call("add_trauma", 0.18)
+	if is_instance_valid(pad):
+		_emit_sparkle_burst(pad.global_position + Vector3(0.0, 0.35, 0.0))
 
 
 func _check_lava_touch() -> void:
@@ -375,9 +376,6 @@ func _reset_to_start() -> void:
 	wave = 1
 	_player.global_position = START_POS
 	_player.velocity = Vector3.ZERO
-	if is_instance_valid(_companion):
-		_companion.global_position = START_POS + Vector3(-1.1, 0.0, 0.8)
-		_companion.velocity = Vector3.ZERO
 	_spawn_star_wave()
 	_refresh_hud_texts()
 
@@ -537,34 +535,20 @@ func _refresh_hud_texts() -> void:
 
 
 func _build_spring_frog(parent: Node3D, frog_name: String, pos: Vector3, bounce_vel: float) -> void:
-	var frog_root := Node3D.new()
-	frog_root.name = frog_name
-	frog_root.position = pos
-	parent.add_child(frog_root)
+	var pad: Area3D = SPRING_PAD_SCRIPT.new()
+	pad.name = frog_name
+	pad.position = pos
+	pad.set("launch_power", bounce_vel)
+	pad.set("pad_color", Color(0.28, 0.80, 0.36))
+	parent.add_child(pad)
 
-	_add_cylinder(frog_root, "Coil", Vector3(0.0, 0.14, 0.0), 0.16, 0.28, Color(0.76, 0.80, 0.84), false)
-	var body := _add_sphere(frog_root, "FrogSeat", Vector3(0.0, 0.36, 0.0), 0.40, Color(0.28, 0.80, 0.36), false)
-	body.scale = Vector3(1.15, 0.55, 1.0)
-	_add_sphere(frog_root, "EyeL", Vector3(0.18, 0.58, -0.15), 0.10, Color.WHITE, false)
-	_add_sphere(frog_root, "EyeR", Vector3(0.18, 0.58, 0.15), 0.10, Color.WHITE, false)
+	_add_sphere(pad, "EyeL", Vector3(0.20, 0.42, -0.20), 0.10, Color.WHITE, false)
+	_add_sphere(pad, "EyeR", Vector3(0.20, 0.42, 0.20), 0.10, Color.WHITE, false)
+	_add_sphere(pad, "PupilL", Vector3(0.26, 0.44, -0.20), 0.05, Color(0.10, 0.12, 0.18), false)
+	_add_sphere(pad, "PupilR", Vector3(0.26, 0.44, 0.20), 0.05, Color(0.10, 0.12, 0.18), false)
 
-	var area := Area3D.new()
-	area.name = frog_name + "_Trigger"
-	area.position = Vector3(0.0, 0.42, 0.0)
-	area.monitoring = true
-	area.monitorable = false
-	var col := CollisionShape3D.new()
-	var sph := SphereShape3D.new()
-	sph.radius = 0.72
-	col.shape = sph
-	area.add_child(col)
-	frog_root.add_child(area)
-
-	_spring_frogs.append({
-		"area": area,
-		"visual": frog_root,
-		"bounce_velocity": bounce_vel,
-	})
+	pad.connect("bounced", _on_spring_frog_bounced.bind(pad))
+	_spring_frogs.append(pad)
 
 
 func _build_star_mesh() -> Node3D:

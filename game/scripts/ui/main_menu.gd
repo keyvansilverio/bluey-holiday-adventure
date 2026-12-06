@@ -26,6 +26,7 @@ var _banner_title: Label
 var _banner_sub: Label
 
 var _play_hero_btn: Button
+var _characters_btn: Button
 var _episodes_btn: Button
 var _minigames_btn: Button
 var _sticker_btn: Button
@@ -75,10 +76,16 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if GameState.language_changed.is_connected(_on_language_changed):
 		GameState.language_changed.disconnect(_on_language_changed)
+	if GameState.active_character_changed.is_connected(_on_active_character_changed):
+		GameState.active_character_changed.disconnect(_on_active_character_changed)
 	if GameState.state_changed.is_connected(_refresh_texts):
 		GameState.state_changed.disconnect(_refresh_texts)
 	if SaveSync.sync_status_changed.is_connected(_refresh_sync_status):
 		SaveSync.sync_status_changed.disconnect(_refresh_sync_status)
+
+
+func _on_active_character_changed(_char_id: String) -> void:
+	_refresh_texts()
 
 
 func _process(delta: float) -> void:
@@ -90,10 +97,15 @@ func _process(delta: float) -> void:
 	for entry in _char_nodes:
 		var node: TextureRect = entry["node"]
 		if is_instance_valid(node):
+			var cid: String = str(entry["id"])
+			var is_active := (cid == GameState.active_character)
 			var base_y: float = float(entry["base_y"])
 			var phase: float = float(entry["phase"])
-			node.position.y = base_y + sin(_anim_time * 3.0 + phase) * 8.0
+			var hop := absf(sin(_anim_time * 4.2 + phase)) * 12.0 if is_active else 0.0
+			node.position.y = base_y + sin(_anim_time * 3.0 + phase) * 8.0 - hop
 			node.rotation = sin(_anim_time * 2.1 + phase) * 0.025
+			node.scale = Vector2(1.08, 1.08) if is_active else Vector2(0.96, 0.96)
+			node.modulate = Color.WHITE if is_active else Color(0.95, 0.96, 0.98, 0.90)
 
 
 func _build_ui() -> void:
@@ -143,7 +155,7 @@ func _build_ui() -> void:
 		if ctex != null:
 			tr.texture = ctex
 		stage.add_child(tr)
-		_char_nodes.append({"node": tr, "base_y": float(spec["y"]), "phase": float(spec["phase"])})
+		_char_nodes.append({"id": str(spec["id"]), "node": tr, "base_y": float(spec["y"]), "phase": float(spec["phase"])})
 
 	# Bouncing glossy red balloon floating above Bluey & Bingo
 	_balloon_node = Control.new()
@@ -217,11 +229,11 @@ func _build_ui() -> void:
 	_status_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gear_wrap.add_child(_status_dot)
 
-	# Bottom Console Action Bar (Hero JOGAR! + 3 clean rounded pills)
+	# Bottom Console Action Bar (Hero JOGAR! + Personagens + Episódios + Minigames + Adesivos)
 	var bottom_bar := PanelContainer.new()
 	bottom_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom_bar.offset_left = 100
-	bottom_bar.offset_right = -100
+	bottom_bar.offset_left = 48
+	bottom_bar.offset_right = -48
 	bottom_bar.offset_top = -134
 	bottom_bar.offset_bottom = -28
 	bottom_bar.add_theme_stylebox_override("panel", _make_card_style(Color(0.99, 0.97, 0.91, 0.92), Color(0.22, 0.52, 0.80), 34, 5))
@@ -229,33 +241,40 @@ func _build_ui() -> void:
 
 	var bar_hbox := HBoxContainer.new()
 	bar_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	bar_hbox.add_theme_constant_override("separation", 18)
+	bar_hbox.add_theme_constant_override("separation", 12)
 	bottom_bar.add_child(bar_hbox)
 
 	_play_hero_btn = Button.new()
-	_play_hero_btn.custom_minimum_size = Vector2(270, 74)
-	_play_hero_btn.add_theme_font_size_override("font_size", 30)
+	_play_hero_btn.custom_minimum_size = Vector2(230, 74)
+	_play_hero_btn.add_theme_font_size_override("font_size", 28)
 	_style_cartoon_button(_play_hero_btn, Color(0.95, 0.36, 0.26), Color(0.68, 0.16, 0.12), Color.WHITE, 28)
 	bar_hbox.add_child(_play_hero_btn)
+
+	_characters_btn = Button.new()
+	_characters_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_characters_btn.custom_minimum_size = Vector2(0, 68)
+	_characters_btn.add_theme_font_size_override("font_size", 19)
+	_style_cartoon_button(_characters_btn, Color(0.62, 0.44, 0.88), Color(0.40, 0.24, 0.66), Color.WHITE, 24)
+	bar_hbox.add_child(_characters_btn)
 
 	_episodes_btn = Button.new()
 	_episodes_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_episodes_btn.custom_minimum_size = Vector2(0, 68)
-	_episodes_btn.add_theme_font_size_override("font_size", 22)
+	_episodes_btn.add_theme_font_size_override("font_size", 20)
 	_style_cartoon_button(_episodes_btn, Color(0.26, 0.66, 0.90), Color(0.14, 0.42, 0.68), Color.WHITE, 24)
 	bar_hbox.add_child(_episodes_btn)
 
 	_minigames_btn = Button.new()
 	_minigames_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_minigames_btn.custom_minimum_size = Vector2(0, 68)
-	_minigames_btn.add_theme_font_size_override("font_size", 22)
+	_minigames_btn.add_theme_font_size_override("font_size", 20)
 	_style_cartoon_button(_minigames_btn, Color(0.96, 0.62, 0.22), Color(0.74, 0.40, 0.08), Color.WHITE, 24)
 	bar_hbox.add_child(_minigames_btn)
 
 	_sticker_btn = Button.new()
 	_sticker_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_sticker_btn.custom_minimum_size = Vector2(0, 68)
-	_sticker_btn.add_theme_font_size_override("font_size", 22)
+	_sticker_btn.add_theme_font_size_override("font_size", 20)
 	_style_cartoon_button(_sticker_btn, Color(0.42, 0.77, 0.36), Color(0.22, 0.52, 0.18), Color.WHITE, 24)
 	bar_hbox.add_child(_sticker_btn)
 
@@ -482,6 +501,14 @@ func _on_draw_fx() -> void:
 		_fx_overlay.draw_circle(Vector2(cx - 28.0, cy + 8.0), 24.0, c)
 		_fx_overlay.draw_circle(Vector2(cx + 30.0, cy + 8.0), 26.0, c)
 
+	# Golden active-character halo beneath chosen character on stage
+	for entry in _char_nodes:
+		if str(entry["id"]) == GameState.active_character:
+			var n: TextureRect = entry["node"]
+			if is_instance_valid(n):
+				var foot := Vector2(n.position.x + n.size.x * 0.5, float(entry["base_y"]) + n.size.y * 0.88)
+				_fx_overlay.draw_circle(foot, 70.0, Color(0.99, 0.84, 0.24, 0.42))
+				_fx_overlay.draw_arc(foot, 70.0, 0.0, TAU, 36, Color(0.99, 0.88, 0.32, 0.92), 4.0)
 	# Falling pink Poinciana petals
 	var petal_cols := [Color(0.96, 0.56, 0.66, 0.72), Color(0.98, 0.74, 0.80, 0.68), Color(0.93, 0.42, 0.52, 0.65)]
 	for j in 14:
@@ -513,6 +540,10 @@ func _on_draw_balloon() -> void:
 
 func _connect_signals() -> void:
 	_play_hero_btn.pressed.connect(_on_hero_play_pressed)
+	_characters_btn.pressed.connect(func() -> void:
+		AudioManager.play_sfx("ui_click")
+		SceneRouter.open_character_select()
+	)
 	_episodes_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		_rebuild_episode_cards()
@@ -536,6 +567,7 @@ func _connect_signals() -> void:
 	_sync_btn.pressed.connect(_on_sync_pressed)
 
 	GameState.language_changed.connect(_on_language_changed)
+	GameState.active_character_changed.connect(_on_active_character_changed)
 	GameState.state_changed.connect(_refresh_texts)
 	SaveSync.sync_status_changed.connect(_refresh_sync_status)
 
@@ -548,10 +580,12 @@ func _refresh_texts() -> void:
 	_banner_title.text = "BLUEY"
 	_banner_sub.text = GameState.tr_text("Aventura de Férias!", "Holiday Adventure!")
 
+	var active_name := GameState.active_character.capitalize()
 	_play_hero_btn.text = GameState.tr_text("▶  JOGAR!", "▶  PLAY!")
+	_characters_btn.text = GameState.tr_text("Personagens (%s)" % active_name, "Characters (%s)" % active_name)
 	_episodes_btn.text = GameState.tr_text("Episódios", "Episodes")
 	_minigames_btn.text = GameState.tr_text("Minigames", "Minigames")
-	_sticker_btn.text = GameState.tr_text("Livro de Adesivos", "Sticker Book")
+	_sticker_btn.text = GameState.tr_text("Adesivos", "Stickers")
 	_lang_btn.text = "PT-BR" if GameState.language == "pt-BR" else "EN-US"
 
 	_ep_modal_title.text = GameState.tr_text("Escolha um Episódio", "Choose an Episode")

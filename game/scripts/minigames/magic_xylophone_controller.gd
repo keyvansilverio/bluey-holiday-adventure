@@ -9,6 +9,9 @@ const CAMERA_SCRIPT := preload("res://scripts/core/camera_diorama.gd")
 const INTERACTABLE_SCRIPT := preload("res://scripts/core/interactable.gd")
 const CHARACTER_VISUAL_SCRIPT := preload("res://scripts/core/character_visual.gd")
 const BACKDROP_SCRIPT := preload("res://scripts/core/backdrop_diorama.gd")
+const WONDER_BLOCK_SCRIPT := preload("res://scripts/core/wonder_block.gd")
+const WONDER_STAR_SCRIPT := preload("res://scripts/core/wonder_star.gd")
+const SPRING_PAD_SCRIPT := preload("res://scripts/core/spring_pad_3d.gd")
 
 const ARENA_MIN := Vector2(-5.8, -2.8)
 const ARENA_MAX := Vector2(5.8, 2.8)
@@ -51,6 +54,7 @@ func _ready() -> void:
 	_build_arena()
 	_spawn_player()
 	_spawn_xylophone()
+	_spawn_arena_wonder_toys()
 	_spawn_family_targets()
 	_mount_shared_hud()
 	_build_minigame_hud()
@@ -211,9 +215,10 @@ func _spawn_player() -> void:
 		_player.name = "Player"
 		_player.set_script(PLAYER_SCRIPT)
 		add_child(_player)
-	_player.position = Vector3(-1.8, 0.15, 0.8)
-	_player.set("bounds_min", Vector3(ARENA_MIN.x, -1.0, ARENA_MIN.y))
-	_player.set("bounds_max", Vector3(ARENA_MAX.x, 8.0, ARENA_MAX.y))
+	_player.position = Vector3(-1.8, 0.15, 0.0)
+	_player.set("side_scroll_2d", true)
+	_player.set("bounds_min", Vector3(ARENA_MIN.x, -1.0, -0.5))
+	_player.set("bounds_max", Vector3(ARENA_MAX.x, 8.0, 0.5))
 
 	if is_instance_valid(_camera):
 		_camera.set("target_path", _camera.get_path_to(_player))
@@ -227,7 +232,7 @@ func _spawn_xylophone() -> void:
 	_xylophone_node.position = Vector3(0.0, 0.0, 0.0)
 	add_child(_xylophone_node)
 
-	var stand := _add_box(_xylophone_node, "Stand", Vector3(0.0, 0.25, 0.0), Vector3(1.5, 0.5, 0.7), Color(0.68, 0.48, 0.28), true)
+	var stand := _add_box(_xylophone_node, "Stand", Vector3(0.0, 0.25, 0.0), Vector3(1.5, 0.5, 0.7), Color(0.68, 0.48, 0.28), false)
 	stand.material_override = BACKDROP_SCRIPT.make_textured_floor_material("wood")
 	var bar_colors := [
 		Color(0.95, 0.26, 0.26),
@@ -299,13 +304,35 @@ func _spawn_xylophone() -> void:
 	add_child(_burst_particles)
 
 
+func _spawn_arena_wonder_toys() -> void:
+	for wb_pos in [Vector3(-4.0, 3.0, 0.0), Vector3(4.0, 3.0, 0.0)]:
+		var wb: StaticBody3D = WONDER_BLOCK_SCRIPT.new()
+		wb.position = wb_pos
+		add_child(wb)
+
+	for sp_pos in [Vector3(-5.2, 0.02, 0.0), Vector3(5.2, 0.02, 0.0)]:
+		var pad: Area3D = SPRING_PAD_SCRIPT.new()
+		pad.position = sp_pos
+		pad.set("launch_power", 14.5)
+		pad.set("pad_color", Color(0.28, 0.72, 0.94))
+		add_child(pad)
+
+	for star_pos in [
+		Vector3(-5.2, 1.8, 0.0), Vector3(-2.6, 2.5, 0.0),
+		Vector3(2.6, 2.5, 0.0), Vector3(5.2, 1.8, 0.0),
+	]:
+		var st: Area3D = WONDER_STAR_SCRIPT.new()
+		st.position = star_pos
+		add_child(st)
+
+
 func _spawn_family_targets() -> void:
 	_targets.clear()
 	var specs := [
-		{"id": "bandit", "pos": Vector3(-3.6, 0.1, -1.4)},
-		{"id": "chilli", "pos": Vector3(3.6, 0.1, -1.4)},
-		{"id": "bingo", "pos": Vector3(-3.8, 0.1, 1.5)},
-		{"id": "mort", "pos": Vector3(3.8, 0.1, 1.5)},
+		{"id": "bandit", "pos": Vector3(-3.6, 0.1, -1.35)},
+		{"id": "chilli", "pos": Vector3(3.6, 0.1, -1.35)},
+		{"id": "bingo", "pos": Vector3(-1.8, 0.1, -1.55)},
+		{"id": "mort", "pos": Vector3(1.8, 0.1, -1.55)},
 	]
 
 	for i in specs.size():
@@ -344,7 +371,7 @@ func _spawn_family_targets() -> void:
 
 		var tail_area := INTERACTABLE_SCRIPT.new()
 		tail_area.name = "TailInteractable_" + cid
-		tail_area.position = Vector3(0.0, 0.45, -0.58)
+		tail_area.position = Vector3(0.0, 0.45, 1.2)
 		tail_area.set("interact_id", "tail_" + cid)
 		tail_area.set("action_kind", "play")
 		tail_area.set("prompt_pt", "Descongelar Rabo!")
@@ -353,7 +380,7 @@ func _spawn_family_targets() -> void:
 		tail_area.set("auto_pickup", false)
 		tail_area.set("one_shot", false)
 		tail_area.set("indicator_height", 1.55)
-		tail_area.set("trigger_radius", 1.6)
+		tail_area.set("trigger_radius", 2.4)
 		tail_area.call("set_enabled", false)
 		tail_area.connect("interacted", _on_tail_interacted.bind(i))
 		node.add_child(tail_area)
@@ -401,8 +428,8 @@ func strike_xylophone() -> void:
 			score += 25
 			var vis: Node3D = tgt["visual"]
 			if is_instance_valid(vis):
-				if "_sprite" in vis and is_instance_valid(vis._sprite):
-					vis._sprite.modulate = Color(0.68, 0.90, 1.0)
+				if vis.has_method("set_tint"):
+					vis.call("set_tint", Color(0.62, 0.88, 1.0))
 				if vis.has_method("show_emote"):
 					vis.call("show_emote", "music", 1.8)
 			var ice: MeshInstance3D = tgt["ice_overlay"]
@@ -445,8 +472,8 @@ func _unfreeze_target(target_idx: int) -> void:
 	tgt["freeze_timer"] = 0.0
 	var vis: Node3D = tgt["visual"]
 	if is_instance_valid(vis):
-		if "_sprite" in vis and is_instance_valid(vis._sprite):
-			vis._sprite.modulate = Color.WHITE
+		if vis.has_method("set_tint"):
+			vis.call("set_tint", Color.WHITE)
 		if vis.has_method("show_emote"):
 			vis.call("show_emote", "heart", 1.8)
 	var tgt_node: Node3D = tgt["node"]
@@ -499,8 +526,8 @@ func _tick_targets(delta: float) -> void:
 			if float(tgt["freeze_timer"]) <= 0.0:
 				tgt["frozen"] = false
 				var vis_thaw: Node3D = tgt["visual"]
-				if is_instance_valid(vis_thaw) and "_sprite" in vis_thaw and is_instance_valid(vis_thaw._sprite):
-					vis_thaw._sprite.modulate = Color.WHITE
+				if is_instance_valid(vis_thaw) and vis_thaw.has_method("set_tint"):
+					vis_thaw.call("set_tint", Color.WHITE)
 				var ice: MeshInstance3D = tgt["ice_overlay"]
 				if is_instance_valid(ice):
 					ice.visible = false
@@ -539,10 +566,10 @@ func _tick_targets(delta: float) -> void:
 
 func _pick_wander_point() -> Vector3:
 	for _attempt in 6:
-		var pt := Vector3(randf_range(-4.8, 4.8), 0.1, randf_range(-2.3, 2.3))
-		if Vector2(pt.x, pt.z).length() >= 1.8:
+		var pt := Vector3(randf_range(-4.8, 4.8), 0.1, randf_range(-1.65, -1.05))
+		if absf(pt.x) >= 1.2:
 			return pt
-	return Vector3(3.2, 0.1, 1.5)
+	return Vector3(3.2, 0.1, -1.35)
 
 
 func _finish_round() -> void:
@@ -575,8 +602,8 @@ func _restart_round() -> void:
 		tgt["frozen"] = false
 		tgt["freeze_timer"] = 0.0
 		var vis_rst: Node3D = tgt["visual"]
-		if is_instance_valid(vis_rst) and "_sprite" in vis_rst and is_instance_valid(vis_rst._sprite):
-			vis_rst._sprite.modulate = Color.WHITE
+		if is_instance_valid(vis_rst) and vis_rst.has_method("set_tint"):
+			vis_rst.call("set_tint", Color.WHITE)
 		var ice: MeshInstance3D = tgt["ice_overlay"]
 		if is_instance_valid(ice):
 			ice.visible = false

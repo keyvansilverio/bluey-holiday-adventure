@@ -3,21 +3,29 @@ extends CharacterBody3D
 
 signal character_switched(new_char_id: String)
 signal jumped()
+signal twirled()
 signal interacted_with(target: Node)
 signal push_attempted(pushable: Node, success: bool)
 
-const COYOTE_TIME := 0.12
-const JUMP_BUFFER_TIME := 0.12
+const COYOTE_TIME := 0.14
+const JUMP_BUFFER_TIME := 0.14
+const SPRINT_WARMUP := 0.35
+const TWIRL_DURATION := 0.38
 const ACCEL := 58.0
 const DECEL := 48.0
 const Z_SPEED_RATIO := 0.84
 
 @export var character_id: String = "bluey"
-@export var move_speed: float = 7.8
-@export var jump_velocity: float = 8.6
-@export var gravity: float = 22.0
+@export var side_scroll_2d: bool = true
+@export var move_speed: float = 7.6
+@export var sprint_speed: float = 10.8
+@export var jump_velocity: float = 12.2
+@export var twirl_boost: float = 7.6
+@export var twirl_gravity_scale: float = 0.65
+@export var solo_heavy_push: bool = false
+@export var gravity: float = 28.0
 @export var bounds_min: Vector3 = Vector3(-40.0, -5.0, -7.5)
-@export var bounds_max: Vector3 = Vector3(60.0, 20.0, 7.5)
+@export var bounds_max: Vector3 = Vector3(60.0, 22.0, 7.5)
 
 var virtual_move_vector: Vector2 = Vector2.ZERO
 var movement_locked: bool = false
@@ -31,10 +39,16 @@ var _coyote_timer: float = 0.0
 var _jump_buffer_timer: float = 0.0
 var _was_on_floor: bool = true
 var _facing_right: bool = true
+var _sprint_hold_timer: float = 0.0
+var _twirl_used: bool = false
+var _twirl_timer: float = 0.0
+var _skid_timer: float = 0.0
 
 
 func _ready() -> void:
 	add_to_group("player")
+	collision_layer = 1
+	collision_mask = 1
 	floor_snap_length = 0.28
 	wall_min_slide_angle = deg_to_rad(10.0)
 	max_slides = 6
@@ -45,6 +59,7 @@ func _ready() -> void:
 		if gs.has_signal("active_character_changed") and not gs.active_character_changed.is_connected(_on_active_character_changed):
 			gs.active_character_changed.connect(_on_active_character_changed)
 
+	_apply_character_profile(character_id)
 	_ensure_collider()
 	_ensure_visual()
 	_ensure_interact_area()
@@ -59,13 +74,22 @@ func _physics_process(delta: float) -> void:
 		if not _was_on_floor and velocity.y < -1.5 and _visual != null:
 			_visual.trigger_land_squash()
 		_coyote_timer = COYOTE_TIME
+		_twirl_used = false
+		_twirl_timer = 0.0
 		velocity.y = 0.0
 	else:
 		_coyote_timer = maxf(0.0, _coyote_timer - delta)
-		velocity.y -= gravity * delta
+		var g_scale := twirl_gravity_scale if _twirl_timer > 0.0 else 1.0
+		velocity.y -= gravity * g_scale * delta
 	_was_on_floor = floored
 
+	if _twirl_timer > 0.0:
+		_twirl_timer = maxf(0.0, _twirl_timer - delta)
+	if _skid_timer > 0.0:
+		_skid_timer = maxf(0.0, _skid_timer - delta)
+
 	var input_vec := Vector2.ZERO
+	var sprint_button := false
 	if not movement_locked:
 		input_vec = Input.get_vector("move_left", "move_right", "move_up", "move_down")
 		if virtual_move_vector.length_squared() > input_vec.length_squared():
@@ -73,8 +97,17 @@ func _physics_process(delta: float) -> void:
 		if input_vec.length() > 1.0:
 			input_vec = input_vec.normalized()
 
+		if side_scroll_2d:
+			input_vec.y = 0.0
+
+		var nearest := get_nearest_interactable()
+		sprint_button = Input.is_action_pressed("interact") and nearest == null
+
 		if Input.is_action_just_pressed("jump"):
-			_jump_buffer_timer = JUMP_BUFFER_TIME
+			if _coyote_timer > 0.0:
+				_jump_buffer_timer = JUMP_BUFFER_TIME
+			elif not floored and not _twirl_used:
+				_trigger_midair_twirl()
 		else:
 			_jump_buffer_timer = maxf(0.0, _jump_buffer_timer - delta)
 
@@ -103,26 +136,52 @@ func _physics_process(delta: float) -> void:
 	else:
 		_jump_buffer_timer = 0.0
 
-	var target_vx := input_vec.x * move_speed
-	var target_vz := input_vec.y * move_speed * Z_SPEED_RATIO
-	var rate := ACCEL if input_vec.length_squared() > 0.01 else DECEL
-	velocity.x = move_toward(velocity.x, target_vx, rate * delta)
-	velocity.z = move_toward(velocity.z, target_vz, rate * delta)
+	# Walk -> Sprint momentum & skid-turn detection
+	var move_mag := absf(input_vec.x) if side_scroll_2d else input_vec.length()
+	if sprint_button and move_mag > 0.2:
+		_sprint_hold_timer = SPRINT_WARMUP
+	elif move_mag > 0.85:
+		_sprint_hold_timer = minf(SPRINT_WARMUP, _sprint_hold_timer + delta)
+	else:
+		_sprint_hold_timer = maxf(0.0, _sprint_hold_timer - delta * 2.5)
+
+	var sprint_blend := clampf(_sprint_hold_timer / SPRINT_WARMUP, 0.0, 1.0)
+	var current_max_speed := lerpf(move_speed, sprint_speed, sprint_blend)
+
+	if move_mag > 0.15 and absf(velocity.x) > move_speed * 0.85 and signf(input_vec.x) != 0.0 and signf(input_vec.x) != signf(velocity.x):
+		_skid_timer = 0.16
+
+	var target_vx := input_vec.x * current_max_speed
+	velocity.x = move_toward(velocity.x, target_vx, (ACCEL if move_mag > 0.05 else DECEL) * delta)
+
+	if side_scroll_2d:
+		velocity.z = 0.0
+		global_position.z = move_toward(global_position.z, 0.0, 12.0 * delta)
+	else:
+		var target_vz := input_vec.y * current_max_speed * Z_SPEED_RATIO
+		velocity.z = move_toward(velocity.z, target_vz, (ACCEL if move_mag > 0.05 else DECEL) * delta)
 
 	move_and_slide()
 	_clamp_to_bounds()
-	_handle_push_collisions(input_vec)
+	_handle_slide_collisions(input_vec, delta)
 
 	if absf(input_vec.x) > 0.05:
 		_facing_right = input_vec.x >= 0.0
 
 	if _visual != null:
+		_visual.set_skidding(_skid_timer > 0.0 and floored)
 		var flat_speed := Vector2(velocity.x, velocity.z).length()
-		_visual.update_motion(clampf(flat_speed / maxf(move_speed, 0.1), 0.0, 1.0), _facing_right, is_on_floor(), delta)
+		_visual.update_motion(clampf(flat_speed / maxf(move_speed, 0.1), 0.0, 1.45), _facing_right, is_on_floor(), delta)
+
+
+func reset_air_actions() -> void:
+	_twirl_used = false
+	_twirl_timer = 0.0
 
 
 func set_character(char_id: String) -> void:
 	character_id = char_id
+	_apply_character_profile(char_id)
 	if _visual != null:
 		_visual.set_character(char_id)
 
@@ -143,6 +202,17 @@ func get_nearest_interactable() -> Node:
 	return best
 
 
+func _trigger_midair_twirl() -> void:
+	_twirl_used = true
+	_twirl_timer = TWIRL_DURATION
+	velocity.y = maxf(velocity.y, twirl_boost)
+	twirled.emit()
+	if _visual != null:
+		_visual.trigger_twirl()
+	if has_node("/root/AudioManager"):
+		get_node("/root/AudioManager").play_sfx("sparkle")
+
+
 func _trigger_interact() -> void:
 	var best := get_nearest_interactable()
 	if best != null:
@@ -151,7 +221,11 @@ func _trigger_interact() -> void:
 
 
 func _trigger_switch_character() -> void:
-	if has_node("/root/GameState"):
+	if has_node("/root/SceneRouter"):
+		if has_node("/root/AudioManager"):
+			get_node("/root/AudioManager").play_sfx("ui_click")
+		get_node("/root/SceneRouter").open_character_select()
+	elif has_node("/root/GameState"):
 		var new_char: String = get_node("/root/GameState").cycle_character()
 		if has_node("/root/AudioManager"):
 			get_node("/root/AudioManager").play_sfx("ui_click")
@@ -164,23 +238,44 @@ func _on_active_character_changed(new_char_id: String) -> void:
 	set_character(new_char_id)
 	if _visual != null:
 		_visual.trigger_happy_hop("star")
+	character_switched.emit(new_char_id)
 
 
-func _handle_push_collisions(input_vec: Vector2) -> void:
-	if input_vec.length_squared() < 0.04:
+func _apply_character_profile(char_id: String) -> void:
+	if not has_node("/root/GameState"):
 		return
-	var move_dir := Vector3(input_vec.x, 0.0, input_vec.y).normalized()
+	var gs := get_node("/root/GameState")
+	if "CHARACTER_PROFILES" in gs and gs.CHARACTER_PROFILES.has(char_id):
+		var prof: Dictionary = gs.CHARACTER_PROFILES[char_id]
+		move_speed = float(prof.get("walk", move_speed))
+		sprint_speed = float(prof.get("sprint", sprint_speed))
+		jump_velocity = float(prof.get("jump", jump_velocity))
+		twirl_boost = float(prof.get("twirl_boost", twirl_boost))
+		twirl_gravity_scale = float(prof.get("twirl_gravity", twirl_gravity_scale))
+		solo_heavy_push = bool(prof.get("solo_heavy_push", false))
+
+
+func _handle_slide_collisions(input_vec: Vector2, delta: float) -> void:
+	var pushed_once := false
 	for i in get_slide_collision_count():
 		var col := get_slide_collision(i)
 		var collider := col.get_collider()
-		if collider is PushableObject:
+		var normal := col.get_normal()
+
+		# Head-bonk WonderBlock from below
+		if normal.y < -0.5 and collider != null and collider.has_method("bonk"):
+			collider.bonk(self)
+
+		# PushableObject interaction
+		if not pushed_once and collider is PushableObject and input_vec.length_squared() >= 0.04:
+			var move_dir := Vector3(input_vec.x, 0.0, input_vec.y).normalized()
 			var pushable := collider as PushableObject
 			current_push_target = pushable
 			current_push_dir = move_dir
 			var has_help := _has_companion_assist(pushable)
-			var ok := pushable.try_push(move_dir, self, has_help)
+			var ok := pushable.try_push(move_dir, self, has_help, solo_heavy_push, delta)
 			push_attempted.emit(pushable, ok)
-			break
+			pushed_once = true
 
 
 func _has_companion_assist(pushable: PushableObject) -> bool:
@@ -196,7 +291,10 @@ func _has_companion_assist(pushable: PushableObject) -> bool:
 
 func _clamp_to_bounds() -> void:
 	global_position.x = clampf(global_position.x, bounds_min.x, bounds_max.x)
-	global_position.z = clampf(global_position.z, bounds_min.z, bounds_max.z)
+	if side_scroll_2d:
+		global_position.z = 0.0
+	else:
+		global_position.z = clampf(global_position.z, bounds_min.z, bounds_max.z)
 	if global_position.y < bounds_min.y:
 		global_position.y = bounds_min.y
 		velocity.y = 0.0
@@ -242,7 +340,7 @@ func _ensure_interact_area() -> void:
 		_interact_area.monitorable = false
 		var col := CollisionShape3D.new()
 		var sphere := SphereShape3D.new()
-		sphere.radius = 1.65
+		sphere.radius = 1.9
 		col.shape = sphere
 		col.position = Vector3(0.0, 0.6, 0.0)
 		_interact_area.add_child(col)

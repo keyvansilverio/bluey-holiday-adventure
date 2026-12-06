@@ -86,43 +86,43 @@ func _build_cabin_porch() -> void:
 		var post := _add_box(root, "PorchPost_%s" % str(x_post), Vector3(x_post, 1.5, -3.75), Vector3(0.22, 3.0, 0.22), Color(0.52, 0.34, 0.20), true)
 		post.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.52, 0.34, 0.20), "soft")
 
-	# 1. High Shelf for Garbage Bags (reachable with movable stool)
-	var shelf := _add_box(root, "SupplyShelf", Vector3(-12.4, 1.32, -1.6), Vector3(2.3, 0.22, 1.5), Color(0.84, 0.63, 0.40), true)
+	# 1. High Shelf for Garbage Bags (reachable with movable stool on z=0; player walks cleanly underneath!)
+	var shelf := _add_box(root, "SupplyShelf", Vector3(-12.0, 1.66, 0.0), Vector3(2.3, 0.22, 1.4), Color(0.84, 0.63, 0.40), true)
 	shelf.material_override = BACKDROP_SCRIPT.make_textured_floor_material("wood")
-	_add_box(root, "ShelfBracketL", Vector3(-13.3, 0.65, -2.15), Vector3(0.18, 1.25, 0.18), Color(0.54, 0.36, 0.22), false)
-	_add_box(root, "ShelfBracketR", Vector3(-11.5, 0.65, -2.15), Vector3(0.18, 1.25, 0.18), Color(0.54, 0.36, 0.22), false)
+	_add_box(root, "ShelfBracketL", Vector3(-12.9, 0.85, -0.75), Vector3(0.16, 1.55, 0.16), Color(0.54, 0.36, 0.22), false)
+	_add_box(root, "ShelfBracketR", Vector3(-11.1, 0.85, -0.75), Vector3(0.16, 1.55, 0.16), Color(0.54, 0.36, 0.22), false)
 
-	# 2. Rug Island Mound for Shovel (stepped cozy cushions & blankets)
-	var r1 := _add_cylinder(root, "RugMoundBase", Vector3(-15.0, 0.225, 2.0), 2.05, 0.45, Color(0.88, 0.46, 0.38), true)
+	# 2. Rug Island Mound for Shovel (stepped cozy cushions & blankets on z=0)
+	var r1 := _add_cylinder(root, "RugMoundBase", Vector3(-16.6, 0.225, 0.0), 1.85, 0.45, Color(0.88, 0.46, 0.38), true)
 	r1.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.88, 0.46, 0.38), "stripes")
-	var r2 := _add_cylinder(root, "RugMoundMid", Vector3(-15.0, 0.675, 2.0), 1.45, 0.45, Color(0.96, 0.78, 0.32), true)
+	var r2 := _add_cylinder(root, "RugMoundMid", Vector3(-16.6, 0.675, 0.0), 1.32, 0.45, Color(0.96, 0.78, 0.32), true)
 	r2.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.96, 0.78, 0.32), "dots")
-	var r3 := _add_cylinder(root, "RugMoundTop", Vector3(-15.0, 1.125, 2.0), 0.92, 0.45, Color(0.42, 0.76, 0.68), true)
+	var r3 := _add_cylinder(root, "RugMoundTop", Vector3(-16.6, 1.125, 0.0), 0.85, 0.45, Color(0.42, 0.76, 0.68), true)
 	r3.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.42, 0.76, 0.68), "soft")
 
-	# 3. Bouncy Camp Beds for Bug Spray
+	# 3. Bouncy Camp Beds (primary bed on z=0 lane, spare bed in background z=-2.0)
 	for bed_spec in [
-		{"name": "CampBedA", "pos": Vector3(-10.0, 0.32, -1.2), "quilt": Color(0.36, 0.68, 0.92)},
-		{"name": "CampBedB", "pos": Vector3(-10.0, 0.32, 1.5), "quilt": Color(0.94, 0.56, 0.36)},
+		{"name": "CampBedA", "pos": Vector3(-9.4, 0.32, 0.0), "quilt": Color(0.36, 0.68, 0.92)},
+		{"name": "CampBedB", "pos": Vector3(-9.4, 0.32, -2.0), "quilt": Color(0.94, 0.56, 0.36)},
 	]:
 		var bp: Vector3 = bed_spec["pos"]
-		var bf := _add_box(root, bed_spec["name"] + "_Frame", bp + Vector3(0.0, -0.08, 0.0), Vector3(2.2, 0.32, 1.5), Color(0.58, 0.39, 0.24), true)
+		var bf := _add_box(root, bed_spec["name"] + "_Frame", bp + Vector3(0.0, -0.08, 0.0), Vector3(2.2, 0.32, 1.4), Color(0.58, 0.39, 0.24), true)
 		bf.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.58, 0.39, 0.24), "soft")
-		var bm := _add_box(root, bed_spec["name"] + "_Mattress", bp + Vector3(0.0, 0.16, 0.0), Vector3(2.05, 0.24, 1.38), bed_spec["quilt"], true)
+		var bm := _add_box(root, bed_spec["name"] + "_Mattress", bp + Vector3(0.0, 0.16, 0.0), Vector3(2.05, 0.24, 1.28), bed_spec["quilt"], true)
 		bm.material_override = BACKDROP_SCRIPT.make_painted_prop_material(bed_spec["quilt"], "stripes")
-		var bpil := _add_box(root, bed_spec["name"] + "_Pillow", bp + Vector3(-0.72, 0.32, 0.0), Vector3(0.45, 0.16, 0.95), Color(0.99, 0.96, 0.84), false)
+		var bpil := _add_box(root, bed_spec["name"] + "_Pillow", bp + Vector3(-0.72, 0.32, 0.0), Vector3(0.45, 0.16, 0.90), Color(0.99, 0.96, 0.84), false)
 		bpil.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.99, 0.96, 0.84), "soft")
 
-	markers["player_spawn"] = Vector3(-21.6, 0.2, 0.5)
-	markers["companion_spawn"] = Vector3(-23.0, 0.2, 0.5)
-	markers["xylophone_pos"] = Vector3(-19.6, 0.0, 0.2)
-	markers["mort_porch_pos"] = Vector3(-17.4, 0.2, 0.0)
-	markers["stool_spawn"] = Vector3(-15.2, 0.05, -0.6)
-	markers["shelf_garbage_bags"] = Vector3(-12.4, 1.62, -1.6)
-	markers["rug_island_shovel"] = Vector3(-15.0, 1.52, 2.0)
-	markers["bed_bounce_spray"] = Vector3(-10.0, 2.25, -1.2)
-	markers["bed_a"] = Vector3(-10.0, 0.55, -1.2)
-	markers["bed_b"] = Vector3(-10.0, 0.55, 1.5)
+	markers["player_spawn"] = Vector3(-22.0, 0.2, 0.0)
+	markers["companion_spawn"] = Vector3(-23.2, 0.2, -1.45)
+	markers["xylophone_pos"] = Vector3(-20.0, 0.0, 0.0)
+	markers["mort_porch_pos"] = Vector3(-18.6, 0.2, -1.45)
+	markers["stool_spawn"] = Vector3(-13.9, 0.05, 0.0)
+	markers["shelf_garbage_bags"] = Vector3(-12.0, 2.02, 0.0)
+	markers["rug_island_shovel"] = Vector3(-16.6, 1.55, 0.0)
+	markers["bed_bounce_spray"] = Vector3(-9.4, 2.95, 0.0)
+	markers["bed_a"] = Vector3(-9.4, 0.56, 0.0)
+	markers["bed_b"] = Vector3(-9.4, 0.56, -2.0)
 
 
 func _build_creek_water_and_crossing() -> void:
@@ -160,11 +160,11 @@ func _build_creek_water_and_crossing() -> void:
 	stream_water.position = Vector3(18.5, -0.32, -3.2)
 	root.add_child(stream_water)
 
-	# Wobbly Stepping Stones (generous width for friendly platforming)
+	# Wobbly Stepping Stones aligned cleanly along z=0 Mario lane
 	var stone_coords := [
-		Vector3(-4.4, 0.08, 0.2),
-		Vector3(-2.1, 0.10, -0.4),
-		Vector3(0.2, 0.08, 0.3),
+		Vector3(-4.4, 0.08, 0.0),
+		Vector3(-2.1, 0.10, 0.0),
+		Vector3(0.2, 0.08, 0.0),
 	]
 	for i in stone_coords.size():
 		var stone_root := Node3D.new()
@@ -186,10 +186,10 @@ func _build_creek_water_and_crossing() -> void:
 		stone_root.add_child(body)
 		stepping_stones.append(stone_root)
 
-	# Hollow Log Bridge spanning x = 1.6 .. 6.2
+	# Hollow Log Bridge spanning x = 1.6 .. 6.2 on z=0
 	var log_root := Node3D.new()
 	log_root.name = "FallenLogBridge"
-	log_root.position = Vector3(3.9, 0.14, 0.1)
+	log_root.position = Vector3(3.9, 0.14, 0.0)
 	root.add_child(log_root)
 
 	var log_mesh := MeshInstance3D.new()
@@ -214,8 +214,8 @@ func _build_creek_water_and_crossing() -> void:
 	log_body.add_child(log_col)
 	log_root.add_child(log_body)
 
-	markers["creek_bank_west"] = Vector3(-7.4, 0.25, 0.2)
-	markers["creek_bank_east"] = Vector3(7.6, 0.25, 0.2)
+	markers["creek_bank_west"] = Vector3(-7.4, 0.25, 0.0)
+	markers["creek_bank_east"] = Vector3(7.6, 0.25, 0.0)
 
 
 func _build_east_creek_bank() -> void:
@@ -231,35 +231,35 @@ func _build_east_creek_bank() -> void:
 	var sandy_shore := _add_box(root, "SandyShore", Vector3(18.5, -0.22, -2.05), Vector3(23.0, 0.44, 0.7), Color(0.84, 0.76, 0.54), true)
 	sandy_shore.material_override = BACKDROP_SCRIPT.make_textured_floor_material("sand")
 
-	# Creek reeds, bushes & tall eucalyptus trees along back
+	# Creek reeds, bushes & eucalyptus trees along background bank (z = -2.2, clear of z=0 & camera)
 	for i in range(5):
 		var tx := 9.0 + float(i) * 4.5
 		var tree := Node3D.new()
 		tree.name = "CreekTree_%d" % i
-		tree.position = Vector3(tx, 0.0, 3.6 if i % 2 == 0 else -1.85)
+		tree.position = Vector3(tx, 0.0, -2.1)
 		root.add_child(tree)
-		_add_cylinder(tree, "Trunk", Vector3(0.0, 1.5, 0.0), 0.32, 3.0, Color(0.68, 0.62, 0.52), false)
-		_add_sphere(tree, "FoliageA", Vector3(0.0, 3.3, 0.0), 1.35, Color(0.32, 0.66, 0.38), false)
-		_add_sphere(tree, "FoliageB", Vector3(0.85, 3.0, 0.2), 0.95, Color(0.38, 0.72, 0.42), false)
+		_add_cylinder(tree, "Trunk", Vector3(0.0, 1.3, 0.0), 0.28, 2.6, Color(0.68, 0.62, 0.52), false)
+		_add_sphere(tree, "FoliageA", Vector3(0.0, 2.9, 0.0), 1.2, Color(0.32, 0.66, 0.38), false)
+		_add_sphere(tree, "FoliageB", Vector3(0.8, 2.6, 0.2), 0.85, Color(0.38, 0.72, 0.42), false)
 
 	for r_i in range(6):
 		var rx := 8.5 + float(r_i) * 3.6
 		_add_cylinder(root, "Reed_%d" % r_i, Vector3(rx, 0.35, -2.2), 0.06, 0.9, Color(0.28, 0.58, 0.24), false)
 
-	markers["mort_creek_pos"] = Vector3(10.6, 0.2, -0.3)
-	markers["bandit_bag_pos"] = Vector3(13.2, 0.2, -1.6)
+	markers["mort_creek_pos"] = Vector3(10.6, 0.2, -1.45)
+	markers["bandit_bag_pos"] = Vector3(13.2, 0.2, -1.55)
 	markers["rubbish_spots"] = [
-		Vector3(12.2, 0.12, 1.4),
-		Vector3(14.8, 0.12, -1.2),
-		Vector3(17.5, 0.12, 1.6),
-		Vector3(20.0, 0.12, -0.8),
-		Vector3(22.4, 0.12, 1.2),
+		Vector3(12.2, 0.12, 0.0),
+		Vector3(14.8, 0.12, 0.0),
+		Vector3(17.5, 0.12, 0.0),
+		Vector3(20.0, 0.12, 0.0),
+		Vector3(22.4, 0.12, 0.0),
 	]
-	markers["rock_step_1_spawn"] = Vector3(24.6, 0.05, -1.3)
-	markers["rock_step_2_spawn"] = Vector3(25.8, 0.05, 1.6)
-	markers["rock_step_1_target"] = Vector3(27.2, 0.05, 0.2)
-	markers["rock_step_2_target"] = Vector3(28.7, 0.05, 0.2)
-	markers["free_roam_spawn"] = Vector3(12.0, 0.25, 0.6)
+	markers["rock_step_1_spawn"] = Vector3(24.4, 0.05, 0.0)
+	markers["rock_step_2_spawn"] = Vector3(25.8, 0.05, 0.0)
+	markers["rock_step_1_target"] = Vector3(27.2, 0.05, 0.0)
+	markers["rock_step_2_target"] = Vector3(28.7, 0.05, 0.0)
+	markers["free_roam_spawn"] = Vector3(12.0, 0.25, 0.0)
 
 
 func _build_treasure_ridge() -> void:
@@ -285,9 +285,9 @@ func _build_treasure_ridge() -> void:
 	var ridge_fence := _add_box(root, "RidgeFence", Vector3(41.9, 1.9, 0.0), Vector3(0.4, 0.55, 8.4), Color(0.56, 0.53, 0.48), true)
 	ridge_fence.material_override = BACKDROP_SCRIPT.make_textured_floor_material("stone")
 
-	markers["boulder_spawn"] = Vector3(33.5, 1.65, 0.2)
-	markers["dig_spot"] = Vector3(33.7, 1.66, 0.2)
-	markers["chilli_creek_pos"] = Vector3(36.8, 1.66, -0.9)
+	markers["boulder_spawn"] = Vector3(33.5, 1.65, 0.0)
+	markers["dig_spot"] = Vector3(33.7, 1.66, 0.0)
+	markers["chilli_creek_pos"] = Vector3(36.8, 1.66, -1.45)
 
 
 func _build_perimeter_walls() -> void:

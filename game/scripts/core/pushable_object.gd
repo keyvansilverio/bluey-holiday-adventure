@@ -23,10 +23,14 @@ var _reached_sent: bool = false
 var _last_teamwork_msg_msec: int = 0
 var _last_push_sfx_msec: int = 0
 var _push_decay_timer: float = 0.0
+var _solo_push_timer: float = 0.0
+var _active_push_frame: bool = false
 
 
 func _ready() -> void:
 	add_to_group("pushables")
+	collision_layer = 1
+	collision_mask = 1
 	if not _has_collision_shape():
 		var col := CollisionShape3D.new()
 		var shape := BoxShape3D.new()
@@ -48,6 +52,10 @@ func _physics_process(delta: float) -> void:
 		velocity.x = lerpf(velocity.x, 0.0, delta * 14.0)
 		velocity.z = lerpf(velocity.z, 0.0, delta * 14.0)
 
+	if not _active_push_frame:
+		_solo_push_timer = maxf(0.0, _solo_push_timer - delta * 1.5)
+	_active_push_frame = false
+
 	move_and_slide()
 
 	# Clamp inside room movement bounds
@@ -67,7 +75,13 @@ func _physics_process(delta: float) -> void:
 			reached_target.emit(object_id)
 
 
-func try_push(dir: Vector3, by_player: Node, has_companion_help: bool = false) -> bool:
+func try_push(
+	dir: Vector3,
+	by_player: Node,
+	has_companion_help: bool = false,
+	solo_heavy_push: bool = false,
+	delta: float = 0.016
+) -> bool:
 	if locked:
 		return false
 	var flat := Vector3(dir.x, 0.0, dir.z)
@@ -75,15 +89,18 @@ func try_push(dir: Vector3, by_player: Node, has_companion_help: bool = false) -
 		return false
 	flat = flat.normalized()
 
-	if requires_teamwork and not has_companion_help:
-		var now := Time.get_ticks_msec()
-		if now - _last_teamwork_msg_msec > 2200:
-			_last_teamwork_msg_msec = now
-			teamwork_needed.emit(by_player)
-		return false
+	_active_push_frame = true
+	if requires_teamwork and not has_companion_help and not solo_heavy_push:
+		_solo_push_timer += delta
+		if _solo_push_timer < 0.55:
+			var now := Time.get_ticks_msec()
+			if now - _last_teamwork_msg_msec > 2200:
+				_last_teamwork_msg_msec = now
+				teamwork_needed.emit(by_player)
+			return false
 
 	velocity.x = flat.x * push_speed
-	velocity.z = flat.z * push_speed
+	velocity.z = 0.0 if absf(flat.z) < 0.05 else flat.z * push_speed
 	_push_decay_timer = 0.14
 	pushed.emit(by_player, flat)
 

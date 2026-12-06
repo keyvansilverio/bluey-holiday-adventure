@@ -2,12 +2,12 @@ class_name CameraDiorama
 extends Camera3D
 
 @export var target_path: NodePath
-@export var offset: Vector3 = Vector3(0.0, 2.75, 8.6)
-@export var look_ahead_x: float = 1.25
+@export var offset: Vector3 = Vector3(0.0, 2.4, 9.6)
+@export var look_ahead_x: float = 1.8
 @export var follow_speed: float = 7.0
 @export var min_bounds: Vector3 = Vector3(-35.0, 1.5, 5.0)
 @export var max_bounds: Vector3 = Vector3(55.0, 15.0, 15.0)
-@export var pitch_degrees: float = -11.5
+@export var pitch_degrees: float = -9.0
 
 var _target: Node3D = null
 var _look_ahead_curr: float = 0.0
@@ -16,7 +16,7 @@ var _shake_phase: float = 0.0
 
 
 func _ready() -> void:
-	fov = 40.0
+	fov = 38.0
 	rotation_degrees.x = pitch_degrees
 	snap_to_target()
 
@@ -36,7 +36,10 @@ func _process(delta: float) -> void:
 	desired.y = clampf(desired.y, min_bounds.y, max_bounds.y)
 	desired.z = clampf(desired.z, min_bounds.z, max_bounds.z)
 
-	var base_pos := global_position.lerp(desired, clampf(delta * follow_speed, 0.0, 1.0))
+	var base_pos := global_position
+	base_pos.x = lerpf(base_pos.x, desired.x, clampf(delta * follow_speed, 0.0, 1.0))
+	base_pos.y = lerpf(base_pos.y, desired.y, clampf(delta * 5.2, 0.0, 1.0))
+	base_pos.z = lerpf(base_pos.z, desired.z, clampf(delta * follow_speed, 0.0, 1.0))
 	if _trauma > 0.0:
 		_trauma = maxf(0.0, _trauma - delta * 2.6)
 		_shake_phase += delta * 55.0

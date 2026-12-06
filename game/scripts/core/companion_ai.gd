@@ -17,6 +17,8 @@ var _connected_player: Node = null
 
 func _ready() -> void:
 	add_to_group("companions")
+	collision_layer = 0
+	collision_mask = 1
 	floor_snap_length = 0.25
 	_base_character_id = character_id
 	_ensure_collider()

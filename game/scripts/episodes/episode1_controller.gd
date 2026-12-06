@@ -6,12 +6,13 @@ const HUD_OVERLAY_SCENE_PATH := "res://scenes/ui/hud_overlay.tscn"
 const HOUSE_BUILDER_SCRIPT := preload("res://scripts/episodes/heeler_house_builder.gd")
 const COLLECTIBLE_SCRIPT := preload("res://scripts/episodes/collectible_item.gd")
 const PLAYER_SCRIPT := preload("res://scripts/core/player_controller.gd")
-const COMPANION_SCRIPT := preload("res://scripts/core/companion_ai.gd")
 const CAMERA_SCRIPT := preload("res://scripts/core/camera_diorama.gd")
 const INTERACTABLE_SCRIPT := preload("res://scripts/core/interactable.gd")
 const PUSHABLE_SCRIPT := preload("res://scripts/core/pushable_object.gd")
-const CHARACTER_VISUAL_SCRIPT := preload("res://scripts/core/character_visual.gd")
 const FAMILY_NPC_SCRIPT := preload("res://scripts/core/family_npc.gd")
+const WONDER_BLOCK_SCRIPT := preload("res://scripts/core/wonder_block.gd")
+const WONDER_STAR_SCRIPT := preload("res://scripts/core/wonder_star.gd")
+const SPRING_PAD_SCRIPT := preload("res://scripts/core/spring_pad_3d.gd")
 
 enum Stage {
 	FREE_ROAM,
@@ -32,7 +33,6 @@ var _room_bounds: Dictionary = {}
 
 var _builder: Node3D
 var _player: CharacterBody3D
-var _companion: CharacterBody3D
 var _camera: Camera3D
 var _dynamic_props: Node3D
 
@@ -82,6 +82,7 @@ var _tex_bg_playroom: Texture2D
 var _tex_bg_backyard: Texture2D
 var _in_backyard_sector: bool = false
 var _pickup_burst: CPUParticles3D
+var _sister_npc: FamilyNPC
 var _bandit_npc: FamilyNPC
 var _chilli_npc: FamilyNPC
 var _bandit_hint_toggle: bool = false
@@ -151,12 +152,9 @@ func _ensure_scene_nodes() -> void:
 		_player.set_script(PLAYER_SCRIPT)
 		add_child(_player)
 
-	_companion = get_node_or_null("Companion")
-	if _companion == null:
-		_companion = CharacterBody3D.new()
-		_companion.name = "Companion"
-		_companion.set_script(COMPANION_SCRIPT)
-		add_child(_companion)
+	var old_comp := get_node_or_null("Companion")
+	if old_comp != null:
+		old_comp.queue_free()
 
 	_camera = get_node_or_null("CameraDiorama")
 	if _camera == null:
@@ -179,12 +177,14 @@ func _mount_hud_overlay() -> void:
 
 
 func _configure_player_and_camera() -> void:
-	_player.set("bounds_min", Vector3(-23.8, -1.5, -3.2))
-	_player.set("bounds_max", Vector3(33.8, 12.0, 3.2))
-	_companion.set("target_player_path", _companion.get_path_to(_player))
+	_player.set("side_scroll_2d", true)
+	_player.set("bounds_min", Vector3(-23.8, -1.5, -0.5))
+	_player.set("bounds_max", Vector3(33.8, 12.0, 0.5))
 	_camera.set("target_path", _camera.get_path_to(_player))
 	if _camera.has_method("set_room_bounds"):
-		_camera.call("set_room_bounds", Vector3(-19.5, 2.2, 7.6), Vector3(31.0, 9.2, 11.2))
+		_camera.call("set_room_bounds", Vector3(-19.5, 2.2, 8.2), Vector3(31.0, 9.6, 11.4))
+	if GameState.has_signal("active_character_changed") and not GameState.active_character_changed.is_connected(_on_active_character_changed):
+		GameState.active_character_changed.connect(_on_active_character_changed)
 
 
 func _consume_start_mode() -> bool:
@@ -211,11 +211,11 @@ func _consume_start_mode() -> bool:
 
 func _start_story_mode() -> void:
 	current_stage = Stage.STAGE_1_INTRO
-	_player.global_position = _markers.get("player_spawn", Vector3(-17.0, 0.2, 0.8))
-	_companion.global_position = _markers.get("companion_spawn", Vector3(-15.5, 0.2, 0.8))
+	_player.global_position = _markers.get("player_spawn", Vector3(-16.0, 0.2, 0.0))
 	if _camera.has_method("snap_to_target"):
 		_camera.call("snap_to_target")
 
+	_spawn_mario_course_toys()
 	_spawn_bedroom_parents()
 	_spawn_zoo_critters()
 
@@ -231,13 +231,24 @@ func _spawn_bedroom_parents() -> void:
 	var bandit_banter: Array[Dictionary] = _get_typed_dialogue_array("bandit_banter")
 	var chilli_banter: Array[Dictionary] = _get_typed_dialogue_array("chilli_banter")
 
+	_sister_npc = FAMILY_NPC_SCRIPT.new()
+	_sister_npc.name = "SisterNPC"
+	_sync_sister_identity(GameState.active_character)
+	_sister_npc.wander_radius = 1.6
+	_sister_npc.position = _markers.get("sister_spawn", Vector3(-14.6, 0.2, -1.35))
+	_sister_npc.dialogue_lines = [
+		{"speaker": "Bingo", "pt": "Vamos pular nos blocos de interrogação e achar todos os bichinhos!", "en": "Let's bop the question blocks and find all the critters!"},
+		{"speaker": "Bingo", "pt": "Aperta Pular duas vezes no ar pra dar um giro super legal!", "en": "Press Jump twice in mid-air for a super cool twirl!"},
+	]
+	_dynamic_props.add_child(_sister_npc)
+
 	_bandit_npc = FAMILY_NPC_SCRIPT.new()
 	_bandit_npc.name = "BanditNPC"
 	_bandit_npc.character_id = "bandit"
 	_bandit_npc.display_name_pt = "Papai"
 	_bandit_npc.display_name_en = "Dad"
-	_bandit_npc.wander_radius = 2.0
-	_bandit_npc.position = _markers.get("bandit_bedroom", Vector3(-19.5, 0.2, 0.5))
+	_bandit_npc.wander_radius = 1.6
+	_bandit_npc.position = _markers.get("bandit_bedroom", Vector3(-18.6, 0.2, -1.45))
 	_bandit_npc.dialogue_lines = bandit_banter
 	_bandit_npc.hint_provider = Callable(self, "_get_bandit_stage_hint")
 	_dynamic_props.add_child(_bandit_npc)
@@ -247,11 +258,27 @@ func _spawn_bedroom_parents() -> void:
 	_chilli_npc.character_id = "chilli"
 	_chilli_npc.display_name_pt = "Mamãe"
 	_chilli_npc.display_name_en = "Mum"
-	_chilli_npc.wander_radius = 2.0
-	_chilli_npc.position = _markers.get("chilli_bedroom", Vector3(-18.2, 0.2, -0.4))
+	_chilli_npc.wander_radius = 1.6
+	_chilli_npc.position = _markers.get("chilli_bedroom", Vector3(-16.6, 0.2, -1.55))
 	_chilli_npc.dialogue_lines = chilli_banter
 	_chilli_npc.hint_provider = Callable(self, "_get_chilli_stage_hint")
 	_dynamic_props.add_child(_chilli_npc)
+
+
+func _on_active_character_changed(new_char_id: String) -> void:
+	_sync_sister_identity(new_char_id)
+
+
+func _sync_sister_identity(active_id: String) -> void:
+	if not is_instance_valid(_sister_npc):
+		return
+	var sister_id := "bluey" if active_id == "bingo" else "bingo"
+	_sister_npc.character_id = sister_id
+	_sister_npc.display_name_pt = "Bluey" if sister_id == "bluey" else "Bingo"
+	_sister_npc.display_name_en = _sister_npc.display_name_pt
+	var vis := _sister_npc.get_node_or_null("CharacterVisual")
+	if vis != null and vis.has_method("set_character"):
+		vis.call("set_character", sister_id)
 
 
 func _enter_stage_2_critters() -> void:
@@ -271,11 +298,11 @@ func _spawn_zoo_critters() -> void:
 	_collected_critters.clear()
 
 	var specs := [
-		{"id": "lion", "pos": _markers.get("critter_lion", Vector3(-4.6, 0.35, -0.2)), "pt": "Pegar Leão", "en": "Pick up Lion"},
-		{"id": "penguin", "pos": _markers.get("critter_penguin", Vector3(5.6, 0.56, 0.7)), "pt": "Pegar Pinguim", "en": "Pick up Penguin"},
-		{"id": "monkey", "pos": _markers.get("critter_monkey", Vector3(-8.2, 0.35, -0.2)), "pt": "Pegar Macaco", "en": "Pick up Monkey"},
-		{"id": "spider", "pos": _markers.get("critter_spider", Vector3(11.5, 0.35, 1.6)), "pt": "Pegar Aranha", "en": "Pick up Spider"},
-		{"id": "duck", "pos": _markers.get("critter_duck", Vector3(-1.3, 0.35, 1.4)), "pt": "Pegar Patinho", "en": "Pick up Duck"},
+		{"id": "lion", "pos": _markers.get("critter_lion", Vector3(-4.2, 0.35, 0.0)), "pt": "Pegar Leão", "en": "Pick up Lion"},
+		{"id": "penguin", "pos": _markers.get("critter_penguin", Vector3(5.5, 0.56, 0.0)), "pt": "Pegar Pinguim", "en": "Pick up Penguin"},
+		{"id": "monkey", "pos": _markers.get("critter_monkey", Vector3(-8.4, 0.35, 0.0)), "pt": "Pegar Macaco", "en": "Pick up Monkey"},
+		{"id": "spider", "pos": _markers.get("critter_spider", Vector3(11.5, 0.35, 0.0)), "pt": "Pegar Aranha", "en": "Pick up Spider"},
+		{"id": "duck", "pos": _markers.get("critter_duck", Vector3(-1.3, 0.92, 0.0)), "pt": "Pegar Patinho", "en": "Pick up Duck"},
 	]
 
 	for spec in specs:
@@ -284,6 +311,7 @@ func _spawn_zoo_critters() -> void:
 		area.name = "Critter_" + cid
 		area.position = spec["pos"]
 		area.set("interact_id", cid)
+		area.set("action_kind", "pickup")
 		area.set("prompt_pt", spec["pt"])
 		area.set("prompt_en", spec["en"])
 		area.set("show_objective_arrow", true)
@@ -315,9 +343,10 @@ func _on_critter_collected(_by_player: Node, critter_id: String, node: Area3D) -
 		_play_dialogue_sequence(lines)
 
 	if _collected_critters.size() == 1:
-		# Parents begin strolling into the Playroom & Living Room as the hunt gets going
-		_set_family_room_anchor(_chilli_npc, Vector3(-3.8, 0.2, -1.2))
-		_set_family_room_anchor(_bandit_npc, Vector3(4.2, 0.2, -0.8))
+		# Family strolls behind the z = 0.0 lane into Playroom & Living Room
+		_set_family_room_anchor(_sister_npc, Vector3(-6.8, 0.2, -1.35))
+		_set_family_room_anchor(_chilli_npc, Vector3(-3.8, 0.2, -1.45))
+		_set_family_room_anchor(_bandit_npc, Vector3(4.2, 0.2, -1.5))
 
 	if _collected_critters.size() >= 5:
 		_enter_stage_3_keepy_playroom()
@@ -327,8 +356,9 @@ func _enter_stage_3_keepy_playroom() -> void:
 	current_stage = Stage.STAGE_3_KEEPY_PLAYROOM
 	_keepy_hits = 0
 	if is_instance_valid(_bandit_npc):
-		_bandit_npc.set_follow_target(_player, Vector3(-3.0, 0.0, -1.1))
-	_set_family_room_anchor(_chilli_npc, Vector3(-2.6, 0.2, -1.2))
+		_bandit_npc.set_follow_target(_player, Vector3(-3.0, 0.0, -1.45))
+	_set_family_room_anchor(_sister_npc, Vector3(-6.4, 0.2, -1.35))
+	_set_family_room_anchor(_chilli_npc, Vector3(-2.6, 0.2, -1.55))
 
 	var lines: Array = []
 	lines.append_array(_get_ep1_dialogue("critters_complete"))
@@ -345,7 +375,7 @@ func _enter_stage_3_keepy_playroom() -> void:
 		]
 	)
 
-	var spawn_pos: Vector3 = _markers.get("keepy_playroom_balloon", Vector3(-5.2, 1.7, 0.5))
+	var spawn_pos: Vector3 = _markers.get("keepy_playroom_balloon", Vector3(-5.2, 2.0, 0.0))
 	_spawn_story_balloon(spawn_pos)
 
 
@@ -392,6 +422,7 @@ func _spawn_story_balloon(pos: Vector3) -> void:
 	_balloon_interactable = INTERACTABLE_SCRIPT.new()
 	_balloon_interactable.name = "BalloonInteractable"
 	_balloon_interactable.set("interact_id", "story_balloon")
+	_balloon_interactable.set("action_kind", "use")
 	_balloon_interactable.set("prompt_pt", "Rebater!")
 	_balloon_interactable.set("prompt_en", "Bop!")
 	_balloon_interactable.set("show_objective_arrow", true)
@@ -435,15 +466,15 @@ func _on_story_balloon_bopped(_by_player: Node) -> void:
 
 	if current_stage == Stage.STAGE_3_KEEPY_PLAYROOM:
 		GameState.mark_objective_item("ku_p%d" % _keepy_hits)
-		# Gentle playful horizontal drift inside Playroom
+		# Gentle horizontal drift strictly along z = 0.0 Mario lane
 		_balloon_base_pos.x = clampf(_balloon_base_pos.x + randf_range(-1.1, 1.1), -8.5, -2.0)
-		_balloon_base_pos.z = clampf(_balloon_base_pos.z + randf_range(-0.6, 0.6), -1.2, 1.8)
+		_balloon_base_pos.z = 0.0
 		if _keepy_hits >= 3:
 			_enter_stage_3_keepy_backyard()
 	elif current_stage == Stage.STAGE_3_KEEPY_BACKYARD:
 		GameState.mark_objective_item("ku_b%d" % _keepy_hits)
 		_balloon_base_pos.x = clampf(_balloon_base_pos.x + randf_range(-1.3, 1.3), 21.0, 29.0)
-		_balloon_base_pos.z = clampf(_balloon_base_pos.z + randf_range(-0.7, 0.7), -1.4, 1.8)
+		_balloon_base_pos.z = 0.0
 		if _keepy_hits >= 3:
 			_enter_stage_3_window_escape()
 
@@ -452,11 +483,13 @@ func _enter_stage_3_keepy_backyard() -> void:
 	current_stage = Stage.STAGE_3_KEEPY_BACKYARD
 	_keepy_hits = 0
 	AudioManager.play_sfx("sparkle")
-	_show_actor_emote(_companion, "star", 1.8)
+	_show_actor_emote(_sister_npc, "star", 1.8)
+	if is_instance_valid(_sister_npc):
+		_sister_npc.set_follow_target(_player, Vector3(-2.0, 0.0, -1.35))
 	if is_instance_valid(_bandit_npc):
-		_bandit_npc.set_follow_target(_player, Vector3(-2.8, 0.0, -1.1))
+		_bandit_npc.set_follow_target(_player, Vector3(-3.2, 0.0, -1.5))
 	if is_instance_valid(_chilli_npc):
-		_chilli_npc.set_follow_target(_player, Vector3(2.8, 0.0, -1.1))
+		_chilli_npc.set_follow_target(_player, Vector3(2.8, 0.0, -1.55))
 	_play_dialogue_sequence(_get_ep1_dialogue("keepy_uppy_backyard"))
 
 	GameState.set_objective(
@@ -468,7 +501,7 @@ func _enter_stage_3_keepy_backyard() -> void:
 			{"id": "ku_b3", "icon": "balloon", "done": false},
 		]
 	)
-	_balloon_base_pos = _markers.get("keepy_backyard_balloon", Vector3(24.5, 1.85, 0.4))
+	_balloon_base_pos = _markers.get("keepy_backyard_balloon", Vector3(24.5, 2.0, 0.0))
 	_balloon_offset_y = 0.8
 	_balloon_vel_y = 1.5
 
@@ -479,8 +512,8 @@ func _enter_stage_3_window_escape() -> void:
 	if is_instance_valid(_story_balloon):
 		_flight_start = _story_balloon.global_position
 	else:
-		_flight_start = Vector3(24.5, 2.0, 0.4)
-	_flight_end = _markers.get("nursery_window", Vector3(15.4, 4.9, 0.2))
+		_flight_start = Vector3(24.5, 2.0, 0.0)
+	_flight_end = _markers.get("nursery_window", Vector3(13.2, 4.8, 0.0))
 	if is_instance_valid(_balloon_interactable):
 		_balloon_interactable.call("set_enabled", false)
 	if is_instance_valid(_balloon_shadow):
@@ -497,11 +530,14 @@ func _enter_stage_4_nursery_puzzle() -> void:
 	if is_instance_valid(_balloon_shadow):
 		_balloon_shadow.queue_free()
 
+	if is_instance_valid(_sister_npc):
+		_sister_npc.set_follow_target(null)
+		_sister_npc.move_to_anchor(Vector3(7.4, 3.45, -1.4))
 	if is_instance_valid(_bandit_npc):
-		_bandit_npc.set_follow_target(_player, Vector3(-2.8, 0.0, -0.9))
+		_bandit_npc.set_follow_target(_player, Vector3(-2.8, 0.0, -1.5))
 	if is_instance_valid(_chilli_npc):
 		_chilli_npc.set_follow_target(null)
-		_set_family_room_anchor(_chilli_npc, Vector3(6.0, 0.2, 0.8))
+		_set_family_room_anchor(_chilli_npc, Vector3(6.0, 0.2, -1.5))
 
 	_play_dialogue_sequence(_get_ep1_dialogue("nursery_intro"))
 	GameState.set_objective(
@@ -521,7 +557,7 @@ func _enter_stage_4_nursery_puzzle() -> void:
 func _spawn_stair_guide() -> void:
 	_stair_guide_arrow = Node3D.new()
 	_stair_guide_arrow.name = "StairGuideArrow"
-	_stair_guide_arrow.position = Vector3(8.5, 1.6, -2.0)
+	_stair_guide_arrow.position = Vector3(14.2, 1.6, 0.0)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_color = Color(1.0, 0.86, 0.16)
@@ -541,54 +577,55 @@ func _spawn_nursery_puzzle_props() -> void:
 	_pram_cleared = false
 	_teamwork_line_spoken = false
 
-	# 1. Movable Stripey Box
-	_stripey_spawn = _markers.get("stripey_box_spawn", Vector3(8.2, 3.45, 0.6))
+	# 1. Movable Stripey Box aligned on z = 0.0
+	_stripey_spawn = _markers.get("stripey_box_spawn", Vector3(9.8, 3.45, 0.0))
 	_stripey_box = PUSHABLE_SCRIPT.new()
 	_stripey_box.name = "StripeyBox"
 	_stripey_box.position = _stripey_spawn
 	_stripey_box.set("object_id", "stripey_box")
 	_stripey_box.set("requires_teamwork", false)
-	_stripey_box.set("push_speed", 3.0)
-	_stripey_box.set("box_size", Vector3(1.1, 1.0, 1.1))
-	_stripey_box.set("bounds_min_x", 4.6)
-	_stripey_box.set("bounds_max_x", 13.5)
-	_stripey_box.set("bounds_min_z", -2.3)
-	_stripey_box.set("bounds_max_z", 2.5)
+	_stripey_box.set("push_speed", 3.2)
+	_stripey_box.set("box_size", Vector3(1.05, 0.95, 1.1))
+	_stripey_box.set("bounds_min_x", 7.8)
+	_stripey_box.set("bounds_max_x", 12.2)
+	_stripey_box.set("bounds_min_z", -0.2)
+	_stripey_box.set("bounds_max_z", 0.2)
 	_stripey_box.add_child(_build_stripey_box_mesh())
 	_dynamic_props.add_child(_stripey_box)
 
-	# 2. Heavy Baby Pram (requires teamwork!)
-	_pram_spawn = _markers.get("baby_pram_spawn", Vector3(6.2, 3.45, 0.6))
+	# 2. Heavy Baby Pram aligned on z = 0.0 (Bandit pushes instantly, others push after 0.55s!)
+	_pram_spawn = _markers.get("baby_pram_spawn", Vector3(6.0, 3.45, 0.0))
 	_baby_pram = PUSHABLE_SCRIPT.new()
 	_baby_pram.name = "BabyPram"
 	_baby_pram.position = _pram_spawn
 	_baby_pram.set("object_id", "baby_pram")
 	_baby_pram.set("requires_teamwork", true)
-	_baby_pram.set("push_speed", 2.4)
-	_baby_pram.set("box_size", Vector3(1.35, 1.1, 1.2))
-	_baby_pram.set("bounds_min_x", 3.8)
-	_baby_pram.set("bounds_max_x", 13.5)
-	_baby_pram.set("bounds_min_z", -2.3)
-	_baby_pram.set("bounds_max_z", 2.5)
+	_baby_pram.set("push_speed", 2.6)
+	_baby_pram.set("box_size", Vector3(1.3, 1.05, 1.15))
+	_baby_pram.set("bounds_min_x", 4.1)
+	_baby_pram.set("bounds_max_x", 12.2)
+	_baby_pram.set("bounds_min_z", -0.2)
+	_baby_pram.set("bounds_max_z", 0.2)
 	_baby_pram.set("locked", true)
 	_baby_pram.add_child(_build_baby_pram_mesh())
 	_baby_pram.connect("teamwork_needed", _on_pram_teamwork_needed)
 	_baby_pram.connect("pushed", _on_pram_teamwork_pushed)
 	_dynamic_props.add_child(_baby_pram)
 
-	# 3. Balloon + Bandit's 80s Photo (enabled once both pushables are cleared!)
-	var reward_pos: Vector3 = _markers.get("nursery_reward_balloon", Vector3(3.6, 3.45, 0.6))
+	# 3. Balloon + Bandit's 80s Photo on z = 0.0 (enabled once both pushables are cleared!)
+	var reward_pos: Vector3 = _markers.get("nursery_reward_balloon", Vector3(3.0, 3.45, 0.0))
 	_reward_interactable = INTERACTABLE_SCRIPT.new()
 	_reward_interactable.name = "NurseryReward"
 	_reward_interactable.position = reward_pos
 	_reward_interactable.set("interact_id", "nursery_reward")
+	_reward_interactable.set("action_kind", "pickup")
 	_reward_interactable.set("prompt_pt", "Pegar Foto e Balão")
 	_reward_interactable.set("prompt_en", "Grab Photo & Balloon")
 	_reward_interactable.set("show_objective_arrow", false)
 	_reward_interactable.set("auto_pickup", true)
 	_reward_interactable.set("one_shot", true)
 	_reward_interactable.set("indicator_height", 1.7)
-	_reward_interactable.set("trigger_radius", 1.3)
+	_reward_interactable.set("trigger_radius", 1.45)
 	_reward_interactable.call("set_enabled", false)
 	_reward_interactable.connect("interacted", _on_nursery_reward_collected)
 
@@ -607,7 +644,7 @@ func _on_pram_teamwork_pushed(_by_player: Node, _dir: Vector3) -> void:
 	if not _teamwork_line_spoken:
 		_teamwork_line_spoken = true
 		_show_actor_emote(_player, "heart", 1.8)
-		_show_actor_emote(_companion, "heart", 1.8)
+		_show_actor_emote(_sister_npc, "heart", 1.8)
 		_play_dialogue_sequence(_get_ep1_dialogue("nursery_teamwork_push"))
 
 
@@ -621,7 +658,7 @@ func _on_nursery_reward_collected(_by_player: Node) -> void:
 	if is_instance_valid(_reward_interactable):
 		_trigger_sparkle_burst(_reward_interactable.global_position + Vector3(0.0, 0.7, 0.0))
 	_show_actor_emote(_player, "star", 2.5)
-	_show_actor_emote(_companion, "star", 2.5)
+	_show_actor_emote(_sister_npc, "star", 2.5)
 	_show_actor_emote(_bandit_npc, "star", 2.5)
 	_show_actor_emote(_chilli_npc, "heart", 2.5)
 
@@ -697,7 +734,7 @@ func _tick_stage_logic(delta: float) -> void:
 				_pram_cleared = true
 				AudioManager.play_sfx("sparkle")
 				_trigger_sparkle_burst(_baby_pram.global_position + Vector3(0.0, 0.6, 0.0))
-				_show_actor_emote(_companion, "star", 1.8)
+				_show_actor_emote(_sister_npc, "star", 1.8)
 				GameState.mark_objective_item("push_pram")
 				_play_dialogue_sequence(_get_ep1_dialogue("nursery_pram_cleared"))
 				if is_instance_valid(_reward_interactable):
@@ -717,40 +754,89 @@ func _tick_stage_logic(delta: float) -> void:
 func _start_free_roam_mode() -> void:
 	current_stage = Stage.FREE_ROAM
 	if _free_roam_spawn_loc == "backyard":
-		_player.global_position = _markers.get("backyard_center", Vector3(24.0, 0.2, 0.2))
-		_companion.global_position = _player.global_position + Vector3(-1.8, 0.0, 0.5)
+		_player.global_position = _markers.get("backyard_center", Vector3(21.6, 0.2, 0.0))
 	else:
-		_player.global_position = _markers.get("playroom_center", Vector3(-5.2, 0.2, 0.5))
-		_companion.global_position = _player.global_position + Vector3(-1.8, 0.0, 0.5)
+		_player.global_position = _markers.get("playroom_center", Vector3(-5.2, 0.2, 0.0))
 
 	if _camera.has_method("snap_to_target"):
 		_camera.call("snap_to_target")
 
+	_spawn_mario_course_toys()
 	_spawn_bedroom_parents()
+	if is_instance_valid(_sister_npc):
+		_sister_npc.move_to_anchor(Vector3(-6.8, 0.2, -1.35))
 	if is_instance_valid(_bandit_npc):
-		_bandit_npc.move_to_anchor(Vector3(4.5, 0.2, -0.6))
+		_bandit_npc.move_to_anchor(Vector3(4.5, 0.2, -1.45))
 	if is_instance_valid(_chilli_npc):
-		_chilli_npc.move_to_anchor(Vector3(22.5, 0.2, -0.8))
+		_chilli_npc.move_to_anchor(Vector3(22.5, 0.2, -1.5))
 
 	_spawn_free_roam_collectibles()
 	_play_dialogue_sequence(_get_ep1_dialogue("free_roam_intro"))
 	_update_free_roam_objective()
 
 
+func _spawn_mario_course_toys() -> void:
+	# 5 WonderBlocks ('?') across Bedroom, Playroom, Living Room, Nursery, Backyard on z = 0.0
+	var block_positions: Array[Vector3] = [
+		Vector3(-15.5, 2.8, 0.0),
+		Vector3(-5.2, 2.9, 0.0),
+		Vector3(7.5, 2.5, 0.0),
+		Vector3(10.8, 6.2, 0.0),
+		Vector3(28.0, 3.1, 0.0),
+	]
+	for i in range(block_positions.size()):
+		var wb: StaticBody3D = WONDER_BLOCK_SCRIPT.new()
+		wb.name = "WonderBlock_%d" % i
+		wb.position = block_positions[i]
+		_dynamic_props.add_child(wb)
+
+	# 4 SpringPad3D bouncy cushions on z = 0.0
+	var pad_specs := [
+		{"pos": Vector3(-20.2, 0.72, 0.0), "power": 13.5, "color": Color(0.95, 0.30, 0.28)},
+		{"pos": Vector3(-5.2, 0.04, 0.0), "power": 14.2, "color": Color(0.98, 0.42, 0.56)},
+		{"pos": Vector3(14.2, 0.0, 0.0), "power": 15.2, "color": Color(0.24, 0.66, 0.94)},
+		{"pos": Vector3(26.2, 0.0, 0.0), "power": 14.5, "color": Color(0.96, 0.76, 0.18)},
+	]
+	for i in range(pad_specs.size()):
+		var pad: Area3D = SPRING_PAD_SCRIPT.new()
+		pad.name = "SpringPad_%d" % i
+		pad.position = pad_specs[i]["pos"]
+		pad.set("launch_power", pad_specs[i]["power"])
+		pad.set("pad_color", pad_specs[i]["color"])
+		_dynamic_props.add_child(pad)
+
+	# Spinning WonderStar parabolic jump arcs on z = 0.0
+	var star_positions: Array[Vector3] = [
+		# Bedroom bed arc
+		Vector3(-19.5, 2.4, 0.0), Vector3(-18.8, 3.0, 0.0), Vector3(-18.0, 3.0, 0.0), Vector3(-17.3, 2.4, 0.0),
+		# Playroom toy-box arc
+		Vector3(-2.0, 1.8, 0.0), Vector3(-1.3, 2.3, 0.0), Vector3(-0.6, 1.7, 0.0),
+		# Living Room -> Upstairs Nursery jump arc
+		Vector3(14.0, 2.7, 0.0), Vector3(13.2, 3.8, 0.0), Vector3(12.4, 4.3, 0.0),
+		# Backyard Poinciana arc
+		Vector3(26.8, 2.5, 0.0), Vector3(27.5, 3.4, 0.0), Vector3(28.5, 3.4, 0.0), Vector3(29.2, 2.5, 0.0),
+	]
+	for i in range(star_positions.size()):
+		var ws: Area3D = WONDER_STAR_SCRIPT.new()
+		ws.name = "WonderStar_%d" % i
+		ws.position = star_positions[i]
+		_dynamic_props.add_child(ws)
+
+
 func _spawn_free_roam_collectibles() -> void:
 	_free_roam_remaining = 0
 	var spots := {
 		"heeler_house": {
-			"books": [Vector3(-17.8, 0.2, -1.6), Vector3(-6.0, 0.2, -2.2), Vector3(13.5, 3.55, 1.8)],
-			"toys": [Vector3(-9.0, 0.2, 1.2), Vector3(-2.5, 0.2, -1.3), Vector3(4.5, 3.55, 1.6)],
-			"nature": [Vector3(-15.0, 0.2, -2.2), Vector3(3.6, 0.2, 2.0), Vector3(12.2, 0.2, 1.8)],
-			"popsicles": [Vector3(-20.0, 0.2, 1.8), Vector3(5.5, 0.55, 0.7), Vector3(8.5, 3.55, 1.4)],
+			"books": [Vector3(-17.4, 0.85, 0.0), Vector3(-6.8, 0.2, 0.0), Vector3(11.6, 3.55, 0.0)],
+			"toys": [Vector3(-9.0, 0.2, 0.0), Vector3(-2.0, 0.9, 0.0), Vector3(4.5, 3.55, 0.0)],
+			"nature": [Vector3(-14.2, 0.2, 0.0), Vector3(3.6, 0.2, 0.0), Vector3(12.2, 0.2, 0.0)],
+			"popsicles": [Vector3(-20.4, 0.85, 0.0), Vector3(5.5, 0.55, 0.0), Vector3(8.5, 3.55, 0.0)],
 		},
 		"backyard": {
-			"books": [Vector3(17.5, 0.25, -1.5), Vector3(21.5, 0.2, 2.1), Vector3(31.0, 0.2, -1.6)],
-			"toys": [Vector3(23.5, 0.35, 1.5), Vector3(26.5, 0.2, 1.9), Vector3(21.0, 0.2, -2.0)],
-			"nature": [Vector3(27.8, 0.2, -0.8), Vector3(30.2, 0.2, 1.2), Vector3(22.2, 0.2, -2.4)],
-			"popsicles": [Vector3(17.6, 0.25, 1.8), Vector3(25.2, 0.2, -1.4), Vector3(32.2, 0.2, 0.8)],
+			"books": [Vector3(17.5, 0.25, 0.0), Vector3(19.6, 0.2, 0.0), Vector3(31.0, 0.2, 0.0)],
+			"toys": [Vector3(23.5, 0.35, 0.0), Vector3(26.8, 0.2, 0.0), Vector3(24.8, 0.2, 0.0)],
+			"nature": [Vector3(28.0, 0.2, 0.0), Vector3(30.2, 0.2, 0.0), Vector3(25.8, 0.2, 0.0)],
+			"popsicles": [Vector3(17.8, 0.25, 0.0), Vector3(25.2, 0.2, 0.0), Vector3(32.2, 0.2, 0.0)],
 		},
 	}
 

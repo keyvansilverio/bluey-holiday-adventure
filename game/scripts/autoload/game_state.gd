@@ -6,8 +6,78 @@ signal active_character_changed(char_id: String)
 signal objective_updated(objective: Dictionary)
 signal subtitle_requested(speaker: String, text_pt: String, text_en: String, duration: float)
 signal episode_completed(episode_id: String, unlocked_minigame: String)
+signal stars_changed(total: int)
 
 const CHARACTER_ORDER: Array[String] = ["bluey", "bingo", "bandit", "chilli"]
+
+const CHARACTER_PROFILES: Dictionary = {
+	"bluey": {
+		"name_pt": "Bluey",
+		"name_en": "Bluey",
+		"walk": 7.6,
+		"sprint": 10.8,
+		"jump": 12.2,
+		"twirl_boost": 7.6,
+		"twirl_gravity": 0.65,
+		"solo_heavy_push": false,
+		"trait_pt": "Equilibrada e Ágil",
+		"trait_en": "Balanced & Agile",
+		"speed_stars": 4,
+		"jump_stars": 4,
+		"power_stars": 3,
+		"color": Color(0.28, 0.56, 0.88),
+	},
+	"bingo": {
+		"name_pt": "Bingo",
+		"name_en": "Bingo",
+		"walk": 7.2,
+		"sprint": 10.0,
+		"jump": 12.6,
+		"twirl_boost": 8.4,
+		"twirl_gravity": 0.44,
+		"solo_heavy_push": false,
+		"trait_pt": "Pulo Flutuante!",
+		"trait_en": "Floaty Jump!",
+		"speed_stars": 3,
+		"jump_stars": 5,
+		"power_stars": 3,
+		"color": Color(0.94, 0.56, 0.24),
+	},
+	"bandit": {
+		"name_pt": "Bandit",
+		"name_en": "Bandit",
+		"walk": 7.4,
+		"sprint": 10.4,
+		"jump": 11.8,
+		"twirl_boost": 7.0,
+		"twirl_gravity": 0.72,
+		"solo_heavy_push": true,
+		"trait_pt": "Super Força!",
+		"trait_en": "Super Strength!",
+		"speed_stars": 3,
+		"jump_stars": 3,
+		"power_stars": 5,
+		"color": Color(0.24, 0.44, 0.72),
+	},
+	"chilli": {
+		"name_pt": "Chilli",
+		"name_en": "Chilli",
+		"walk": 8.6,
+		"sprint": 12.0,
+		"jump": 12.4,
+		"twirl_boost": 7.8,
+		"twirl_gravity": 0.62,
+		"solo_heavy_push": false,
+		"trait_pt": "Corrida Veloz!",
+		"trait_en": "Speedy Runner!",
+		"speed_stars": 5,
+		"jump_stars": 4,
+		"power_stars": 4,
+		"color": Color(0.84, 0.44, 0.22),
+	},
+}
+
+var stars: int = 0
 
 var language: String = "pt-BR"
 var active_character: String = "bluey"
@@ -158,10 +228,19 @@ func record_minigame_score(minigame_id: String, score: int) -> void:
 		state_changed.emit()
 
 
+func add_star(amount: int = 1) -> void:
+	if amount <= 0:
+		return
+	stars += amount
+	stars_changed.emit(stars)
+	state_changed.emit()
+
+
 func to_save_dict() -> Dictionary:
 	return {
 		"language": language,
 		"active_character": active_character,
+		"stars": stars,
 		"equipped_hats": equipped_hats.duplicate(true),
 		"unlocked_locations": unlocked_locations.duplicate(),
 		"map_pieces": map_pieces.duplicate(),
@@ -182,6 +261,9 @@ func load_from_save_dict(data: Dictionary) -> void:
 	if data.has("language"):
 		var lang_val := str(data["language"])
 		language = "en-US" if (lang_val == "en-US" or lang_val == "en") else "pt-BR"
+
+	if data.has("stars"):
+		stars = maxi(stars, int(data["stars"]))
 
 	if data.has("active_character"):
 		var ch := str(data["active_character"])

@@ -10,6 +10,9 @@ var _prev_done_items: Dictionary = {}
 
 var _char_badge_btn: Button
 var _char_portrait_tex: TextureRect
+var _star_counter_pill: PanelContainer
+var _star_counter_label: Label
+var _star_tween: Tween
 var _sync_dot_ctrl: Control
 var _sync_dot_color: Color = Color(0.56, 0.64, 0.72)
 var _menu_btn: Button
@@ -38,6 +41,7 @@ func _ready() -> void:
 	_connect_signals()
 	_refresh_objective(GameState.current_objective)
 	_refresh_character_badge(GameState.active_character)
+	_refresh_stars(GameState.stars)
 	_refresh_sync_badge(SaveSync.sync_status)
 
 
@@ -45,6 +49,9 @@ func _exit_tree() -> void:
 	if is_instance_valid(_subtitle_tween):
 		_subtitle_tween.kill()
 		_subtitle_tween = null
+	if is_instance_valid(_star_tween):
+		_star_tween.kill()
+		_star_tween = null
 	if GameState.objective_updated.is_connected(_refresh_objective):
 		GameState.objective_updated.disconnect(_refresh_objective)
 	if GameState.active_character_changed.is_connected(_refresh_character_badge):
@@ -53,6 +60,8 @@ func _exit_tree() -> void:
 		GameState.subtitle_requested.disconnect(_on_subtitle_requested)
 	if GameState.language_changed.is_connected(_on_language_changed):
 		GameState.language_changed.disconnect(_on_language_changed)
+	if GameState.stars_changed.is_connected(_on_stars_changed):
+		GameState.stars_changed.disconnect(_on_stars_changed)
 	if SaveSync.sync_status_changed.is_connected(_refresh_sync_badge):
 		SaveSync.sync_status_changed.disconnect(_refresh_sync_badge)
 
@@ -115,10 +124,10 @@ func _build_ui() -> void:
 	_objective_items_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	obj_vbox.add_child(_objective_items_box)
 
-	# 2. Top-Right Clean Character Badge + Tiny 8px Sync Dot + Menu Button (no grey Offline pill)
+	# 2. Top-Right Glossy Star Counter + Tappable Character Badge + Tiny 8px Sync Dot + Menu
 	var top_right := HBoxContainer.new()
 	top_right.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	top_right.offset_left = -430
+	top_right.offset_left = -590
 	top_right.offset_top = 22
 	top_right.offset_right = -26
 	top_right.offset_bottom = 88
@@ -126,6 +135,27 @@ func _build_ui() -> void:
 	top_right.add_theme_constant_override("separation", 10)
 	top_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top_right)
+
+	_star_counter_pill = PanelContainer.new()
+	_star_counter_pill.add_theme_stylebox_override("panel", _make_pill_style(Color(0.99, 0.87, 0.30, 0.96), Color(0.76, 0.52, 0.08), 24, 3))
+	top_right.add_child(_star_counter_pill)
+
+	var star_row := HBoxContainer.new()
+	star_row.add_theme_constant_override("separation", 6)
+	_star_counter_pill.add_child(star_row)
+
+	var hud_star := Control.new()
+	hud_star.custom_minimum_size = Vector2(28, 28)
+	hud_star.draw.connect(func() -> void:
+		_draw_star(hud_star, Vector2(14, 14), 13.0, Color(1.0, 0.96, 0.56), Color(0.76, 0.48, 0.04))
+	)
+	star_row.add_child(hud_star)
+
+	_star_counter_label = Label.new()
+	_star_counter_label.text = "0"
+	_star_counter_label.add_theme_font_size_override("font_size", 21)
+	_star_counter_label.add_theme_color_override("font_color", NAVY)
+	star_row.add_child(_star_counter_label)
 
 	var char_pill := PanelContainer.new()
 	char_pill.add_theme_stylebox_override("panel", _make_pill_style(CREAM, Color(0.24, 0.54, 0.82), 24, 3))
@@ -150,12 +180,12 @@ func _build_ui() -> void:
 	char_row.add_child(_char_portrait_tex)
 
 	_char_badge_btn = Button.new()
-	_char_badge_btn.custom_minimum_size = Vector2(150, 42)
+	_char_badge_btn.custom_minimum_size = Vector2(165, 42)
 	_char_badge_btn.add_theme_font_size_override("font_size", 18)
 	_style_top_btn(_char_badge_btn, Color(0.42, 0.74, 0.92), Color(0.18, 0.42, 0.68), Color.WHITE)
 	_char_badge_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
-		GameState.cycle_character()
+		SceneRouter.open_character_select()
 	)
 	char_row.add_child(_char_badge_btn)
 
@@ -363,7 +393,24 @@ func _connect_signals() -> void:
 	GameState.active_character_changed.connect(_refresh_character_badge)
 	GameState.subtitle_requested.connect(_on_subtitle_requested)
 	GameState.language_changed.connect(_on_language_changed)
+	GameState.stars_changed.connect(_on_stars_changed)
 	SaveSync.sync_status_changed.connect(_refresh_sync_badge)
+
+
+func _on_stars_changed(total: int) -> void:
+	_refresh_stars(total)
+	if is_instance_valid(_star_counter_pill):
+		_star_counter_pill.pivot_offset = _star_counter_pill.size * 0.5
+		_star_counter_pill.scale = Vector2(1.25, 1.25)
+		if is_instance_valid(_star_tween):
+			_star_tween.kill()
+		_star_tween = _star_counter_pill.create_tween()
+		_star_tween.tween_property(_star_counter_pill, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _refresh_stars(total: int) -> void:
+	if is_instance_valid(_star_counter_label):
+		_star_counter_label.text = str(total)
 
 
 func _on_language_changed(_lang: String) -> void:
@@ -549,7 +596,7 @@ func _refresh_character_badge(char_id: String) -> void:
 	if ResourceLoader.exists(tex_path):
 		_char_portrait_tex.texture = load(tex_path) as Texture2D
 
-	_char_badge_btn.text = GameState.tr_text("%s • Trocar" % display_name, "%s • Switch" % display_name)
+	_char_badge_btn.text = GameState.tr_text("%s • Escolher" % display_name, "%s • Choose" % display_name)
 	_style_top_btn(_char_badge_btn, col, border, Color.WHITE)
 	_menu_btn.text = "Menu"
 

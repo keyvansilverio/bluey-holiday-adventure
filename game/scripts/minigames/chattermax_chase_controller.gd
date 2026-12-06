@@ -6,6 +6,10 @@ const ARENA_MAX := Vector3(6.4, 8.0, 3.2)
 
 const INTERACTABLE_SCRIPT := preload("res://scripts/core/interactable.gd")
 const CHARACTER_VISUAL_SCRIPT := preload("res://scripts/core/character_visual.gd")
+const FAMILY_NPC_SCRIPT := preload("res://scripts/core/family_npc.gd")
+const WONDER_BLOCK_SCRIPT := preload("res://scripts/core/wonder_block.gd")
+const WONDER_STAR_SCRIPT := preload("res://scripts/core/wonder_star.gd")
+const SPRING_PAD_SCRIPT := preload("res://scripts/core/spring_pad_3d.gd")
 
 var score: int = 0
 var combo: int = 0
@@ -15,20 +19,20 @@ var round_over: bool = false
 
 var _combo_timer: float = 0.0
 var _player: Node3D
-var _companion: Node3D
+var _cheering_npcs: Array[FamilyNPC] = []
 var _camera: Camera3D
 var _env: WorldEnvironment
 var _sun_light: DirectionalLight3D
 
 var _waypoints: Array[Vector3] = [
-	Vector3(-4.6, 0.25, -1.5),
-	Vector3(-1.8, 0.25, 1.8),
-	Vector3(0.2, 0.25, -0.4),
-	Vector3(3.2, 0.25, -1.9),
-	Vector3(4.8, 0.25, 1.4),
-	Vector3(-3.8, 0.25, 2.0),
-	Vector3(1.8, 0.25, 2.1),
-	Vector3(5.2, 0.25, -0.8),
+	Vector3(-4.6, 0.25, 0.0),
+	Vector3(-2.4, 1.85, 0.0),
+	Vector3(0.0, 0.25, 0.0),
+	Vector3(2.4, 1.85, 0.0),
+	Vector3(4.6, 0.25, 0.0),
+	Vector3(-3.6, 0.25, 0.0),
+	Vector3(3.6, 0.25, 0.0),
+	Vector3(0.0, 2.55, 0.0),
 ]
 
 var _red_node: Node3D
@@ -132,12 +136,12 @@ func _setup_lighting_and_camera() -> void:
 		_camera = Camera3D.new()
 
 	_camera.name = "DioramaCamera"
-	_camera.position = Vector3(0.0, 3.1, 9.2)
+	_camera.position = Vector3(0.0, 2.5, 9.6)
 	_camera.current = true
 	if _camera.has_method("set_room_bounds"):
-		_camera.set("offset", Vector3(0.0, 2.9, 9.2))
-		_camera.set("pitch_degrees", -12.5)
-		_camera.call("set_room_bounds", Vector3(-1.8, 2.6, 8.2), Vector3(1.8, 4.4, 10.2))
+		_camera.set("offset", Vector3(0.0, 2.4, 9.6))
+		_camera.set("pitch_degrees", -9.0)
+		_camera.call("set_room_bounds", Vector3(-1.8, 2.2, 8.6), Vector3(1.8, 4.4, 10.6))
 	add_child(_camera)
 
 
@@ -156,15 +160,36 @@ func _build_arena() -> void:
 	_add_box(root, "Floor", Vector3(15.5, 0.4, 9.0), Vector3(0.0, -0.2, 0.0), Color(0.86, 0.70, 0.50), false, wood_mat)
 	_add_box(root, "BaseboardBack", Vector3(15.5, 0.45, 0.22), Vector3(0.0, 0.225, -3.55), Color(0.84, 0.74, 0.56), false, wood_mat)
 
-	# Center Watermelon Rug
-	_add_cylinder(root, "RugRind", 2.2, 0.03, Vector3(0.0, 0.015, 0.2), Color(0.26, 0.69, 0.35), false, rug_green)
-	_add_cylinder(root, "RugPink", 1.8, 0.036, Vector3(0.0, 0.020, 0.2), Color(0.95, 0.42, 0.52), false, rug_pink)
+	# Center Watermelon Rug & background props behind z = 0.0
+	_add_cylinder(root, "RugRind", 2.2, 0.03, Vector3(0.0, 0.015, 0.0), Color(0.26, 0.69, 0.35), false, rug_green)
+	_add_cylinder(root, "RugPink", 1.8, 0.036, Vector3(0.0, 0.020, 0.0), Color(0.95, 0.42, 0.52), false, rug_pink)
+	_add_box(root, "CoralSofaBg", Vector3(2.8, 0.72, 1.0), Vector3(3.4, 0.36, -2.4), Color(0.92, 0.48, 0.34), false, sofa_mat)
+	_add_box(root, "CupboardProp", Vector3(1.5, 2.2, 0.9), Vector3(-4.8, 1.1, -2.5), Color(0.84, 0.66, 0.44), false, wood_mat)
 
-	# Furniture obstacles Chattermax zips around (low/jumpable)
-	_add_box(root, "CoralSofa", Vector3(2.4, 0.65, 1.0), Vector3(3.4, 0.32, -2.5), Color(0.92, 0.48, 0.34), true, sofa_mat)
-	_add_box(root, "CoffeeTable", Vector3(1.3, 0.42, 0.8), Vector3(0.0, 0.21, 1.8), Color(0.66, 0.46, 0.28), true, wood_mat)
-	_add_box(root, "ToyBox", Vector3(1.1, 0.55, 0.9), Vector3(-4.2, 0.27, 1.4), Color(0.96, 0.78, 0.24), true, toy_mat)
-	_add_box(root, "CupboardProp", Vector3(1.5, 2.2, 0.9), Vector3(-4.8, 1.1, -2.7), Color(0.84, 0.66, 0.44), true, wood_mat)
+	# Mario Wonder 2.5D Course Platforms on z = 0.0 (high enough to run smoothly underneath!)
+	_add_box(root, "PlatformLeft", Vector3(2.0, 0.24, 1.3), Vector3(-2.4, 1.62, 0.0), Color(0.96, 0.78, 0.24), true, toy_mat)
+	_add_box(root, "PlatformRight", Vector3(2.0, 0.24, 1.3), Vector3(2.4, 1.62, 0.0), Color(0.92, 0.48, 0.34), true, sofa_mat)
+	_add_box(root, "PlatformTop", Vector3(1.9, 0.24, 1.3), Vector3(0.0, 2.35, 0.0), Color(0.42, 0.76, 0.94), true, wood_mat)
+
+	# 2 Bouncy SpringPad3D cushions + 2 WonderBlocks + WonderStars on z = 0.0
+	for sx in [-5.2, 5.2]:
+		var pad := SPRING_PAD_SCRIPT.new()
+		pad.position = Vector3(sx, 0.0, 0.0)
+		pad.set("launch_power", 14.5)
+		root.add_child(pad)
+
+	for wx in [-2.4, 2.4]:
+		var wb := WONDER_BLOCK_SCRIPT.new()
+		wb.position = Vector3(wx, 3.25, 0.0)
+		root.add_child(wb)
+
+	for star_pos in [
+		Vector3(-3.6, 1.0, 0.0), Vector3(-2.4, 2.2, 0.0), Vector3(0.0, 3.0, 0.0),
+		Vector3(2.4, 2.2, 0.0), Vector3(3.6, 1.0, 0.0),
+	]:
+		var st := WONDER_STAR_SCRIPT.new()
+		st.position = star_pos
+		root.add_child(st)
 
 
 func _build_arena_walls() -> void:
@@ -190,6 +215,7 @@ func _spawn_characters() -> void:
 	_player.name = "Player"
 	_player.position = Vector3(-1.5, 0.15, 0.0)
 	_player.set("character_id", active_id)
+	_player.set("side_scroll_2d", true)
 	_player.set("bounds_min", ARENA_MIN)
 	_player.set("bounds_max", ARENA_MAX)
 	add_child(_player)
@@ -198,16 +224,22 @@ func _spawn_characters() -> void:
 		_camera.set("target_path", _player.get_path())
 		_camera.call("snap_to_target")
 
-	var companion_id := "bingo" if active_id != "bingo" else "bluey"
-	var cs := load("res://scripts/core/companion_ai.gd")
-	_companion = CharacterBody3D.new()
-	if cs != null:
-		_companion.set_script(cs)
-	_companion.name = "Companion"
-	_companion.position = Vector3(-2.8, 0.15, 0.6)
-	_companion.set("character_id", companion_id)
-	_companion.set("target_player_path", _player.get_path())
-	add_child(_companion)
+	# Cheering 3D FamilyNPCs behind the z = 0.0 lane (no companion crowding!)
+	_cheering_npcs.clear()
+	for spec in [
+		{"id": "bandit", "pt": "Papai", "en": "Dad", "x": -3.4},
+		{"id": "uncle_rad", "pt": "Tio Rad", "en": "Uncle Rad", "x": 0.2},
+		{"id": "chilli", "pt": "Mamãe", "en": "Mum", "x": 3.4},
+	]:
+		var npc: FamilyNPC = FAMILY_NPC_SCRIPT.new()
+		npc.name = "Cheer_" + str(spec["id"])
+		npc.character_id = str(spec["id"])
+		npc.display_name_pt = str(spec["pt"])
+		npc.display_name_en = str(spec["en"])
+		npc.position = Vector3(float(spec["x"]), 0.15, -1.55)
+		npc.wander_radius = 0.65
+		add_child(npc)
+		_cheering_npcs.append(npc)
 
 
 func _spawn_chattermax_actors() -> void:
@@ -303,6 +335,9 @@ func _on_red_caught(_by_player: Node) -> void:
 			if c is CharacterVisual:
 				(c as CharacterVisual).show_emote("star", 1.1)
 				break
+	for npc in _cheering_npcs:
+		if is_instance_valid(npc) and npc._visual != null:
+			npc._visual.trigger_happy_hop("heart")
 
 	if score > best_score:
 		best_score = score
@@ -346,14 +381,15 @@ func _relocate_red_and_decoys() -> void:
 		_red_target = _pick_far_waypoint(new_spot)
 		_red_pause = 0.35
 
-	# Spawn a blue decoy near Red Chattermax to keep the twist playful!
+	# Spawn a blue decoy near Red Chattermax on z = 0.0 to keep the twist playful!
 	if not _decoys.is_empty():
 		var d0: Dictionary = _decoys[0]
 		var dn := d0["node"] as Node3D
 		if is_instance_valid(dn):
-			dn.position = (_red_node.position + Vector3(randf_range(-1.4, 1.4), 0.0, randf_range(-1.1, 1.1))).clamp(
-				Vector3(-5.8, 0.25, -2.8),
-				Vector3(5.8, 0.25, 2.8)
+			dn.position = Vector3(
+				clampf(_red_node.position.x + randf_range(-1.8, 1.8), -5.6, 5.6),
+				_red_node.position.y,
+				0.0
 			)
 			d0["target"] = _pick_far_waypoint(dn.position)
 
@@ -374,24 +410,24 @@ func _tick_red_chattermax(delta: float) -> void:
 		return
 	if _red_pause > 0.0:
 		_red_pause -= delta
-		_red_node.position.y = 0.25 + absf(sin(Time.get_ticks_msec() * 0.012)) * 0.20
+		_red_node.position.y = _red_target.y + absf(sin(Time.get_ticks_msec() * 0.012)) * 0.16
 		if is_instance_valid(_red_vis):
 			_red_vis.update_motion(0.0, true, true, delta)
 		return
 
-	var diff := _red_target - _red_node.position
-	diff.y = 0.0
-	var dist := diff.length()
+	var dx := _red_target.x - _red_node.position.x
+	var dist := absf(dx)
+	_red_node.position.y = lerpf(_red_node.position.y, _red_target.y, clampf(delta * 7.5, 0.0, 1.0))
+	_red_node.position.z = 0.0
 	if dist < 0.25:
 		_red_target = _pick_far_waypoint(_red_node.position)
 		_red_pause = 0.45
 	else:
-		var dir := diff / dist
+		var dir_x := signf(dx)
 		var speed := 3.6 + minf(float(combo) * 0.25, 1.6)
-		_red_node.position += dir * (speed * delta)
-		_red_node.position.y = 0.25 + absf(sin(Time.get_ticks_msec() * 0.014)) * 0.24
+		_red_node.position.x += dir_x * (speed * delta)
 		if is_instance_valid(_red_vis):
-			_red_vis.update_motion(0.85, dir.x >= 0.0, true, delta)
+			_red_vis.update_motion(0.85, dir_x >= 0.0, true, delta)
 
 
 func _tick_decoys(delta: float) -> void:
@@ -402,25 +438,25 @@ func _tick_decoys(delta: float) -> void:
 		var dvis := d.get("vis", null) as CharacterVisual
 		if not is_instance_valid(dn):
 			continue
+		var tgt: Vector3 = d["target"]
 		if float(d["pause"]) > 0.0:
 			d["pause"] = float(d["pause"]) - delta
-			dn.position.y = 0.25 + absf(sin(Time.get_ticks_msec() * 0.009)) * 0.12
+			dn.position.y = tgt.y + absf(sin(Time.get_ticks_msec() * 0.009)) * 0.12
 			if is_instance_valid(dvis):
 				dvis.update_motion(0.0, true, true, delta)
 			continue
-		var tgt: Vector3 = d["target"]
-		var diff := tgt - dn.position
-		diff.y = 0.0
-		var dist := diff.length()
+		var dx := tgt.x - dn.position.x
+		var dist := absf(dx)
+		dn.position.y = lerpf(dn.position.y, tgt.y, clampf(delta * 6.0, 0.0, 1.0))
+		dn.position.z = 0.0
 		if dist < 0.25:
 			d["target"] = _pick_far_waypoint(dn.position)
 			d["pause"] = randf_range(0.4, 0.9)
 		else:
-			var dir := diff / dist
-			dn.position += dir * (2.6 * delta)
-			dn.position.y = 0.25 + absf(sin(Time.get_ticks_msec() * 0.011)) * 0.16
+			var dir_x := signf(dx)
+			dn.position.x += dir_x * (2.6 * delta)
 			if is_instance_valid(dvis):
-				dvis.update_motion(0.65, dir.x >= 0.0, true, delta)
+				dvis.update_motion(0.65, dir_x >= 0.0, true, delta)
 
 
 func _start_new_round() -> void:
@@ -689,8 +725,8 @@ func _build_chattermax_mesh(is_red: bool) -> Node3D:
 	vis.character_id = "chattermax"
 	vis.show_active_ring = false
 	vis.ready.connect(func() -> void:
-		if not is_red and vis._sprite != null:
-			vis._sprite.modulate = Color(0.42, 0.74, 1.0, 1.0)
+		if not is_red:
+			vis.set_tint(Color(0.32, 0.68, 1.0, 1.0))
 	, CONNECT_ONE_SHOT)
 	return vis
 
