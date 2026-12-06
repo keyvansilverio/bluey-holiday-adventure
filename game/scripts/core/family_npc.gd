@@ -60,16 +60,16 @@ func _physics_process(delta: float) -> void:
 			global_position = follow_target.global_position + follow_offset + Vector3(0.0, 0.2, 0.0)
 			velocity = Vector3.ZERO
 	elif player != null and global_position.distance_to(player.global_position) <= 4.2:
-		# Face player attentively and occasionally wave
 		var dx := player.global_position.x - global_position.x
 		if absf(dx) > 0.12:
 			_facing_right = dx >= 0.0
 		goal = global_position
 		_wave_timer -= delta
 		if _wave_timer <= 0.0:
-			_wave_timer = randf_range(4.0, 7.5)
+			_wave_timer = randf_range(3.5, 6.5)
 			if _visual != null:
-				_visual.show_emote("heart", 1.2)
+				var carrying := "carried_item" in player and not str(player.carried_item).is_empty()
+				_visual.show_emote("star" if carrying else "heart", 1.2)
 	else:
 		_wander_wait -= delta
 		if _wander_wait <= 0.0:
@@ -108,6 +108,20 @@ func move_to_anchor(pos: Vector3) -> void:
 func set_follow_target(tgt: Node3D, offset: Vector3 = Vector3(-2.6, 0.0, -0.8)) -> void:
 	follow_target = tgt
 	follow_offset = offset
+
+
+func set_character_identity(new_char_id: String, new_name_pt: String, new_name_en: String) -> void:
+	character_id = new_char_id
+	display_name_pt = new_name_pt
+	display_name_en = new_name_en
+	if _visual != null:
+		_visual.set_character(new_char_id)
+	if _interactable != null:
+		_interactable.interact_id = "talk_" + new_char_id
+		_interactable.prompt_pt = "Falar com " + new_name_pt
+		_interactable.prompt_en = "Talk to " + new_name_en
+		if _interactable.has_method("_refresh_prompt_text"):
+			_interactable._refresh_prompt_text("")
 
 
 func _on_talk_interacted(by_player: Node) -> void:

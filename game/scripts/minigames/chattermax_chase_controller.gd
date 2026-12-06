@@ -1,15 +1,12 @@
 extends Node3D
 
 const ROUND_DURATION := 45.0
-const ARENA_MIN := Vector3(-6.4, -1.0, -3.2)
-const ARENA_MAX := Vector3(6.4, 8.0, 3.2)
+const ARENA_MIN := Vector3(-6.2, -1.0, -2.2)
+const ARENA_MAX := Vector3(6.2, 8.0, 2.4)
 
 const INTERACTABLE_SCRIPT := preload("res://scripts/core/interactable.gd")
 const CHARACTER_VISUAL_SCRIPT := preload("res://scripts/core/character_visual.gd")
 const FAMILY_NPC_SCRIPT := preload("res://scripts/core/family_npc.gd")
-const WONDER_BLOCK_SCRIPT := preload("res://scripts/core/wonder_block.gd")
-const WONDER_STAR_SCRIPT := preload("res://scripts/core/wonder_star.gd")
-const SPRING_PAD_SCRIPT := preload("res://scripts/core/spring_pad_3d.gd")
 
 var score: int = 0
 var combo: int = 0
@@ -25,14 +22,14 @@ var _env: WorldEnvironment
 var _sun_light: DirectionalLight3D
 
 var _waypoints: Array[Vector3] = [
-	Vector3(-4.6, 0.25, 0.0),
-	Vector3(-2.4, 1.85, 0.0),
-	Vector3(0.0, 0.25, 0.0),
-	Vector3(2.4, 1.85, 0.0),
-	Vector3(4.6, 0.25, 0.0),
-	Vector3(-3.6, 0.25, 0.0),
-	Vector3(3.6, 0.25, 0.0),
-	Vector3(0.0, 2.55, 0.0),
+	Vector3(-4.6, 0.15, -1.2),
+	Vector3(-2.4, 0.95, 0.6),
+	Vector3(0.0, 0.15, 0.2),
+	Vector3(2.4, 0.95, -0.8),
+	Vector3(4.6, 0.15, 1.2),
+	Vector3(-3.6, 0.15, 1.4),
+	Vector3(3.6, 0.15, -1.4),
+	Vector3(0.0, 0.15, 1.5),
 ]
 
 var _red_node: Node3D
@@ -81,6 +78,10 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if GameState.language_changed.is_connected(_on_language_changed):
 		GameState.language_changed.disconnect(_on_language_changed)
+	if has_node("/root/AudioManager"):
+		var am := get_node("/root/AudioManager")
+		if am.has_method("play_music"):
+			am.call("play_music", "stop")
 
 
 func _process(delta: float) -> void:
@@ -124,7 +125,7 @@ func _setup_lighting_and_camera() -> void:
 	_sun_light.shadow_enabled = true
 	add_child(_sun_light)
 
-	BackdropDiorama.attach(self, "res://assets/art/bg_heeler_playroom.png", "house", -4.3)
+	BackdropDiorama.attach(self, "res://assets/art/bg_backyard.png", "backyard", -5.8)
 
 	var cam_script_path := "res://scripts/core/camera_diorama.gd"
 	if ResourceLoader.exists(cam_script_path):
@@ -136,12 +137,13 @@ func _setup_lighting_and_camera() -> void:
 		_camera = Camera3D.new()
 
 	_camera.name = "DioramaCamera"
-	_camera.position = Vector3(0.0, 2.5, 9.6)
+	_camera.fov = 40.0
+	_camera.position = Vector3(0.0, 3.8, 9.0)
 	_camera.current = true
 	if _camera.has_method("set_room_bounds"):
-		_camera.set("offset", Vector3(0.0, 2.4, 9.6))
-		_camera.set("pitch_degrees", -9.0)
-		_camera.call("set_room_bounds", Vector3(-1.8, 2.2, 8.6), Vector3(1.8, 4.4, 10.6))
+		_camera.set("offset", Vector3(0.0, 3.8, 9.0))
+		_camera.set("pitch_degrees", -16.0)
+		_camera.call("set_room_bounds", Vector3(-1.8, 2.6, 8.2), Vector3(1.8, 5.2, 10.2))
 	add_child(_camera)
 
 
@@ -150,55 +152,50 @@ func _build_arena() -> void:
 	root.name = "ChaseArena"
 	add_child(root)
 
-	# Textured wood floor & low baseboard trim (keeps painted backdrop 100% open & visible!)
+	var grass_mat := BackdropDiorama.make_textured_floor_material("grass")
 	var wood_mat := BackdropDiorama.make_textured_floor_material("wood")
-	var sofa_mat := BackdropDiorama.make_painted_prop_material(Color(0.92, 0.48, 0.34), "stripes")
-	var toy_mat := BackdropDiorama.make_painted_prop_material(Color(0.96, 0.78, 0.24), "dots")
-	var rug_green := BackdropDiorama.make_painted_prop_material(Color(0.26, 0.69, 0.35), "soft")
-	var rug_pink := BackdropDiorama.make_painted_prop_material(Color(0.95, 0.42, 0.52), "dots")
+	var cushion_mat := BackdropDiorama.make_painted_prop_material(Color(0.92, 0.48, 0.34), "stripes")
+	var bench_mat := BackdropDiorama.make_painted_prop_material(Color(0.96, 0.78, 0.24), "dots")
 
-	_add_box(root, "Floor", Vector3(15.5, 0.4, 9.0), Vector3(0.0, -0.2, 0.0), Color(0.86, 0.70, 0.50), false, wood_mat)
-	_add_box(root, "BaseboardBack", Vector3(15.5, 0.45, 0.22), Vector3(0.0, 0.225, -3.55), Color(0.84, 0.74, 0.56), false, wood_mat)
+	# Full-depth backyard lawn extending z = -4.2 .. +13.0 with wide X wings (zero empty bottom strip!)
+	_add_box(root, "Floor", Vector3(28.0, 0.4, 17.2), Vector3(0.0, -0.2, 4.4), Color(0.45, 0.78, 0.34), false, grass_mat)
 
-	# Center Watermelon Rug & background props behind z = 0.0
-	_add_cylinder(root, "RugRind", 2.2, 0.03, Vector3(0.0, 0.015, 0.0), Color(0.26, 0.69, 0.35), false, rug_green)
-	_add_cylinder(root, "RugPink", 1.8, 0.036, Vector3(0.0, 0.020, 0.0), Color(0.95, 0.42, 0.52), false, rug_pink)
-	_add_box(root, "CoralSofaBg", Vector3(2.8, 0.72, 1.0), Vector3(3.4, 0.36, -2.4), Color(0.92, 0.48, 0.34), false, sofa_mat)
-	_add_box(root, "CupboardProp", Vector3(1.5, 2.2, 0.9), Vector3(-4.8, 1.1, -2.5), Color(0.84, 0.66, 0.44), false, wood_mat)
+	# Queenslander veranda porch + low white picket fence behind playfield
+	_add_box(root, "VerandaDeck", Vector3(7.0, 0.4, 1.6), Vector3(-4.5, 0.2, -3.3), Color(0.84, 0.66, 0.44), false, wood_mat)
+	for i in range(-8, 9):
+		_add_box(root, "FencePost_%d" % i, Vector3(0.20, 0.84, 0.12), Vector3(float(i) * 1.05, 0.42, -3.75), Color(0.96, 0.95, 0.90), false)
+	_add_box(root, "FenceRail", Vector3(17.6, 0.14, 0.10), Vector3(0.0, 0.58, -3.75), Color(0.94, 0.93, 0.88), false)
 
-	# Mario Wonder 2.5D Course Platforms on z = 0.0 (high enough to run smoothly underneath!)
-	_add_box(root, "PlatformLeft", Vector3(2.0, 0.24, 1.3), Vector3(-2.4, 1.62, 0.0), Color(0.96, 0.78, 0.24), true, toy_mat)
-	_add_box(root, "PlatformRight", Vector3(2.0, 0.24, 1.3), Vector3(2.4, 1.62, 0.0), Color(0.92, 0.48, 0.34), true, sofa_mat)
-	_add_box(root, "PlatformTop", Vector3(1.9, 0.24, 1.3), Vector3(0.0, 2.35, 0.0), Color(0.42, 0.76, 0.94), true, wood_mat)
+	# Center cozy Watermelon Rug & backyard picnic props
+	var rug_mat := BackdropDiorama.make_cozy_rug_material("watermelon")
+	_add_cylinder(root, "WatermelonRug", 2.25, 0.035, Vector3(0.0, 0.018, 0.25), Color(0.95, 0.42, 0.52), false, rug_mat)
+	var fg_blanket := _add_box(root, "PicnicBlanket", Vector3(4.2, 0.028, 2.2), Vector3(0.2, 0.014, 4.4), Color(0.95, 0.86, 0.64), false)
+	fg_blanket.material_override = BackdropDiorama.make_cozy_rug_material("chevron")
 
-	# 2 Bouncy SpringPad3D cushions + 2 WonderBlocks + WonderStars on z = 0.0
-	for sx in [-5.2, 5.2]:
-		var pad := SPRING_PAD_SCRIPT.new()
-		pad.position = Vector3(sx, 0.0, 0.0)
-		pad.set("launch_power", 14.5)
-		root.add_child(pad)
+	# Jumpable cozy garden benches / low tables in 2.5D
+	_add_box(root, "GardenBenchL", Vector3(2.0, 0.72, 1.15), Vector3(-2.4, 0.36, 0.6), Color(0.96, 0.78, 0.24), true, bench_mat)
+	_add_box(root, "GardenBenchR", Vector3(2.0, 0.72, 1.15), Vector3(2.4, 0.36, -0.8), Color(0.92, 0.48, 0.34), true, cushion_mat)
+	_add_box(root, "CupboardProp", Vector3(1.5, 1.8, 0.9), Vector3(5.2, 0.9, -2.8), Color(0.84, 0.66, 0.44), false, wood_mat)
 
-	for wx in [-2.4, 2.4]:
-		var wb := WONDER_BLOCK_SCRIPT.new()
-		wb.position = Vector3(wx, 3.25, 0.0)
-		root.add_child(wb)
-
-	for star_pos in [
-		Vector3(-3.6, 1.0, 0.0), Vector3(-2.4, 2.2, 0.0), Vector3(0.0, 3.0, 0.0),
-		Vector3(2.4, 2.2, 0.0), Vector3(3.6, 1.0, 0.0),
+	# Cozy non-colliding foreground props at z = +3.3 .. +6.0
+	for spec in [
+		{"kind": "wildflowers", "pos": Vector3(-5.8, 0.0, 3.8)},
+		{"kind": "floor_cushion", "pos": Vector3(-3.0, 0.0, 4.2)},
+		{"kind": "toy_blocks", "pos": Vector3(-0.8, 0.0, 5.1)},
+		{"kind": "picnic_basket", "pos": Vector3(1.6, 0.0, 4.6)},
+		{"kind": "grass_tuft", "pos": Vector3(4.2, 0.0, 3.9)},
+		{"kind": "wildflowers", "pos": Vector3(6.0, 0.0, 4.9)},
 	]:
-		var st := WONDER_STAR_SCRIPT.new()
-		st.position = star_pos
-		root.add_child(st)
+		BackdropDiorama.build_cozy_foreground_prop(root, str(spec["kind"]), spec["pos"])
 
 
 func _build_arena_walls() -> void:
 	var static_body := StaticBody3D.new()
 	static_body.name = "ArenaCollider"
 	add_child(static_body)
-	_add_collision_box(static_body, Vector3(18.0, 1.0, 12.0), Vector3(0.0, -0.5, 0.0))
-	_add_collision_box(static_body, Vector3(18.0, 5.0, 0.6), Vector3(0.0, 2.5, -3.55))
-	_add_collision_box(static_body, Vector3(18.0, 5.0, 0.6), Vector3(0.0, 2.5, 3.55))
+	_add_collision_box(static_body, Vector3(30.0, 1.0, 18.0), Vector3(0.0, -0.5, 4.0))
+	_add_collision_box(static_body, Vector3(20.0, 5.0, 0.6), Vector3(0.0, 2.5, -2.75))
+	_add_collision_box(static_body, Vector3(20.0, 5.0, 0.6), Vector3(0.0, 2.5, 2.85))
 	_add_collision_box(static_body, Vector3(0.6, 5.0, 12.0), Vector3(-6.75, 2.5, 0.0))
 	_add_collision_box(static_body, Vector3(0.6, 5.0, 12.0), Vector3(6.75, 2.5, 0.0))
 
@@ -213,9 +210,9 @@ func _spawn_characters() -> void:
 	if ps != null:
 		_player.set_script(ps)
 	_player.name = "Player"
-	_player.position = Vector3(-1.5, 0.15, 0.0)
+	_player.position = Vector3(-1.5, 0.15, 0.5)
 	_player.set("character_id", active_id)
-	_player.set("side_scroll_2d", true)
+	_player.set("side_scroll_2d", false)
 	_player.set("bounds_min", ARENA_MIN)
 	_player.set("bounds_max", ARENA_MAX)
 	add_child(_player)
@@ -381,7 +378,7 @@ func _relocate_red_and_decoys() -> void:
 		_red_target = _pick_far_waypoint(new_spot)
 		_red_pause = 0.35
 
-	# Spawn a blue decoy near Red Chattermax on z = 0.0 to keep the twist playful!
+	# Spawn a blue decoy near Red Chattermax in 2.5D to keep the twist playful!
 	if not _decoys.is_empty():
 		var d0: Dictionary = _decoys[0]
 		var dn := d0["node"] as Node3D
@@ -389,7 +386,7 @@ func _relocate_red_and_decoys() -> void:
 			dn.position = Vector3(
 				clampf(_red_node.position.x + randf_range(-1.8, 1.8), -5.6, 5.6),
 				_red_node.position.y,
-				0.0
+				clampf(_red_node.position.z + randf_range(-0.9, 0.9), -1.8, 1.8)
 			)
 			d0["target"] = _pick_far_waypoint(dn.position)
 
@@ -415,19 +412,19 @@ func _tick_red_chattermax(delta: float) -> void:
 			_red_vis.update_motion(0.0, true, true, delta)
 		return
 
-	var dx := _red_target.x - _red_node.position.x
-	var dist := absf(dx)
+	var flat_diff := Vector2(_red_target.x - _red_node.position.x, _red_target.z - _red_node.position.z)
+	var dist := flat_diff.length()
 	_red_node.position.y = lerpf(_red_node.position.y, _red_target.y, clampf(delta * 7.5, 0.0, 1.0))
-	_red_node.position.z = 0.0
 	if dist < 0.25:
 		_red_target = _pick_far_waypoint(_red_node.position)
 		_red_pause = 0.45
 	else:
-		var dir_x := signf(dx)
+		var dir2 := flat_diff / dist
 		var speed := 3.6 + minf(float(combo) * 0.25, 1.6)
-		_red_node.position.x += dir_x * (speed * delta)
+		_red_node.position.x += dir2.x * (speed * delta)
+		_red_node.position.z += dir2.y * (speed * delta)
 		if is_instance_valid(_red_vis):
-			_red_vis.update_motion(0.85, dir_x >= 0.0, true, delta)
+			_red_vis.update_motion(0.85, dir2.x >= 0.0, true, delta)
 
 
 func _tick_decoys(delta: float) -> void:
@@ -445,18 +442,18 @@ func _tick_decoys(delta: float) -> void:
 			if is_instance_valid(dvis):
 				dvis.update_motion(0.0, true, true, delta)
 			continue
-		var dx := tgt.x - dn.position.x
-		var dist := absf(dx)
+		var flat_diff := Vector2(tgt.x - dn.position.x, tgt.z - dn.position.z)
+		var dist := flat_diff.length()
 		dn.position.y = lerpf(dn.position.y, tgt.y, clampf(delta * 6.0, 0.0, 1.0))
-		dn.position.z = 0.0
 		if dist < 0.25:
 			d["target"] = _pick_far_waypoint(dn.position)
 			d["pause"] = randf_range(0.4, 0.9)
 		else:
-			var dir_x := signf(dx)
-			dn.position.x += dir_x * (2.6 * delta)
+			var dir2 := flat_diff / dist
+			dn.position.x += dir2.x * (2.6 * delta)
+			dn.position.z += dir2.y * (2.6 * delta)
 			if is_instance_valid(dvis):
-				dvis.update_motion(0.65, dir_x >= 0.0, true, delta)
+				dvis.update_motion(0.65, dir2.x >= 0.0, true, delta)
 
 
 func _start_new_round() -> void:
@@ -509,7 +506,7 @@ func _load_shared_hud() -> void:
 func _build_minigame_hud() -> void:
 	_hud_layer = CanvasLayer.new()
 	_hud_layer.name = "ChattermaxChaseHUD"
-	_hud_layer.layer = 15
+	_hud_layer.layer = 22
 	add_child(_hud_layer)
 
 	var top_bar := HBoxContainer.new()
@@ -517,12 +514,13 @@ func _build_minigame_hud() -> void:
 	top_bar.anchor_right = 0.5
 	top_bar.anchor_top = 0.0
 	top_bar.anchor_bottom = 0.0
-	top_bar.offset_left = -360.0
-	top_bar.offset_right = 360.0
-	top_bar.offset_top = 92.0
-	top_bar.offset_bottom = 148.0
+	top_bar.offset_left = -315.0
+	top_bar.offset_right = 175.0
+	top_bar.offset_top = 18.0
+	top_bar.offset_bottom = 74.0
 	top_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	top_bar.add_theme_constant_override("separation", 12)
+	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.add_theme_constant_override("separation", 8)
 	_hud_layer.add_child(top_bar)
 
 	var pill := PanelContainer.new()

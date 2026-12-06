@@ -31,7 +31,7 @@ enum Stage {
 var current_stage: Stage = Stage.STAGE_1_SLIDE_HILL
 var _dialogues: Dictionary = {}
 var _markers: Dictionary = {}
-var _spring_frog_pads: Array[Area3D] = []
+var _spring_frog_pads: Array[Dictionary] = []
 var _lava_visuals: Array[MeshInstance3D] = []
 var _lava_area: Area3D = null
 var _lava_particles: CPUParticles3D = null
@@ -54,6 +54,7 @@ var _cam_look_target: Node3D = null
 # Stage 2 state
 var _dressup_items: Dictionary = {}
 var _collected_dressup: Array[String] = []
+var _frog_cooldown: float = 0.0
 var _first_frog_bounce_spoken: bool = false
 var _lava_reset_cooldown: float = 0.0
 var _lava_pulse_time: float = 0.0
@@ -90,7 +91,6 @@ func _ready() -> void:
 	_lava_particles = layout.get("lava_particles", null)
 
 	_configure_player_and_camera()
-	_connect_spring_frogs()
 	_build_sparkle_burst()
 	_build_dressup_modal()
 	if DisplayServer.get_name() != "headless":
@@ -109,9 +109,12 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _frog_cooldown > 0.0:
+		_frog_cooldown -= delta
 	if _lava_reset_cooldown > 0.0:
 		_lava_reset_cooldown -= delta
 
+	_check_spring_frog_pads()
 	_check_lava_hazard()
 
 
@@ -174,30 +177,14 @@ func _mount_hud_overlay() -> void:
 
 
 func _configure_player_and_camera() -> void:
-	_player.set("side_scroll_2d", true)
-	_player.set("bounds_min", Vector3(-23.8, -1.5, -3.5))
-	_player.set("bounds_max", Vector3(33.8, 14.0, 3.5))
+	_player.set("side_scroll_2d", false)
+	_player.set("bounds_min", Vector3(-23.2, -2.0, -2.35))
+	_player.set("bounds_max", Vector3(33.8, 14.0, 2.55))
 	_camera.set("target_path", _camera.get_path_to(_player))
-	_camera.set("offset", Vector3(0.0, 2.4, 9.6))
-	_camera.set("pitch_degrees", -9.0)
+	_camera.set("offset", Vector3(0.0, 3.8, 9.0))
+	_camera.set("pitch_degrees", -16.0)
 	if _camera.has_method("set_room_bounds"):
-		_camera.call("set_room_bounds", Vector3(-19.5, 2.0, 7.2), Vector3(29.5, 11.5, 11.5))
-
-
-func _connect_spring_frogs() -> void:
-	for pad in _spring_frog_pads:
-		if is_instance_valid(pad) and pad.has_signal("bounced") and not pad.is_connected("bounced", _on_spring_frog_bounced):
-			pad.connect("bounced", _on_spring_frog_bounced.bind(pad))
-
-
-func _on_spring_frog_bounced(_by_player: Node, pad: Area3D) -> void:
-	if is_instance_valid(_camera) and _camera.has_method("add_trauma"):
-		_camera.call("add_trauma", 0.18)
-	if is_instance_valid(pad):
-		_emit_sparkle_burst(pad.global_position + Vector3(0.0, 0.35, 0.0))
-	if current_stage == Stage.STAGE_2_GROUND_IS_LAVA and not _first_frog_bounce_spoken:
-		_first_frog_bounce_spoken = true
-		_play_dialogue_sequence(_get_ep2_dialogue("spring_frog_first_bounce"))
+		_camera.call("set_room_bounds", Vector3(-20.0, 2.2, 7.0), Vector3(30.0, 12.0, 14.0))
 
 
 func _consume_start_mode() -> bool:
@@ -222,12 +209,12 @@ func _consume_start_mode() -> bool:
 # ==============================================================================
 
 func _start_story_mode() -> void:
-	_player.global_position = _markers.get("player_spawn", Vector3(-20.4, 0.25, 0.0))
+	_player.global_position = _markers.get("player_spawn", Vector3(-20.4, 0.25, 0.3))
 	if _camera.has_method("snap_to_target"):
 		_camera.call("snap_to_target")
 
 	_spawn_castle_npcs()
-	_spawn_sister_npc(_markers.get("sister_hill", Vector3(-21.6, 0.25, -1.35)))
+	_spawn_sister_npc(_markers.get("sister_hill", Vector3(-21.8, 0.25, -1.25)))
 	_spawn_piggyback_interactable()
 	_spawn_dressup_box_interactable(false)
 	_spawn_rescue_interactable(false)
@@ -249,7 +236,7 @@ func _enter_stage_1_slide_hill() -> void:
 
 
 func _spawn_castle_npcs() -> void:
-	# Living Uncle Stripe FamilyNPC on Castle Fort Tower (behind z = 0.0 lane)
+	# Living Uncle Stripe FamilyNPC on Castle Fort Tower
 	_stripe_npc = FAMILY_NPC_SCRIPT.new()
 	_stripe_npc.name = "UncleStripeNPC"
 	_stripe_npc.set("character_id", "bandit")
@@ -257,11 +244,12 @@ func _spawn_castle_npcs() -> void:
 	_stripe_npc.set("display_name_en", "Uncle Stripe")
 	_stripe_npc.set("wander_radius", 0.65)
 	_stripe_npc.set("move_speed", 1.8)
-	_stripe_npc.position = _markers.get("stripe_tower", Vector3(28.9, 4.05, -1.35))
+	_stripe_npc.position = _markers.get("stripe_tower", Vector3(28.9, 4.05, -1.1))
 	_stripe_npc.set("dialogue_lines", _build_stripe_banter())
 	_stripe_npc.set("hint_provider", Callable(self, "_get_stripe_stage_hint"))
+	_stripe_npc.connect("talked", _on_family_npc_talked)
 	_dynamic_props.add_child(_stripe_npc)
-	_stripe_npc.call("move_to_anchor", _markers.get("stripe_tower", Vector3(28.9, 4.05, -1.35)))
+	_stripe_npc.call("move_to_anchor", _markers.get("stripe_tower", Vector3(28.9, 4.05, -1.1)))
 
 	# Living Princess Muffin FamilyNPC on Castle Fort Tower (wearing Princess Tiara!)
 	_muffin_npc = FAMILY_NPC_SCRIPT.new()
@@ -271,11 +259,11 @@ func _spawn_castle_npcs() -> void:
 	_muffin_npc.set("display_name_en", "Princess Muffin")
 	_muffin_npc.set("wander_radius", 0.65)
 	_muffin_npc.set("move_speed", 1.8)
-	_muffin_npc.position = _markers.get("muffin_tower", Vector3(27.2, 4.05, -1.35))
+	_muffin_npc.position = _markers.get("muffin_tower", Vector3(27.1, 4.05, -0.9))
 	_muffin_npc.set("dialogue_lines", _build_muffin_banter())
 	_muffin_npc.connect("talked", _on_muffin_talked)
 	_dynamic_props.add_child(_muffin_npc)
-	_muffin_npc.call("move_to_anchor", _markers.get("muffin_tower", Vector3(27.2, 4.05, -1.35)))
+	_muffin_npc.call("move_to_anchor", _markers.get("muffin_tower", Vector3(27.1, 4.05, -0.9)))
 	_keep_muffin_tiara()
 	if not GameState.state_changed.is_connected(_keep_muffin_tiara):
 		GameState.state_changed.connect(_keep_muffin_tiara)
@@ -283,19 +271,21 @@ func _spawn_castle_npcs() -> void:
 
 func _spawn_sister_npc(anchor_pos: Vector3) -> void:
 	var sis_id := "bingo" if GameState.active_character != "bingo" else "bluey"
+	var sis_name := "Bingo" if sis_id == "bingo" else "Bluey"
 	_sister_npc = FAMILY_NPC_SCRIPT.new()
 	_sister_npc.name = "SisterNPC"
 	_sister_npc.set("character_id", sis_id)
-	_sister_npc.set("display_name_pt", "Bingo" if sis_id == "bingo" else "Bluey")
-	_sister_npc.set("display_name_en", "Bingo" if sis_id == "bingo" else "Bluey")
+	_sister_npc.set("display_name_pt", sis_name)
+	_sister_npc.set("display_name_en", sis_name)
 	_sister_npc.set("wander_radius", 1.1)
 	_sister_npc.set("move_speed", 2.2)
 	_sister_npc.position = anchor_pos
 	_sister_npc.set("dialogue_lines", [
-		{"speaker": "Bingo" if sis_id == "bingo" else "Bluey", "pt": "Uhuu! Pule nos sapinhos de mola e gire no ar!", "en": "Woohoo! Bounce on the spring frogs and twirl in mid-air!"},
-		{"speaker": "Bingo" if sis_id == "bingo" else "Bluey", "pt": "Estou torcendo por você atrás da pista!", "en": "I'm cheering for you behind the course!"},
+		{"speaker": sis_name, "pt": "Uhuu! Pule nos sapinhos de mola do parquinho!", "en": "Woohoo! Bounce on the playground spring-rider frogs!"},
+		{"speaker": sis_name, "pt": "O chão virou lava! Vamos resgatar a Princesa Muffin!", "en": "The ground is lava! Let's rescue Princess Muffin!"},
 	])
 	_sister_npc.set("hint_provider", Callable(self, "_get_stripe_stage_hint"))
+	_sister_npc.connect("talked", _on_family_npc_talked)
 	_dynamic_props.add_child(_sister_npc)
 	_sister_npc.call("move_to_anchor", anchor_pos)
 	if not GameState.active_character_changed.is_connected(_on_active_char_changed_for_sister):
@@ -306,12 +296,14 @@ func _on_active_char_changed_for_sister(new_char: String) -> void:
 	if not is_instance_valid(_sister_npc):
 		return
 	var sis_id := "bingo" if new_char != "bingo" else "bluey"
-	_sister_npc.set("character_id", sis_id)
-	_sister_npc.set("display_name_pt", "Bingo" if sis_id == "bingo" else "Bluey")
-	_sister_npc.set("display_name_en", "Bingo" if sis_id == "bingo" else "Bluey")
-	var vis := _sister_npc.get_node_or_null("CharacterVisual")
-	if vis != null and vis.has_method("set_character"):
-		vis.call("set_character", sis_id)
+	var sis_name := "Bingo" if sis_id == "bingo" else "Bluey"
+	if _sister_npc.has_method("set_character_identity"):
+		_sister_npc.call("set_character_identity", sis_id, sis_name, sis_name)
+
+
+func _on_family_npc_talked(_npc_id: String, _by_player: Node) -> void:
+	if is_instance_valid(_player) and _player.has_method("set_carried_item") and not str(_player.get("carried_item")).is_empty():
+		_player.call("set_carried_item", "")
 
 
 func _keep_muffin_tiara() -> void:
@@ -405,9 +397,9 @@ func _enter_stage_2_ground_is_lava() -> void:
 		_sister_npc.call("move_to_anchor", _markers.get("sister_lava", Vector3(-4.2, 0.25, -1.35)))
 
 	var specs := [
-		{"id": "tiara_prop", "pos": _markers.get("dressup_tiara_prop", Vector3(3.8, 1.92, 0.0)), "color": Color(0.99, 0.84, 0.22), "pt": "Pegar Coroa", "en": "Grab Crown"},
-		{"id": "cape_prop", "pos": _markers.get("dressup_cape_prop", Vector3(7.4, 1.96, 0.0)), "color": Color(0.66, 0.34, 0.90), "pt": "Pegar Capa", "en": "Grab Cape"},
-		{"id": "wand_prop", "pos": _markers.get("dressup_wand_prop", Vector3(9.4, 0.96, 0.0)), "color": Color(0.96, 0.45, 0.72), "pt": "Pegar Varinha", "en": "Grab Wand"},
+		{"id": "tiara_prop", "pos": _markers.get("dressup_tiara_prop", Vector3(3.8, 1.78, -0.9)), "color": Color(0.99, 0.84, 0.22), "pt": "Pegar Coroa", "en": "Grab Crown"},
+		{"id": "cape_prop", "pos": _markers.get("dressup_cape_prop", Vector3(7.3, 1.84, -1.0)), "color": Color(0.66, 0.34, 0.90), "pt": "Pegar Capa", "en": "Grab Cape"},
+		{"id": "wand_prop", "pos": _markers.get("dressup_wand_prop", Vector3(9.2, 0.94, 0.1)), "color": Color(0.96, 0.45, 0.72), "pt": "Pegar Varinha", "en": "Grab Wand"},
 	]
 	var obj_items: Array = []
 	for spec in specs:
@@ -448,6 +440,14 @@ func _on_dressup_prop_picked(_by_player: Node, prop_id: String) -> void:
 	GameState.mark_objective_item(prop_id)
 	_show_player_emote("star", 1.4)
 
+	if is_instance_valid(_player) and _player.has_method("set_carried_item"):
+		var carry_kind := "flower"
+		if prop_id == "cape_prop":
+			carry_kind = "ducky"
+		elif prop_id == "wand_prop":
+			carry_kind = "strawberry"
+		_player.call("set_carried_item", carry_kind)
+
 	var node: Node = _dressup_items.get(prop_id)
 	if is_instance_valid(node):
 		_emit_sparkle_burst(node.global_position + Vector3(0.0, 0.4, 0.0))
@@ -481,7 +481,7 @@ func _enter_stage_3_dressup_box() -> void:
 func _spawn_dressup_box_interactable(enabled_now: bool) -> void:
 	_dressup_box_interactable = INTERACTABLE_SCRIPT.new()
 	_dressup_box_interactable.name = "DressUpBoxInteractable"
-	_dressup_box_interactable.position = _markers.get("dressup_box", Vector3(14.2, 0.35, 0.0))
+	_dressup_box_interactable.position = _markers.get("dressup_box", Vector3(14.2, 0.35, -0.3))
 	_dressup_box_interactable.set("interact_id", "dressup_box")
 	_dressup_box_interactable.set("action_kind", "use")
 	_dressup_box_interactable.set("prompt_pt", "Baú de Fantasias")
@@ -497,6 +497,8 @@ func _spawn_dressup_box_interactable(enabled_now: bool) -> void:
 
 func _on_dressup_box_interacted(_by_player: Node) -> void:
 	AudioManager.play_sfx("ui_click")
+	if is_instance_valid(_player) and _player.has_method("set_carried_item"):
+		_player.call("set_carried_item", "")
 	_open_dressup_modal()
 
 
@@ -563,7 +565,7 @@ func _enter_stage_4_rescue_muffin() -> void:
 func _spawn_rescue_interactable(enabled_now: bool) -> void:
 	_rescue_interactable = INTERACTABLE_SCRIPT.new()
 	_rescue_interactable.name = "RescuePrincessMuffin"
-	_rescue_interactable.position = _markers.get("muffin_rescue_spot", Vector3(27.2, 4.15, 0.0))
+	_rescue_interactable.position = _markers.get("muffin_rescue_spot", Vector3(27.1, 4.15, 0.4))
 	_rescue_interactable.set("interact_id", "rescue_muffin")
 	_rescue_interactable.set("action_kind", "talk")
 	_rescue_interactable.set("prompt_pt", "Resgatar Muffin")
@@ -636,6 +638,41 @@ func _tick_stage_logic(delta: float) -> void:
 					mat.emission_energy_multiplier = 0.72 + sin(_lava_pulse_time) * 0.22
 
 
+func _check_spring_frog_pads() -> void:
+	if _frog_cooldown > 0.0:
+		return
+	for pad in _spring_frog_pads:
+		var area: Area3D = pad.get("area", null)
+		if not is_instance_valid(area):
+			continue
+		if area.overlaps_body(_player) and _player.velocity.y <= 1.0:
+			_frog_cooldown = 0.28
+			_player.velocity.y = float(pad.get("bounce_velocity", 13.0))
+			AudioManager.play_sfx("jump")
+			AudioManager.play_sfx("bop")
+			_animate_spring_frog(pad)
+			var p_vis := _get_player_visual()
+			if p_vis != null and p_vis.has_method("trigger_jump_squash"):
+				p_vis.call("trigger_jump_squash")
+			if is_instance_valid(_camera) and _camera.has_method("add_trauma"):
+				_camera.call("add_trauma", 0.16)
+			_emit_sparkle_burst(area.global_position + Vector3(0.0, 0.3, 0.0))
+			if current_stage == Stage.STAGE_2_GROUND_IS_LAVA and not _first_frog_bounce_spoken:
+				_first_frog_bounce_spoken = true
+				_play_dialogue_sequence(_get_ep2_dialogue("spring_frog_first_bounce"))
+			break
+
+
+func _animate_spring_frog(pad: Dictionary) -> void:
+	var vis: Node3D = pad.get("visual", null)
+	if not is_instance_valid(vis):
+		return
+	var tw := create_tween()
+	tw.tween_property(vis, "scale", Vector3(1.18, 0.72, 1.18), 0.08)
+	tw.tween_property(vis, "scale", Vector3(0.94, 1.18, 0.94), 0.12)
+	tw.tween_property(vis, "scale", Vector3.ONE, 0.12)
+
+
 func _check_lava_hazard() -> void:
 	if current_stage == Stage.FREE_ROAM or current_stage == Stage.STAGE_5_REWARD or current_stage == Stage.COMPLETED:
 		return
@@ -653,7 +690,7 @@ func _check_lava_hazard() -> void:
 			"Stop, you're in the lava!",
 			2.4
 		)
-		var ckpt: Vector3 = _markers.get("lava_checkpoint", Vector3(-3.0, 0.25, 0.0))
+		var ckpt: Vector3 = _markers.get("lava_checkpoint", Vector3(-3.0, 0.25, 0.2))
 		_player.global_position = ckpt
 		_player.velocity = Vector3.ZERO
 
@@ -664,7 +701,7 @@ func _check_lava_hazard() -> void:
 
 func _start_free_roam_mode() -> void:
 	current_stage = Stage.FREE_ROAM
-	_player.global_position = Vector3(-5.0, 0.25, 0.0)
+	_player.global_position = Vector3(-5.0, 0.25, 0.3)
 	if _camera.has_method("snap_to_target"):
 		_camera.call("snap_to_target")
 
@@ -690,10 +727,10 @@ func _start_free_roam_mode() -> void:
 func _spawn_free_roam_collectibles() -> void:
 	_free_roam_remaining = 0
 	var spots := {
-		"books": [Vector3(-12.6, 2.95, 0.0), Vector3(-7.2, 0.45, 0.0), Vector3(15.4, 0.4, 0.0)],
-		"toys": [Vector3(3.8, 1.92, 0.0), Vector3(13.2, 0.4, 0.0), Vector3(23.8, 2.25, 0.0)],
-		"nature": [Vector3(-18.2, 0.3, 0.0), Vector3(4.0, 0.78, 0.0), Vector3(31.2, 0.3, 0.0)],
-		"popsicles": [Vector3(7.4, 1.96, 0.0), Vector3(9.4, 0.96, 0.0), Vector3(27.8, 4.18, 0.0)],
+		"books": [Vector3(-12.6, 2.95, 0.0), Vector3(-7.2, 0.45, -1.2), Vector3(15.2, 0.4, 1.3)],
+		"toys": [Vector3(3.8, 1.78, -0.9), Vector3(13.2, 0.4, -0.4), Vector3(23.8, 2.25, -0.3)],
+		"nature": [Vector3(-18.2, 0.3, 1.4), Vector3(3.9, 0.92, 1.5), Vector3(31.2, 0.3, -1.2)],
+		"popsicles": [Vector3(7.3, 1.84, -1.0), Vector3(9.2, 0.94, 0.1), Vector3(27.8, 4.18, 0.0)],
 	}
 
 	for ctype in spots.keys():
@@ -713,6 +750,9 @@ func _spawn_free_roam_collectibles() -> void:
 
 func _on_free_roam_collectible_picked(_loc: String, ctype: String, _idx: int) -> void:
 	_free_roam_remaining = maxi(0, _free_roam_remaining - 1)
+	if is_instance_valid(_player) and _player.has_method("set_carried_item"):
+		var carry_map := {"nature": "flower", "toys": "ducky", "popsicles": "strawberry", "books": "generic"}
+		_player.call("set_carried_item", carry_map.get(ctype, "generic"))
 	var lines_map: Dictionary = _dialogues.get("episode_2", {}).get("collectible_lines", {})
 	if lines_map.has(ctype):
 		_play_dialogue_sequence([lines_map[ctype]])

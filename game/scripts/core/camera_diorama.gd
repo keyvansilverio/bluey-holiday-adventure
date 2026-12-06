@@ -2,12 +2,12 @@ class_name CameraDiorama
 extends Camera3D
 
 @export var target_path: NodePath
-@export var offset: Vector3 = Vector3(0.0, 2.4, 9.6)
-@export var look_ahead_x: float = 1.8
-@export var follow_speed: float = 7.0
-@export var min_bounds: Vector3 = Vector3(-35.0, 1.5, 5.0)
-@export var max_bounds: Vector3 = Vector3(55.0, 15.0, 15.0)
-@export var pitch_degrees: float = -9.0
+@export var offset: Vector3 = Vector3(0.0, 3.8, 9.0)
+@export var look_ahead_x: float = 1.1
+@export var follow_speed: float = 5.8
+@export var min_bounds: Vector3 = Vector3(-35.0, 2.2, 6.0)
+@export var max_bounds: Vector3 = Vector3(55.0, 16.0, 16.0)
+@export var pitch_degrees: float = -16.0
 
 var _target: Node3D = null
 var _look_ahead_curr: float = 0.0
@@ -16,7 +16,7 @@ var _shake_phase: float = 0.0
 
 
 func _ready() -> void:
-	fov = 38.0
+	fov = 40.0
 	rotation_degrees.x = pitch_degrees
 	snap_to_target()
 

@@ -3,34 +3,31 @@ extends CharacterBody3D
 
 signal character_switched(new_char_id: String)
 signal jumped()
-signal twirled()
 signal interacted_with(target: Node)
 signal push_attempted(pushable: Node, success: bool)
 
 const COYOTE_TIME := 0.14
 const JUMP_BUFFER_TIME := 0.14
 const SPRINT_WARMUP := 0.35
-const TWIRL_DURATION := 0.38
-const ACCEL := 58.0
-const DECEL := 48.0
-const Z_SPEED_RATIO := 0.84
+const ACCEL := 36.0
+const DECEL := 32.0
+const Z_SPEED_RATIO := 0.85
 
 @export var character_id: String = "bluey"
-@export var side_scroll_2d: bool = true
-@export var move_speed: float = 7.6
-@export var sprint_speed: float = 10.8
-@export var jump_velocity: float = 12.2
-@export var twirl_boost: float = 7.6
-@export var twirl_gravity_scale: float = 0.65
+@export var side_scroll_2d: bool = false
+@export var move_speed: float = 6.2
+@export var sprint_speed: float = 8.4
+@export var jump_velocity: float = 9.6
 @export var solo_heavy_push: bool = false
-@export var gravity: float = 28.0
-@export var bounds_min: Vector3 = Vector3(-40.0, -5.0, -7.5)
-@export var bounds_max: Vector3 = Vector3(60.0, 22.0, 7.5)
+@export var gravity: float = 24.0
+@export var bounds_min: Vector3 = Vector3(-40.0, -5.0, -2.4)
+@export var bounds_max: Vector3 = Vector3(60.0, 22.0, 2.6)
 
 var virtual_move_vector: Vector2 = Vector2.ZERO
 var movement_locked: bool = false
 var current_push_dir: Vector3 = Vector3.ZERO
 var current_push_target: Node = null
+var carried_item: String = ""
 
 var _visual: CharacterVisual
 var _interact_area: Area3D
@@ -40,16 +37,15 @@ var _jump_buffer_timer: float = 0.0
 var _was_on_floor: bool = true
 var _facing_right: bool = true
 var _sprint_hold_timer: float = 0.0
-var _twirl_used: bool = false
-var _twirl_timer: float = 0.0
 var _skid_timer: float = 0.0
+var _push_audio_cooldown: float = 0.0
 
 
 func _ready() -> void:
 	add_to_group("player")
 	collision_layer = 1
 	collision_mask = 1
-	floor_snap_length = 0.28
+	floor_snap_length = 0.30
 	wall_min_slide_angle = deg_to_rad(10.0)
 	max_slides = 6
 
@@ -68,23 +64,19 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	current_push_target = null
 	current_push_dir = Vector3.ZERO
+	_push_audio_cooldown = maxf(0.0, _push_audio_cooldown - delta)
 
 	var floored := is_on_floor()
 	if floored:
 		if not _was_on_floor and velocity.y < -1.5 and _visual != null:
 			_visual.trigger_land_squash()
 		_coyote_timer = COYOTE_TIME
-		_twirl_used = false
-		_twirl_timer = 0.0
 		velocity.y = 0.0
 	else:
 		_coyote_timer = maxf(0.0, _coyote_timer - delta)
-		var g_scale := twirl_gravity_scale if _twirl_timer > 0.0 else 1.0
-		velocity.y -= gravity * g_scale * delta
+		velocity.y -= gravity * delta
 	_was_on_floor = floored
 
-	if _twirl_timer > 0.0:
-		_twirl_timer = maxf(0.0, _twirl_timer - delta)
 	if _skid_timer > 0.0:
 		_skid_timer = maxf(0.0, _skid_timer - delta)
 
@@ -104,10 +96,7 @@ func _physics_process(delta: float) -> void:
 		sprint_button = Input.is_action_pressed("interact") and nearest == null
 
 		if Input.is_action_just_pressed("jump"):
-			if _coyote_timer > 0.0:
-				_jump_buffer_timer = JUMP_BUFFER_TIME
-			elif not floored and not _twirl_used:
-				_trigger_midair_twirl()
+			_jump_buffer_timer = JUMP_BUFFER_TIME
 		else:
 			_jump_buffer_timer = maxf(0.0, _jump_buffer_timer - delta)
 
@@ -136,7 +125,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		_jump_buffer_timer = 0.0
 
-	# Walk -> Sprint momentum & skid-turn detection
+	# Gentle cozy walk -> sprint momentum
 	var move_mag := absf(input_vec.x) if side_scroll_2d else input_vec.length()
 	if sprint_button and move_mag > 0.2:
 		_sprint_hold_timer = SPRINT_WARMUP
@@ -149,7 +138,7 @@ func _physics_process(delta: float) -> void:
 	var current_max_speed := lerpf(move_speed, sprint_speed, sprint_blend)
 
 	if move_mag > 0.15 and absf(velocity.x) > move_speed * 0.85 and signf(input_vec.x) != 0.0 and signf(input_vec.x) != signf(velocity.x):
-		_skid_timer = 0.16
+		_skid_timer = 0.14
 
 	var target_vx := input_vec.x * current_max_speed
 	velocity.x = move_toward(velocity.x, target_vx, (ACCEL if move_mag > 0.05 else DECEL) * delta)
@@ -168,15 +157,27 @@ func _physics_process(delta: float) -> void:
 	if absf(input_vec.x) > 0.05:
 		_facing_right = input_vec.x >= 0.0
 
+	var is_pushing := current_push_target != null and (absf(input_vec.x) + absf(input_vec.y) > 0.15)
+	if is_pushing and _push_audio_cooldown <= 0.0:
+		_push_audio_cooldown = 0.45
+		if has_node("/root/AudioManager"):
+			get_node("/root/AudioManager").play_sfx("push")
+
 	if _visual != null:
 		_visual.set_skidding(_skid_timer > 0.0 and floored)
+		_visual.set_pushing(is_pushing)
 		var flat_speed := Vector2(velocity.x, velocity.z).length()
-		_visual.update_motion(clampf(flat_speed / maxf(move_speed, 0.1), 0.0, 1.45), _facing_right, is_on_floor(), delta)
+		_visual.update_motion(clampf(flat_speed / maxf(move_speed, 0.1), 0.0, 1.35), _facing_right, is_on_floor(), delta)
 
 
 func reset_air_actions() -> void:
-	_twirl_used = false
-	_twirl_timer = 0.0
+	pass
+
+
+func set_carried_item(item_kind: String) -> void:
+	carried_item = item_kind
+	if _visual != null:
+		_visual.set_carried_item(item_kind)
 
 
 func set_character(char_id: String) -> void:
@@ -200,17 +201,6 @@ func get_nearest_interactable() -> Node:
 				best_dist = d
 				best = item
 	return best
-
-
-func _trigger_midair_twirl() -> void:
-	_twirl_used = true
-	_twirl_timer = TWIRL_DURATION
-	velocity.y = maxf(velocity.y, twirl_boost)
-	twirled.emit()
-	if _visual != null:
-		_visual.trigger_twirl()
-	if has_node("/root/AudioManager"):
-		get_node("/root/AudioManager").play_sfx("sparkle")
 
 
 func _trigger_interact() -> void:
@@ -250,8 +240,6 @@ func _apply_character_profile(char_id: String) -> void:
 		move_speed = float(prof.get("walk", move_speed))
 		sprint_speed = float(prof.get("sprint", sprint_speed))
 		jump_velocity = float(prof.get("jump", jump_velocity))
-		twirl_boost = float(prof.get("twirl_boost", twirl_boost))
-		twirl_gravity_scale = float(prof.get("twirl_gravity", twirl_gravity_scale))
 		solo_heavy_push = bool(prof.get("solo_heavy_push", false))
 
 
@@ -262,11 +250,9 @@ func _handle_slide_collisions(input_vec: Vector2, delta: float) -> void:
 		var collider := col.get_collider()
 		var normal := col.get_normal()
 
-		# Head-bonk WonderBlock from below
 		if normal.y < -0.5 and collider != null and collider.has_method("bonk"):
 			collider.bonk(self)
 
-		# PushableObject interaction
 		if not pushed_once and collider is PushableObject and input_vec.length_squared() >= 0.04:
 			var move_dir := Vector3(input_vec.x, 0.0, input_vec.y).normalized()
 			var pushable := collider as PushableObject

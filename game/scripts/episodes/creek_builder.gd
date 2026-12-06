@@ -6,6 +6,8 @@ extends Node3D
 
 const FLOOR_Z_MIN := -4.0
 const FLOOR_Z_MAX := 4.0
+const VISUAL_FLOOR_Z_CENTER := 4.65
+const VISUAL_FLOOR_Z_DEPTH := 17.7
 const BACKDROP_SCRIPT := preload("res://scripts/core/backdrop_diorama.gd")
 const CHARACTER_VISUAL_SCRIPT := preload("res://scripts/core/character_visual.gd")
 
@@ -23,11 +25,12 @@ func build_creek() -> Dictionary:
 	stepping_stones.clear()
 
 	_build_environment_lighting()
-	_backdrop = BACKDROP_SCRIPT.attach(self, "res://assets/art/bg_creek.png", "creek", -4.3)
+	_backdrop = BACKDROP_SCRIPT.attach(self, "res://assets/art/bg_creek.png", "creek", -5.8)
 	_build_cabin_porch()
 	_build_creek_water_and_crossing()
 	_build_east_creek_bank()
 	_build_treasure_ridge()
+	_build_cozy_foreground_props()
 	_build_perimeter_walls()
 
 	return {
@@ -71,20 +74,28 @@ func _build_cabin_porch() -> void:
 
 	room_bounds["cabin_porch"] = Rect2(-25.0, FLOOR_Z_MIN, 18.5, 8.0)
 
-	# Cabin timber deck & open-stage low timber baseboard (no opaque wall blocking backdrop)
-	var porch_floor := _add_box(root, "PorchFloor", Vector3(-15.75, -0.25, 0.0), Vector3(18.5, 0.5, 8.4), Color(0.76, 0.56, 0.36), true)
+	# Outer left meadow wing + seamless full-depth cabin timber deck (z = -4.2 .. +13.5)
+	var left_meadow := _add_box(root, "LeftMeadowWing", Vector3(-31.0, -0.35, VISUAL_FLOOR_Z_CENTER), Vector3(12.2, 0.5, VISUAL_FLOOR_Z_DEPTH), Color(0.42, 0.76, 0.35), false)
+	left_meadow.material_override = BACKDROP_SCRIPT.make_textured_floor_material("grass")
+
+	var porch_floor := _add_box(root, "PorchFloor", Vector3(-15.75, -0.25, VISUAL_FLOOR_Z_CENTER), Vector3(18.5, 0.5, VISUAL_FLOOR_Z_DEPTH), Color(0.76, 0.56, 0.36), true)
 	porch_floor.material_override = BACKDROP_SCRIPT.make_textured_floor_material("wood")
-	var back_trim := _add_box(root, "CabinBackTrim", Vector3(-18.5, 0.22, -4.02), Vector3(13.0, 0.45, 0.26), Color(0.58, 0.40, 0.24), true)
-	back_trim.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.58, 0.40, 0.24), "soft")
+
+	# Queenslander cabin wall with French windows looking out onto the creek woods (z = -3.95)
+	BACKDROP_SCRIPT.build_queenslander_wall(root, "CabinBackWall", -18.2, 13.6, 5.2, 0.0, -3.95, Color(0.95, 0.87, 0.72), [-21.0, -14.8], "vj_panel")
 	var left_trim := _add_box(root, "CabinLeftTrim", Vector3(-24.85, 0.22, 0.0), Vector3(0.28, 0.45, 8.4), Color(0.54, 0.36, 0.22), true)
 	left_trim.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.54, 0.36, 0.22), "soft")
-	var apron := _add_box(root, "PorchFrontApron", Vector3(8.5, -0.82, 4.15), Vector3(68.0, 1.15, 0.5), Color(0.32, 0.54, 0.26), false)
-	apron.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.32, 0.54, 0.26), "soft")
 
-	# Slim porch posts framing the open painted creek backdrop
-	for x_post in [-24.0, -16.0, -8.5]:
+	# Open timber veranda posts & railing looking toward the creek
+	for x_post in [-11.2, -8.8, -6.9]:
 		var post := _add_box(root, "PorchPost_%s" % str(x_post), Vector3(x_post, 1.5, -3.75), Vector3(0.22, 3.0, 0.22), Color(0.52, 0.34, 0.20), true)
 		post.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.52, 0.34, 0.20), "soft")
+	var veranda_rail := _add_box(root, "VerandaRail", Vector3(-9.0, 0.55, -3.75), Vector3(4.5, 0.14, 0.16), Color(0.96, 0.94, 0.88), false)
+	veranda_rail.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.96, 0.94, 0.88), "soft")
+
+	# Warm woven cabin rug beneath Xylophone & Rug Island
+	var cabin_rug := _add_cylinder(root, "CabinWovenRug", Vector3(-18.6, 0.015, 0.1), 3.4, 0.03, Color(0.90, 0.80, 0.65), false)
+	cabin_rug.material_override = BACKDROP_SCRIPT.make_cozy_rug_material("woven")
 
 	# 1. High Shelf for Garbage Bags (reachable with movable stool on z=0; player walks cleanly underneath!)
 	var shelf := _add_box(root, "SupplyShelf", Vector3(-12.0, 1.66, 0.0), Vector3(2.3, 0.22, 1.4), Color(0.84, 0.63, 0.40), true)
@@ -132,8 +143,8 @@ func _build_creek_water_and_crossing() -> void:
 
 	room_bounds["creek_crossing"] = Rect2(-6.5, FLOOR_Z_MIN, 13.7, 8.0)
 
-	# Creek bed floor below water
-	_add_box(root, "CreekBed", Vector3(10.5, -0.78, 0.0), Vector3(36.0, 0.3, 9.5), Color(0.44, 0.39, 0.28), true)
+	# Creek bed floor & full-depth water spanning z = -4.2 .. +13.5
+	_add_box(root, "CreekBed", Vector3(10.5, -0.78, VISUAL_FLOOR_Z_CENTER), Vector3(44.0, 0.3, VISUAL_FLOOR_Z_DEPTH + 0.4), Color(0.44, 0.39, 0.28), true)
 
 	# Water surface spanning crossing AND curving behind east bank (initially murky!)
 	water_material = BACKDROP_SCRIPT.make_textured_floor_material("water")
@@ -145,16 +156,16 @@ func _build_creek_water_and_crossing() -> void:
 	var cross_water := MeshInstance3D.new()
 	cross_water.name = "CrossingWater"
 	var cw_box := BoxMesh.new()
-	cw_box.size = Vector3(14.0, 0.14, 9.0)
+	cw_box.size = Vector3(14.0, 0.14, VISUAL_FLOOR_Z_DEPTH)
 	cross_water.mesh = cw_box
 	cross_water.material_override = water_material
-	cross_water.position = Vector3(0.3, -0.32, 0.0)
+	cross_water.position = Vector3(0.3, -0.32, VISUAL_FLOOR_Z_CENTER)
 	root.add_child(cross_water)
 
 	var stream_water := MeshInstance3D.new()
 	stream_water.name = "StreamWater"
 	var sw_box := BoxMesh.new()
-	sw_box.size = Vector3(23.0, 0.14, 2.8)
+	sw_box.size = Vector3(24.0, 0.14, 2.8)
 	stream_water.mesh = sw_box
 	stream_water.material_override = water_material
 	stream_water.position = Vector3(18.5, -0.32, -3.2)
@@ -225,10 +236,10 @@ func _build_east_creek_bank() -> void:
 
 	room_bounds["creek_bank"] = Rect2(7.2, FLOOR_Z_MIN, 22.8, 8.0)
 
-	# Lush riverbank grass & sandy shore edge along the creek
-	var bank_floor := _add_box(root, "BankFloor", Vector3(18.5, -0.25, 0.9), Vector3(23.0, 0.5, 6.2), Color(0.42, 0.76, 0.35), true)
+	# Lush riverbank grass extending seamlessly from z = -2.15 to z = +13.5 + sandy shore edge
+	var bank_floor := _add_box(root, "BankFloor", Vector3(18.5, -0.25, 5.7), Vector3(23.0, 0.5, 15.7), Color(0.42, 0.76, 0.35), true)
 	bank_floor.material_override = BACKDROP_SCRIPT.make_textured_floor_material("grass")
-	var sandy_shore := _add_box(root, "SandyShore", Vector3(18.5, -0.22, -2.05), Vector3(23.0, 0.44, 0.7), Color(0.84, 0.76, 0.54), true)
+	var sandy_shore := _add_box(root, "SandyShore", Vector3(18.5, -0.22, -2.05), Vector3(23.0, 0.44, 0.9), Color(0.84, 0.76, 0.54), true)
 	sandy_shore.material_override = BACKDROP_SCRIPT.make_textured_floor_material("sand")
 
 	# Creek reeds, bushes & eucalyptus trees along background bank (z = -2.2, clear of z=0 & camera)
@@ -269,10 +280,12 @@ func _build_treasure_ridge() -> void:
 
 	room_bounds["treasure_ridge"] = Rect2(29.8, FLOOR_Z_MIN, 12.2, 8.0)
 
-	# Elevated sunny ridge (top at y = 1.65)
-	var ridge := _add_box(root, "RidgePlateau", Vector3(36.0, 0.825, 0.0), Vector3(12.4, 1.65, 8.4), Color(0.52, 0.78, 0.38), true)
+	# Elevated sunny ridge (top at y = 1.65) extending seamlessly to z = +13.5 + right wing
+	var ridge := _add_box(root, "RidgePlateau", Vector3(36.0, 0.825, VISUAL_FLOOR_Z_CENTER), Vector3(12.4, 1.65, VISUAL_FLOOR_Z_DEPTH), Color(0.52, 0.78, 0.38), true)
 	ridge.material_override = BACKDROP_SCRIPT.make_textured_floor_material("grass")
-	var rock_face := _add_box(root, "RidgeRockFace", Vector3(29.9, 0.82, 0.0), Vector3(0.45, 1.64, 8.4), Color(0.58, 0.55, 0.50), false)
+	var right_wing := _add_box(root, "RightRidgeWing", Vector3(50.2, 0.825, VISUAL_FLOOR_Z_CENTER), Vector3(16.0, 1.65, VISUAL_FLOOR_Z_DEPTH), Color(0.52, 0.78, 0.38), false)
+	right_wing.material_override = BACKDROP_SCRIPT.make_textured_floor_material("grass")
+	var rock_face := _add_box(root, "RidgeRockFace", Vector3(29.9, 0.82, VISUAL_FLOOR_Z_CENTER), Vector3(0.45, 1.64, VISUAL_FLOOR_Z_DEPTH), Color(0.58, 0.55, 0.50), false)
 	rock_face.material_override = BACKDROP_SCRIPT.make_textured_floor_material("stone")
 	var sand_patch := _add_box(root, "RidgeSandPatch", Vector3(34.2, 1.66, 0.2), Vector3(4.5, 0.04, 3.6), Color(0.90, 0.79, 0.54), false)
 	sand_patch.material_override = BACKDROP_SCRIPT.make_textured_floor_material("sand")
@@ -288,6 +301,32 @@ func _build_treasure_ridge() -> void:
 	markers["boulder_spawn"] = Vector3(33.5, 1.65, 0.0)
 	markers["dig_spot"] = Vector3(33.7, 1.66, 0.0)
 	markers["chilli_creek_pos"] = Vector3(36.8, 1.66, -1.45)
+
+
+func _build_cozy_foreground_props() -> void:
+	var fg := Node3D.new()
+	fg.name = "CozyForegroundProps"
+	add_child(fg)
+
+	var specs := [
+		{"kind": "potted_plant", "pos": Vector3(-23.0, 0.0, 3.8)},
+		{"kind": "floor_cushion", "pos": Vector3(-19.8, 0.0, 4.4)},
+		{"kind": "book_stack", "pos": Vector3(-16.5, 0.0, 3.7)},
+		{"kind": "toy_blocks", "pos": Vector3(-12.6, 0.0, 4.6)},
+		{"kind": "picnic_basket", "pos": Vector3(-8.4, 0.0, 3.9)},
+		{"kind": "pebbles", "pos": Vector3(-5.2, -0.25, 4.2)},
+		{"kind": "grass_tuft", "pos": Vector3(8.5, 0.0, 3.6)},
+		{"kind": "wildflowers", "pos": Vector3(11.4, 0.0, 4.7)},
+		{"kind": "pebbles", "pos": Vector3(14.8, 0.0, 3.8)},
+		{"kind": "grass_tuft", "pos": Vector3(18.5, 0.0, 5.1)},
+		{"kind": "wildflowers", "pos": Vector3(22.2, 0.0, 3.9)},
+		{"kind": "picnic_basket", "pos": Vector3(26.0, 0.0, 4.4)},
+		{"kind": "wildflowers", "pos": Vector3(31.8, 1.65, 3.9)},
+		{"kind": "grass_tuft", "pos": Vector3(36.2, 1.65, 4.8)},
+		{"kind": "pebbles", "pos": Vector3(39.4, 1.65, 3.8)},
+	]
+	for s in specs:
+		BACKDROP_SCRIPT.build_cozy_foreground_prop(fg, str(s["kind"]), s["pos"])
 
 
 func _build_perimeter_walls() -> void:

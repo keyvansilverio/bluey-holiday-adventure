@@ -11,9 +11,6 @@ const PUSHABLE_SCRIPT := preload("res://scripts/core/pushable_object.gd")
 const CHARACTER_VISUAL_SCRIPT := preload("res://scripts/core/character_visual.gd")
 const FAMILY_NPC_SCRIPT := preload("res://scripts/core/family_npc.gd")
 
-const BG_PLAYROOM_PATH := "res://assets/art/bg_heeler_playroom.png"
-const BG_BACKYARD_PATH := "res://assets/art/bg_backyard.png"
-
 enum Stage {
 	STAGE_1_SPRINKLERS,
 	STAGE_2_FETCH_HEALTHY,
@@ -46,10 +43,6 @@ var _chilli_npc: FamilyNPC
 var _chattermax_perch: Node3D
 var _chattermax_perch_vis: CharacterVisual
 var _chattermax_feed_area: Area3D
-var _carried_item_root: Node3D
-var _bg_tex_house: Texture2D
-var _bg_tex_backyard: Texture2D
-var _current_bg_zone: String = "backyard"
 
 # Stage 1: Backyard Sprinklers
 var _sprinklers: Array = []
@@ -106,8 +99,6 @@ func _ready() -> void:
 	var layout: Dictionary = _builder.call("build_house")
 	_markers = layout.get("markers", {})
 	_refs = layout.get("refs", {})
-	_bg_tex_house = _load_texture_safe(BG_PLAYROOM_PATH)
-	_bg_tex_backyard = _load_texture_safe(BG_BACKYARD_PATH)
 
 	_configure_player_and_camera()
 	_start_episode_3()
@@ -180,25 +171,20 @@ func _mount_hud_overlay() -> void:
 
 
 func _configure_player_and_camera() -> void:
-	_player.set("bounds_min", Vector3(-23.8, -1.5, -3.2))
-	_player.set("bounds_max", Vector3(33.8, 12.0, 3.2))
-	_player.set("side_scroll_2d", true)
+	_player.set("bounds_min", Vector3(-23.2, -1.5, -2.35))
+	_player.set("bounds_max", Vector3(36.0, 12.0, 2.55))
+	_player.set("side_scroll_2d", false)
 	_camera.set("target_path", _camera.get_path_to(_player))
-	_camera.set("offset", Vector3(0.0, 2.4, 9.6))
-	_camera.set("pitch_degrees", -9.0)
+	_camera.set("offset", Vector3(0.0, 3.8, 9.0))
+	_camera.set("pitch_degrees", -16.0)
 	if _camera.has_method("set_room_bounds"):
-		_camera.call("set_room_bounds", Vector3(-19.5, 2.0, 7.6), Vector3(30.5, 9.2, 11.4))
+		_camera.call("set_room_bounds", Vector3(-19.5, 2.2, 6.8), Vector3(31.5, 11.0, 12.0))
 
 
 func _start_episode_3() -> void:
-	_player.global_position = _markers.get("player_spawn", Vector3(14.5, 0.3, 0.0))
+	_player.global_position = _markers.get("player_spawn", Vector3(14.5, 0.3, 0.6))
 	if _camera.has_method("snap_to_target"):
 		_camera.call("snap_to_target")
-
-	_carried_item_root = Node3D.new()
-	_carried_item_root.name = "CarriedItemRoot"
-	_carried_item_root.position = Vector3(0.0, 1.85, 0.0)
-	_player.add_child(_carried_item_root)
 
 	_spawn_uncle_rad()
 	_spawn_parents()
@@ -255,8 +241,8 @@ func _setup_stage_1_sprinklers() -> void:
 	_garden_bench.set("box_size", Vector3(1.5, 0.72, 1.05))
 	_garden_bench.set("bounds_min_x", 18.4)
 	_garden_bench.set("bounds_max_x", 23.4)
-	_garden_bench.set("bounds_min_z", 0.0)
-	_garden_bench.set("bounds_max_z", 0.0)
+	_garden_bench.set("bounds_min_z", -2.3)
+	_garden_bench.set("bounds_max_z", 2.3)
 	_garden_bench.set("has_target", true)
 	_garden_bench.set("target_position", bench_target)
 	_garden_bench.set("target_radius", 1.15)
@@ -429,8 +415,8 @@ func _enter_stage_3_fetch_squeaky() -> void:
 	_bath_stool.set("box_size", Vector3(0.9, 0.55, 0.75))
 	_bath_stool.set("bounds_min_x", -11.4)
 	_bath_stool.set("bounds_max_x", -0.6)
-	_bath_stool.set("bounds_min_z", 0.0)
-	_bath_stool.set("bounds_max_z", 0.0)
+	_bath_stool.set("bounds_min_z", -2.3)
+	_bath_stool.set("bounds_max_z", 2.3)
 	_bath_stool.set("has_target", true)
 	_bath_stool.set("target_position", stool_target)
 	_bath_stool.set("target_radius", 1.25)
@@ -610,17 +596,17 @@ func _on_flower_picked(_by_player: Node) -> void:
 # ==============================================================================
 
 func _spawn_chattermax_on_perch() -> void:
-	var perch_pos: Vector3 = _markers.get("chattermax_perch", Vector3(20.6, 0.2, 0.0))
+	var perch_pos: Vector3 = _markers.get("chattermax_perch", Vector3(20.6, 0.2, 0.5))
 	_chattermax_perch = Node3D.new()
 	_chattermax_perch.name = "ChattermaxPerch"
 	_chattermax_perch.position = perch_pos
 	_dynamic_props.add_child(_chattermax_perch)
 
-	# Colorful crate perch behind z = 0.0 so player never snags, trigger centered on z = 0.0
-	_add_part_box(_chattermax_perch, Vector3(0.0, 0.22, -0.85), Vector3(0.95, 0.44, 0.95), Color(0.96, 0.78, 0.28))
+	# Colorful crate perch + Red Chattermax
+	_add_part_box(_chattermax_perch, Vector3(0.0, 0.22, 0.0), Vector3(0.95, 0.44, 0.95), Color(0.96, 0.78, 0.28))
 	var cmesh := _build_chattermax_mesh(true, false)
 	cmesh.name = "ChattermaxVisual"
-	cmesh.position = Vector3(0.0, 0.44, -0.85)
+	cmesh.position = Vector3(0.0, 0.44, 0.0)
 	_chattermax_perch.add_child(cmesh)
 	_chattermax_perch_vis = cmesh as CharacterVisual
 	if is_instance_valid(_chattermax_perch_vis):
@@ -725,7 +711,7 @@ func _trigger_wallet_theft_to_stage_5() -> void:
 func _spawn_stair_guide() -> void:
 	_stair_guide_arrow = Node3D.new()
 	_stair_guide_arrow.name = "StairGuideArrow"
-	_stair_guide_arrow.position = Vector3(8.2, 1.6, 0.0)
+	_stair_guide_arrow.position = Vector3(5.0, 1.6, -2.0)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_color = Color(1.0, 0.86, 0.16)
@@ -848,7 +834,6 @@ func _finish_episode_3() -> void:
 # ==============================================================================
 
 func _tick_stage_logic(delta: float) -> void:
-	_update_dynamic_backdrop()
 	if is_instance_valid(_chattermax_perch_vis) and _chattermax_perch_vis.visible and is_instance_valid(_player):
 		_chattermax_perch_vis.update_motion(0.0, _player.global_position.x >= _chattermax_perch.global_position.x, true, delta)
 
@@ -995,24 +980,24 @@ func _advance_dialogue() -> void:
 
 
 func _set_carried_item(item_id: String) -> void:
-	_clear_carried_item()
 	_carrying_item = item_id
-	if not is_instance_valid(_carried_item_root):
+	if not is_instance_valid(_player) or not _player.has_method("set_carried_item"):
 		return
 	match item_id:
 		"strawberries":
-			_carried_item_root.add_child(_build_strawberries_mesh())
+			_player.call("set_carried_item", "strawberry")
 		"ducky":
-			_carried_item_root.add_child(_build_rubber_ducky_mesh())
+			_player.call("set_carried_item", "ducky")
 		"flower":
-			_carried_item_root.add_child(_build_flower_hand_mesh())
+			_player.call("set_carried_item", "flower")
+		_:
+			_player.call("set_carried_item", "generic")
 
 
 func _clear_carried_item() -> void:
 	_carrying_item = ""
-	if is_instance_valid(_carried_item_root):
-		for c in _carried_item_root.get_children():
-			c.queue_free()
+	if is_instance_valid(_player) and _player.has_method("set_carried_item"):
+		_player.call("set_carried_item", "")
 
 
 # ==============================================================================
@@ -1115,20 +1100,6 @@ func _build_chattermax_mesh(is_red: bool, with_wallet: bool) -> Node3D:
 	return vis
 
 
-func _update_dynamic_backdrop() -> void:
-	if not is_instance_valid(_player):
-		return
-	var want_zone := "house" if _player.global_position.x < 12.0 else "backyard"
-	if want_zone == _current_bg_zone:
-		return
-	_current_bg_zone = want_zone
-	var backdrop := _refs.get("backdrop", null) as BackdropDiorama
-	if is_instance_valid(backdrop) and backdrop._bg_sprite != null:
-		var target_tex := _bg_tex_house if want_zone == "house" else _bg_tex_backyard
-		if target_tex != null:
-			backdrop._bg_sprite.texture = target_tex
-
-
 func _show_player_emote(emote_name: String, duration: float = 1.6) -> void:
 	if not is_instance_valid(_player):
 		return
@@ -1136,19 +1107,6 @@ func _show_player_emote(emote_name: String, duration: float = 1.6) -> void:
 		if c is CharacterVisual:
 			(c as CharacterVisual).show_emote(emote_name, duration)
 			return
-
-
-func _load_texture_safe(res_path: String) -> Texture2D:
-	if ResourceLoader.exists(res_path):
-		var loaded := load(res_path)
-		if loaded is Texture2D:
-			return loaded as Texture2D
-	var abs_path := ProjectSettings.globalize_path(res_path)
-	if FileAccess.file_exists(abs_path):
-		var im := Image.load_from_file(abs_path)
-		if im != null and not im.is_empty():
-			return ImageTexture.create_from_image(im)
-	return null
 
 
 func _build_valve_mesh(wheel_col: Color) -> Node3D:

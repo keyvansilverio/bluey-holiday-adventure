@@ -4,11 +4,8 @@ const PLAYER_SCRIPT := preload("res://scripts/core/player_controller.gd")
 const FAMILY_NPC_SCRIPT := preload("res://scripts/core/family_npc.gd")
 const CAMERA_SCRIPT := preload("res://scripts/core/camera_diorama.gd")
 const INTERACTABLE_SCRIPT := preload("res://scripts/core/interactable.gd")
-const WONDER_BLOCK_SCRIPT := preload("res://scripts/core/wonder_block.gd")
-const WONDER_STAR_SCRIPT := preload("res://scripts/core/wonder_star.gd")
-const SPRING_PAD_SCRIPT := preload("res://scripts/core/spring_pad_3d.gd")
 
-const START_POS := Vector3(-8.4, 0.7, 0.0)
+const START_POS := Vector3(-8.4, 0.7, 0.2)
 const RESET_DELAY := 1.1
 
 var score: int = 0
@@ -28,7 +25,7 @@ var _sun_light: DirectionalLight3D
 
 var _lava_area: Area3D
 var _lava_meshes: Array[MeshInstance3D] = []
-var _spring_frogs: Array[Area3D] = []
+var _spring_frogs: Array[Dictionary] = []
 var _moving_platforms: Array[Dictionary] = []
 var _star_nodes: Array[Area3D] = []
 var _stars_remaining: int = 0
@@ -45,7 +42,7 @@ var _hint_label: Label
 
 func _ready() -> void:
 	_setup_lighting_and_camera()
-	BackdropDiorama.attach(self, "res://assets/art/bg_playground.png", "playground", -4.3)
+	BackdropDiorama.attach(self, "res://assets/art/bg_backyard.png", "house", -5.8)
 	_build_arena()
 	_spawn_characters()
 	_build_sparkle_burst()
@@ -56,6 +53,7 @@ func _ready() -> void:
 
 	best_score = int(GameState.minigame_high_scores.get("ground_is_lava", 0))
 	GameState.language_changed.connect(_on_language_changed)
+	GameState.active_character_changed.connect(_on_active_character_changed)
 
 	_spawn_star_wave()
 	_refresh_objective()
@@ -69,6 +67,17 @@ func _ready() -> void:
 	)
 
 
+func _exit_tree() -> void:
+	if GameState.language_changed.is_connected(_on_language_changed):
+		GameState.language_changed.disconnect(_on_language_changed)
+	if GameState.active_character_changed.is_connected(_on_active_character_changed):
+		GameState.active_character_changed.disconnect(_on_active_character_changed)
+	if has_node("/root/AudioManager"):
+		var am := get_node("/root/AudioManager")
+		if am.has_method("play_music"):
+			am.call("play_music", "stop")
+
+
 func _process(delta: float) -> void:
 	_lava_time += delta * 2.8
 	for lm in _lava_meshes:
@@ -76,6 +85,23 @@ func _process(delta: float) -> void:
 			var mat := lm.material_override as StandardMaterial3D
 			if mat.emission_enabled:
 				mat.emission_energy_multiplier = 0.78 + sin(_lava_time) * 0.22
+
+	for frog in _spring_frogs:
+		var cd := float(frog.get("cooldown", 0.0))
+		if cd > 0.0:
+			frog["cooldown"] = maxf(0.0, cd - delta)
+		var sq := float(frog.get("squash", 0.0))
+		var top: Node3D = frog.get("top", null)
+		if sq > 0.0 and is_instance_valid(top):
+			sq = maxf(0.0, sq - delta)
+			frog["squash"] = sq
+			var p := 1.0 - (sq / 0.26)
+			var s := sin(p * PI)
+			top.position.y = 0.28 + s * 0.20
+			top.scale = Vector3(1.0 - s * 0.14, 1.0 + s * 0.30, 1.0 - s * 0.14)
+		elif is_instance_valid(top):
+			top.position.y = 0.28
+			top.scale = Vector3.ONE
 
 	for mp in _moving_platforms:
 		var node: Node3D = mp.get("node", null)
@@ -127,11 +153,12 @@ func _setup_lighting_and_camera() -> void:
 	_camera = Camera3D.new()
 	_camera.set_script(CAMERA_SCRIPT)
 	_camera.name = "DioramaCamera"
-	_camera.position = Vector3(-4.0, 3.1, 9.6)
+	_camera.fov = 40.0
+	_camera.position = Vector3(-4.0, 3.8, 9.0)
 	_camera.current = true
-	_camera.set("offset", Vector3(0.0, 2.4, 9.6))
-	_camera.set("pitch_degrees", -9.0)
-	_camera.call("set_room_bounds", Vector3(-6.0, 2.0, 8.0), Vector3(6.0, 8.5, 11.0))
+	_camera.set("offset", Vector3(0.0, 3.8, 9.0))
+	_camera.set("pitch_degrees", -16.0)
+	_camera.call("set_room_bounds", Vector3(-6.0, 2.6, 8.2), Vector3(6.0, 8.5, 10.6))
 	add_child(_camera)
 
 
@@ -143,15 +170,26 @@ func _build_arena() -> void:
 	var mat_grass := BackdropDiorama.make_textured_floor_material("grass")
 	var mat_wood := BackdropDiorama.make_textured_floor_material("wood")
 	var mat_lava := BackdropDiorama.make_textured_floor_material("lava")
+	var mat_cushion := BackdropDiorama.make_cozy_rug_material("pastel_stripes")
+	var mat_rug := BackdropDiorama.make_cozy_rug_material("chevron")
 
-	# Sub-floor beneath lava so physics bodies rest on it
-	_add_box(arena, "SubFloor", Vector3(0.0, -0.35, 0.0), Vector3(24.0, 0.5, 10.0), Color(0.36, 0.10, 0.06), true)
+	# Full-depth Living Room hardwood border & subfloor extending z = -4.2 .. +13.0 with wide X wings (zero bottom void!)
+	_add_box(arena, "SubFloor", Vector3(0.0, -0.35, 4.4), Vector3(36.0, 0.5, 17.2), Color(0.84, 0.66, 0.42), true, mat_wood)
+	_add_box(arena, "ForegroundOakDeck", Vector3(0.0, -0.02, 8.1), Vector3(36.0, 0.08, 9.8), Color(0.86, 0.68, 0.44), false, mat_wood)
+	_add_box(arena, "LeftWingOak", Vector3(-14.5, -0.02, 0.0), Vector3(7.0, 0.08, 9.0), Color(0.86, 0.68, 0.44), false, mat_wood)
+	_add_box(arena, "RightWingOak", Vector3(14.5, -0.02, 0.0), Vector3(7.0, 0.08, 9.0), Color(0.86, 0.68, 0.44), false, mat_wood)
 
-	# Glowing Lava Surface
+	# Cohesive Queenslander sage-green Living Room wall (height 5.4) with sunny windows looking onto backyard
+	BackdropDiorama.build_queenslander_wall(
+		arena, "LivingRoomWall", 0.0, 32.0, 5.4, 0.0, -3.8,
+		Color(0.66, 0.81, 0.71), [-7.5, -2.5, 2.5, 7.5], "vj_panel"
+	)
+
+	# Glowing Play-Pretend Lava Surface inside Living Room play zone
 	var lava_mesh := MeshInstance3D.new()
 	lava_mesh.name = "LavaFloorMesh"
 	var lbox := BoxMesh.new()
-	lbox.size = Vector3(22.0, 0.14, 8.2)
+	lbox.size = Vector3(22.0, 0.14, 6.4)
 	lava_mesh.mesh = lbox
 	lava_mesh.material_override = mat_lava
 	lava_mesh.position = Vector3(0.0, 0.02, 0.0)
@@ -163,7 +201,7 @@ func _build_arena() -> void:
 
 	for i in range(8):
 		var bx := -7.5 + float(i) * 2.1
-		var bz := -1.9 if i % 2 == 0 else 1.8
+		var bz := -1.4 if i % 2 == 0 else 1.4
 		var bubble := _add_sphere(arena, "LavaBubble_%d" % i, Vector3(bx, 0.06, bz), 0.36, Color(1.0, 0.65, 0.14), false)
 		bubble.scale = Vector3(1.25, 0.42, 1.25)
 		_lava_meshes.append(bubble)
@@ -176,58 +214,55 @@ func _build_arena() -> void:
 	_lava_area.monitorable = false
 	var lcol := CollisionShape3D.new()
 	var lshape := BoxShape3D.new()
-	lshape.size = Vector3(21.6, 0.42, 7.8)
+	lshape.size = Vector3(21.6, 0.42, 6.2)
 	lcol.shape = lshape
 	_lava_area.add_child(lcol)
 	arena.add_child(_lava_area)
 
-	# Perimeter invisible walls
-	_add_invisible_wall(arena, "BackWall", Vector3(0.0, 4.0, -3.75), Vector3(22.0, 10.0, 0.5))
-	_add_invisible_wall(arena, "FrontWall", Vector3(0.0, 4.0, 3.75), Vector3(22.0, 10.0, 0.5))
+	# Perimeter invisible walls keeping cozy 2.5D play inside z in [-2.2, 2.4]
+	_add_invisible_wall(arena, "BackWall", Vector3(0.0, 4.0, -2.85), Vector3(24.0, 10.0, 0.5))
+	_add_invisible_wall(arena, "FrontWall", Vector3(0.0, 4.0, 2.95), Vector3(24.0, 10.0, 0.5))
 	_add_invisible_wall(arena, "LeftWall", Vector3(-10.5, 4.0, 0.0), Vector3(0.5, 10.0, 9.0))
 	_add_invisible_wall(arena, "RightWall", Vector3(10.5, 4.0, 0.0), Vector3(0.5, 10.0, 9.0))
 
-	# Tier 1: Safe Starting & Finish Decks along z = 0.0
-	_add_box(arena, "StartDeck", Vector3(-7.8, 0.30, 0.0), Vector3(3.2, 0.6, 4.2), Color(0.42, 0.78, 0.38), true, mat_grass)
-	_add_box(arena, "MidSteppingA", Vector3(-4.2, 0.45, 0.0), Vector3(2.2, 0.6, 2.2), Color(0.80, 0.60, 0.36), true, mat_wood)
-	_add_box(arena, "MidSteppingB", Vector3(-1.2, 0.58, 0.0), Vector3(2.4, 0.75, 2.2), Color(0.80, 0.60, 0.36), true, mat_wood)
-	_add_box(arena, "EastDeck", Vector3(7.6, 0.48, 0.0), Vector3(3.0, 0.7, 4.0), Color(0.42, 0.78, 0.38), true, mat_grass)
+	# Tier 1: Cozy Safe Rug Islands, Sofa Cushions & Wooden Ottomans in 2.5D
+	_add_box(arena, "StartDeck", Vector3(-7.8, 0.30, 0.2), Vector3(3.4, 0.6, 4.2), Color(0.42, 0.78, 0.38), true, mat_rug)
+	_add_box(arena, "MidSteppingA", Vector3(-4.2, 0.45, -0.7), Vector3(2.4, 0.6, 2.2), Color(0.80, 0.60, 0.36), true, mat_wood)
+	_add_box(arena, "MidSteppingB", Vector3(-1.2, 0.58, 0.7), Vector3(2.4, 0.75, 2.2), Color(0.95, 0.78, 0.48), true, mat_cushion)
+	_add_box(arena, "EastDeck", Vector3(7.6, 0.48, 0.0), Vector3(3.2, 0.7, 4.0), Color(0.42, 0.78, 0.38), true, mat_grass)
 
-	# Tier 2: Mid-High Playground Platforms along z = 0.0
-	_add_box(arena, "HighLeftTower", Vector3(-4.0, 1.55, 0.0), Vector3(2.5, 0.38, 2.2), Color(0.32, 0.66, 0.92), true)
-	_add_box(arena, "HighCenterDeck", Vector3(2.2, 1.65, 0.0), Vector3(2.8, 0.38, 2.2), Color(0.96, 0.58, 0.28), true)
-	_add_box(arena, "HighEastTower", Vector3(7.5, 2.15, 0.0), Vector3(2.6, 0.38, 2.2), Color(0.95, 0.76, 0.26), true)
+	# Tier 2: Raised Cushions & Table Platforms in 2.5D
+	_add_box(arena, "HighLeftTower", Vector3(-4.0, 1.45, 0.8), Vector3(2.5, 0.38, 2.2), Color(0.32, 0.66, 0.92), true, mat_cushion)
+	_add_box(arena, "HighCenterDeck", Vector3(2.2, 1.55, -0.6), Vector3(2.8, 0.38, 2.2), Color(0.96, 0.58, 0.28), true)
+	_add_box(arena, "HighEastTower", Vector3(7.5, 1.95, -0.4), Vector3(2.6, 0.38, 2.2), Color(0.95, 0.76, 0.26), true)
 
-	# Tier 3: Top Sky Bridge & X-Sliding Platform along z = 0.0
-	_add_box(arena, "SkyBridgeTop", Vector3(2.0, 3.10, 0.0), Vector3(3.0, 0.34, 2.1), Color(0.62, 0.44, 0.88), true)
+	# Tier 3: Top Cushion Bridge & X-Sliding Ottoman
+	_add_box(arena, "SkyBridgeTop", Vector3(2.0, 2.65, 0.5), Vector3(3.0, 0.34, 2.1), Color(0.62, 0.44, 0.88), true, mat_rug)
 
-	var mover := _add_moving_platform(arena, "MovingPlank", Vector3(4.8, 0.95, 0.0), Vector3(2.1, 0.32, 2.0), Color(0.32, 0.78, 0.58), mat_wood)
+	var mover := _add_moving_platform(arena, "MovingPlank", Vector3(4.8, 0.95, 0.6), Vector3(2.2, 0.32, 2.0), Color(0.32, 0.78, 0.58), mat_wood)
 	_moving_platforms.append({
 		"node": mover,
-		"base_pos": Vector3(4.8, 0.95, 0.0),
+		"base_pos": Vector3(4.8, 0.95, 0.6),
 		"amp": Vector3(1.1, 0.0, 0.0),
 		"speed": 2.0,
 		"phase": 0.0,
 	})
 
-	# SpringPad3D Spring-Rider Frogs along z = 0.0!
-	_build_spring_frog(arena, "FrogStart", Vector3(-6.6, 0.62, 0.0), 14.2)
-	_build_spring_frog(arena, "FrogMid", Vector3(-1.2, 0.96, 0.0), 14.8)
-	_build_spring_frog(arena, "FrogEast", Vector3(7.5, 0.84, 0.0), 14.5)
+	# Authentic Green Spring-Rider Frogs (NO Mario SpringPad3D!)
+	_build_spring_frog(arena, "FrogStart", Vector3(-6.4, 0.62, 0.4), 11.8)
+	_build_spring_frog(arena, "FrogMid", Vector3(-1.2, 0.96, 0.7), 12.2)
+	_build_spring_frog(arena, "FrogEast", Vector3(7.5, 0.84, 0.2), 11.8)
 
-	# 3 WonderBlocks + Parabolic WonderStar Jump Arcs along z = 0.0
-	for i_wb in [Vector3(-4.0, 3.6, 0.0), Vector3(2.0, 5.1, 0.0), Vector3(7.5, 4.2, 0.0)]:
-		var wb: StaticBody3D = WONDER_BLOCK_SCRIPT.new()
-		wb.position = i_wb
-		arena.add_child(wb)
-
-	for ws_pos in [
-		Vector3(-6.1, 2.0, 0.0), Vector3(-5.2, 2.5, 0.0), Vector3(-4.4, 2.3, 0.0),
-		Vector3(0.4, 2.3, 0.0), Vector3(1.2, 2.8, 0.0), Vector3(2.0, 2.5, 0.0),
+	# Cozy non-colliding foreground props at z = +3.5 .. +6.0
+	for spec in [
+		{"kind": "potted_plant", "pos": Vector3(-8.5, 0.0, 4.0)},
+		{"kind": "floor_cushion", "pos": Vector3(-5.2, 0.0, 4.3)},
+		{"kind": "toy_blocks", "pos": Vector3(-1.8, 0.0, 5.0)},
+		{"kind": "book_stack", "pos": Vector3(1.6, 0.0, 4.4)},
+		{"kind": "floor_cushion", "pos": Vector3(4.8, 0.0, 3.9)},
+		{"kind": "potted_plant", "pos": Vector3(8.2, 0.0, 4.6)},
 	]:
-		var ws: Area3D = WONDER_STAR_SCRIPT.new()
-		ws.position = ws_pos
-		arena.add_child(ws)
+		BackdropDiorama.build_cozy_foreground_prop(arena, str(spec["kind"]), spec["pos"])
 
 
 func _spawn_characters() -> void:
@@ -240,9 +275,9 @@ func _spawn_characters() -> void:
 	_player.name = "Player"
 	_player.position = START_POS
 	_player.set("character_id", active_id)
-	_player.set("side_scroll_2d", true)
-	_player.set("bounds_min", Vector3(-10.0, -1.0, -3.4))
-	_player.set("bounds_max", Vector3(10.0, 12.0, 3.4))
+	_player.set("side_scroll_2d", false)
+	_player.set("bounds_min", Vector3(-10.0, -1.0, -2.2))
+	_player.set("bounds_max", Vector3(10.0, 12.0, 2.4))
 	add_child(_player)
 
 	if _camera != null:
@@ -265,6 +300,13 @@ func _spawn_characters() -> void:
 	_sister_npc.call("move_to_anchor", START_POS + Vector3(-0.2, 0.0, -1.35))
 
 
+func _on_active_character_changed(new_id: String) -> void:
+	if is_instance_valid(_sister_npc) and _sister_npc.has_method("set_character_identity"):
+		var comp_id := "bingo" if new_id != "bingo" else "bluey"
+		var cname := "Bingo" if comp_id == "bingo" else "Bluey"
+		_sister_npc.call("set_character_identity", comp_id, cname, cname)
+
+
 func _spawn_star_wave() -> void:
 	for s in _star_nodes:
 		if is_instance_valid(s):
@@ -272,11 +314,11 @@ func _spawn_star_wave() -> void:
 	_star_nodes.clear()
 
 	var star_positions := [
-		Vector3(-4.2, 1.05, 0.0),
-		Vector3(-4.0, 2.05, 0.0),
-		Vector3(2.2, 2.20, 0.0),
-		Vector3(2.0, 3.65, 0.0),
-		Vector3(7.5, 2.70, 0.0),
+		Vector3(-4.2, 1.05, -0.7),
+		Vector3(-4.0, 2.00, 0.8),
+		Vector3(2.2, 2.15, -0.6),
+		Vector3(2.0, 3.20, 0.5),
+		Vector3(7.5, 2.50, -0.4),
 	]
 	_stars_remaining = star_positions.size()
 
@@ -535,20 +577,54 @@ func _refresh_hud_texts() -> void:
 
 
 func _build_spring_frog(parent: Node3D, frog_name: String, pos: Vector3, bounce_vel: float) -> void:
-	var pad: Area3D = SPRING_PAD_SCRIPT.new()
-	pad.name = frog_name
-	pad.position = pos
-	pad.set("launch_power", bounce_vel)
-	pad.set("pad_color", Color(0.28, 0.80, 0.36))
-	parent.add_child(pad)
+	var frog_area := Area3D.new()
+	frog_area.name = frog_name
+	frog_area.position = pos
+	frog_area.monitoring = true
+	frog_area.monitorable = false
+	frog_area.collision_layer = 0
+	frog_area.collision_mask = 1
+	var col := CollisionShape3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = 0.72
+	cyl.height = 0.52
+	col.shape = cyl
+	col.position.y = 0.24
+	frog_area.add_child(col)
+	parent.add_child(frog_area)
 
-	_add_sphere(pad, "EyeL", Vector3(0.20, 0.42, -0.20), 0.10, Color.WHITE, false)
-	_add_sphere(pad, "EyeR", Vector3(0.20, 0.42, 0.20), 0.10, Color.WHITE, false)
-	_add_sphere(pad, "PupilL", Vector3(0.26, 0.44, -0.20), 0.05, Color(0.10, 0.12, 0.18), false)
-	_add_sphere(pad, "PupilR", Vector3(0.26, 0.44, 0.20), 0.05, Color(0.10, 0.12, 0.18), false)
+	_add_cylinder(frog_area, "Base", Vector3(0.0, 0.05, 0.0), 0.72, 0.10, Color(0.24, 0.30, 0.44), false)
+	_add_cylinder(frog_area, "SpringCoil", Vector3(0.0, 0.18, 0.0), 0.30, 0.20, Color(0.96, 0.84, 0.22), false)
 
-	pad.connect("bounced", _on_spring_frog_bounced.bind(pad))
-	_spring_frogs.append(pad)
+	var top := Node3D.new()
+	top.name = "FrogBody"
+	top.position.y = 0.28
+	frog_area.add_child(top)
+	_add_cylinder(top, "Seat", Vector3(0.0, 0.0, 0.0), 0.64, 0.16, Color(0.28, 0.80, 0.36), false)
+	_add_sphere(top, "EyeL", Vector3(0.20, 0.14, -0.20), 0.10, Color.WHITE, false)
+	_add_sphere(top, "EyeR", Vector3(0.20, 0.14, 0.20), 0.10, Color.WHITE, false)
+	_add_sphere(top, "PupilL", Vector3(0.26, 0.16, -0.20), 0.05, Color(0.10, 0.12, 0.18), false)
+	_add_sphere(top, "PupilR", Vector3(0.26, 0.16, 0.20), 0.05, Color(0.10, 0.12, 0.18), false)
+
+	var frog_idx := _spring_frogs.size()
+	_spring_frogs.append({"area": frog_area, "top": top, "cooldown": 0.0, "squash": 0.0})
+	frog_area.body_entered.connect(func(body: Node) -> void:
+		if not body.is_in_group("player"):
+			return
+		var entry: Dictionary = _spring_frogs[frog_idx]
+		if float(entry.get("cooldown", 0.0)) > 0.0:
+			return
+		entry["cooldown"] = 0.22
+		entry["squash"] = 0.26
+		if "velocity" in body:
+			body.velocity.y = bounce_vel
+		var vis := body.get_node_or_null("CharacterVisual")
+		if vis != null and vis.has_method("trigger_jump_squash"):
+			vis.call("trigger_jump_squash")
+		AudioManager.play_sfx("jump")
+		AudioManager.play_sfx("bop")
+		_on_spring_frog_bounced(body, frog_area)
+	)
 
 
 func _build_star_mesh() -> Node3D:

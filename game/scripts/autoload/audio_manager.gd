@@ -54,7 +54,7 @@ func _exit_tree() -> void:
 
 
 func play_sfx(sfx_name: String) -> void:
-	if muted or sfx_muted:
+	if muted or sfx_muted or _is_headless_audio():
 		return
 	var stream: AudioStreamWAV = _sfx_cache.get(sfx_name)
 	if stream == null:

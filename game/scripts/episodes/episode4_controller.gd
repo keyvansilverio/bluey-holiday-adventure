@@ -12,9 +12,6 @@ const PUSHABLE_SCRIPT := preload("res://scripts/core/pushable_object.gd")
 const CHARACTER_VISUAL_SCRIPT := preload("res://scripts/core/character_visual.gd")
 const BACKDROP_SCRIPT := preload("res://scripts/core/backdrop_diorama.gd")
 const FAMILY_NPC_SCRIPT := preload("res://scripts/core/family_npc.gd")
-const WONDER_BLOCK_SCRIPT := preload("res://scripts/core/wonder_block.gd")
-const WONDER_STAR_SCRIPT := preload("res://scripts/core/wonder_star.gd")
-const SPRING_PAD_SCRIPT := preload("res://scripts/core/spring_pad_3d.gd")
 
 enum Stage {
 	FREE_ROAM,
@@ -91,12 +88,16 @@ var _finish_timer: float = -1.0
 
 # Free-Roam
 var _free_roam_remaining: int = 0
+var _carry_clear_timer: float = -1.0
+var _bed_bounce_cooldown: float = 0.0
 
 
 func _ready() -> void:
 	_load_dialogues()
 	_ensure_scene_nodes()
 	_mount_hud_overlay()
+	if GameState.has_signal("active_character_changed") and not GameState.active_character_changed.is_connected(_on_active_character_changed):
+		GameState.active_character_changed.connect(_on_active_character_changed)
 
 	var layout: Dictionary = _builder.call("build_creek")
 	_markers = layout.get("markers", {})
@@ -118,6 +119,12 @@ func _process(delta: float) -> void:
 	_tick_dialogue_queue(delta)
 	_tick_ambient_animations(delta)
 	_tick_stage_logic(delta)
+	if _bed_bounce_cooldown > 0.0:
+		_bed_bounce_cooldown = maxf(0.0, _bed_bounce_cooldown - delta)
+	if _carry_clear_timer > 0.0:
+		_carry_clear_timer -= delta
+		if _carry_clear_timer <= 0.0:
+			_set_player_carried_item("")
 
 
 func _load_dialogues() -> void:
@@ -180,12 +187,12 @@ func _mount_hud_overlay() -> void:
 
 
 func _configure_player_and_camera() -> void:
-	_player.set("side_scroll_2d", true)
-	_player.set("bounds_min", Vector3(-24.5, -1.5, -0.5))
-	_player.set("bounds_max", Vector3(41.2, 14.0, 0.5))
+	_player.set("side_scroll_2d", false)
+	_player.set("bounds_min", Vector3(-24.5, -1.5, -2.35))
+	_player.set("bounds_max", Vector3(41.2, 14.0, 2.55))
 	_camera.set("target_path", _camera.get_path_to(_player))
 	if _camera.has_method("set_room_bounds"):
-		_camera.call("set_room_bounds", Vector3(-20.2, 1.8, 8.6), Vector3(37.5, 9.5, 11.2))
+		_camera.call("set_room_bounds", Vector3(-20.0, 2.2, 7.6), Vector3(37.5, 11.0, 12.0))
 
 
 func _consume_start_mode() -> bool:
@@ -215,7 +222,6 @@ func _start_story_mode() -> void:
 		_camera.call("snap_to_target")
 
 	_water_target_color = Color(0.50, 0.48, 0.30, 0.88)
-	_spawn_wonder_course_toys()
 	_spawn_granddad_mort(_markers.get("mort_porch_pos", Vector3(-18.6, 0.2, -1.45)))
 	_spawn_bandit_npc(Vector3(-15.5, 0.2, -1.55))
 	_spawn_sibling_npc(Vector3(-21.0, 0.2, -1.50))
@@ -295,49 +301,27 @@ func _spawn_sibling_npc(pos: Vector3) -> void:
 	sib.set("wander_radius", 1.2)
 	sib.set("move_speed", 2.4)
 	var sib_lines: Array[Dictionary] = [
-		{"speaker": sib.get("display_name_pt"), "pt": "Uhuu! Olha esses saltos no riacho!", "en": "Woohoo! Look at those creek jumps!"},
-		{"speaker": sib.get("display_name_pt"), "pt": "Aperta Pular de novo no ar pra dar um giro!", "en": "Tap Jump again in mid-air to do a twirl!"},
+		{"speaker": sib.get("display_name_pt"), "pt": "Uhuu! Vamos explorar a cabana do Vovô e o riacho!", "en": "Woohoo! Let's explore Granddad's cabin and the creek!"},
+		{"speaker": sib.get("display_name_pt"), "pt": "Aposto que as camas elásticas dão um pulão até lá em cima!", "en": "Bet bouncing on those camp beds reaches way up high!"},
 	]
 	sib.set("dialogue_lines", sib_lines)
 	_dynamic_props.add_child(sib)
 	_sibling_npc = sib
 
 
-func _spawn_wonder_course_toys() -> void:
-	# 5 WonderBlocks (?) on z=0 Mario lane
-	for wb_pos in [
-		Vector3(-20.4, 3.0, 0.0),
-		Vector3(-14.2, 3.1, 0.0),
-		Vector3(13.5, 2.9, 0.0),
-		Vector3(21.0, 2.9, 0.0),
-		Vector3(35.8, 4.5, 0.0),
-	]:
-		var wb: StaticBody3D = WONDER_BLOCK_SCRIPT.new()
-		wb.position = wb_pos
-		_dynamic_props.add_child(wb)
+func _on_active_character_changed(new_char_id: String) -> void:
+	if not is_instance_valid(_sibling_npc):
+		return
+	var other_id := "bingo" if new_char_id != "bingo" else "bluey"
+	var other_name := "Bingo" if other_id == "bingo" else "Bluey"
+	if _sibling_npc.has_method("set_character_identity"):
+		_sibling_npc.call("set_character_identity", other_id, other_name, other_name)
 
-	# 2 Bouncy SpringPad3D cushions on CampBedA & before Treasure Ridge
-	for sp_spec in [
-		{"pos": _markers.get("bed_a", Vector3(-9.4, 0.56, 0.0)), "power": 15.2, "col": Color(0.95, 0.30, 0.28)},
-		{"pos": Vector3(23.6, 0.02, 0.0), "power": 14.2, "col": Color(0.28, 0.74, 0.94)},
-	]:
-		var pad: Area3D = SPRING_PAD_SCRIPT.new()
-		pad.position = sp_spec["pos"]
-		pad.set("launch_power", sp_spec["power"])
-		pad.set("pad_color", sp_spec["col"])
-		_dynamic_props.add_child(pad)
 
-	# Parabolic arcs of spinning WonderStars along z=0
-	for star_pos in [
-		Vector3(-17.8, 1.4, 0.0), Vector3(-16.6, 2.4, 0.0), Vector3(-15.4, 1.4, 0.0),
-		Vector3(-9.4, 2.0, 0.0), Vector3(-9.4, 3.5, 0.0),
-		Vector3(-4.4, 1.3, 0.0), Vector3(-2.1, 1.7, 0.0), Vector3(0.2, 1.3, 0.0),
-		Vector3(3.2, 1.4, 0.0), Vector3(4.6, 1.4, 0.0),
-		Vector3(31.2, 2.9, 0.0), Vector3(32.5, 3.6, 0.0), Vector3(38.0, 2.6, 0.0),
-	]:
-		var st: Area3D = WONDER_STAR_SCRIPT.new()
-		st.position = star_pos
-		_dynamic_props.add_child(st)
+func _set_player_carried_item(item_kind: String, clear_after: float = -1.0) -> void:
+	_carry_clear_timer = clear_after
+	if is_instance_valid(_player) and _player.has_method("set_carried_item"):
+		_player.call("set_carried_item", item_kind)
 
 
 func _get_mort_hint() -> Dictionary:
@@ -481,7 +465,7 @@ func _enter_stage_2_supplies() -> void:
 	current_stage = Stage.STAGE_2_SUPPLIES
 	_collected_supplies.clear()
 
-	# Movable Stool to reach the high shelf (z=0 Mario lane)
+	# Movable Stool to reach the high shelf (cozy 2.5D X/Z pushable)
 	_stool_pushable = PUSHABLE_SCRIPT.new()
 	_stool_pushable.name = "MovableStool"
 	_stool_pushable.position = _markers.get("stool_spawn", Vector3(-13.9, 0.05, 0.0))
@@ -491,8 +475,8 @@ func _enter_stage_2_supplies() -> void:
 	_stool_pushable.set("box_size", Vector3(1.0, 0.78, 1.0))
 	_stool_pushable.set("bounds_min_x", -15.2)
 	_stool_pushable.set("bounds_max_x", -10.8)
-	_stool_pushable.set("bounds_min_z", 0.0)
-	_stool_pushable.set("bounds_max_z", 0.0)
+	_stool_pushable.set("bounds_min_z", -1.6)
+	_stool_pushable.set("bounds_max_z", 1.6)
 	_stool_pushable.add_child(_build_stool_mesh())
 	_dynamic_props.add_child(_stool_pushable)
 
@@ -554,6 +538,10 @@ func _on_supply_collected(_by_player: Node, supply_id: String, node: Area3D) -> 
 	_collected_supplies.append(supply_id)
 	AudioManager.play_sfx("pickup")
 	GameState.mark_objective_item(supply_id)
+	if supply_id == "shovel":
+		_set_player_carried_item("generic", 3.0)
+	else:
+		_set_player_carried_item("generic", 2.4)
 	if is_instance_valid(node):
 		node.queue_free()
 
@@ -689,6 +677,7 @@ func _on_rubbish_collected(_by_player: Node, rid: String, node: Area3D) -> void:
 	_rubbish_collected += 1
 	AudioManager.play_sfx("pickup")
 	GameState.mark_objective_item(rid)
+	_set_player_carried_item("rubbish")
 	if is_instance_valid(node):
 		node.queue_free()
 
@@ -709,6 +698,7 @@ func _on_rubbish_collected(_by_player: Node, rid: String, node: Area3D) -> void:
 func _enter_stage_5_stone_steps() -> void:
 	current_stage = Stage.STAGE_5_STONE_STEPS
 	_rocks_placed = 0
+	_set_player_carried_item("")
 
 	var t1: Vector3 = _markers.get("rock_step_1_target", Vector3(27.2, 0.05, 0.0))
 	var t2: Vector3 = _markers.get("rock_step_2_target", Vector3(28.7, 0.05, 0.0))
@@ -742,8 +732,8 @@ func _spawn_step_rock(node_name: String, spawn_pos: Vector3, tgt_pos: Vector3, s
 	rock.set("box_size", sz)
 	rock.set("bounds_min_x", 22.5)
 	rock.set("bounds_max_x", 29.2)
-	rock.set("bounds_min_z", 0.0)
-	rock.set("bounds_max_z", 0.0)
+	rock.set("bounds_min_z", -1.4)
+	rock.set("bounds_max_z", 1.4)
 	rock.set("has_target", true)
 	rock.set("target_position", tgt_pos)
 	rock.set("target_radius", 1.55)
@@ -822,8 +812,8 @@ func _enter_stage_6_giant_boulder() -> void:
 	_giant_boulder.set("box_size", Vector3(1.85, 1.65, 1.85))
 	_giant_boulder.set("bounds_min_x", 30.8)
 	_giant_boulder.set("bounds_max_x", 40.5)
-	_giant_boulder.set("bounds_min_z", 0.0)
-	_giant_boulder.set("bounds_max_z", 0.0)
+	_giant_boulder.set("bounds_min_z", -1.3)
+	_giant_boulder.set("bounds_max_z", 1.3)
 	_giant_boulder.add_child(_build_boulder_mesh())
 	_giant_boulder.connect("teamwork_needed", _on_boulder_teamwork_needed)
 	_giant_boulder.connect("pushed", _on_boulder_pushed)
@@ -929,9 +919,6 @@ func _tick_ambient_animations(delta: float) -> void:
 		if is_instance_valid(st):
 			st.position.y = 0.08 + sin(t * 2.2 + float(i) * 1.4) * 0.035
 
-	if is_instance_valid(_mort_visual) and _mort_visual.has_method("update_walk_anim"):
-		_mort_visual.call("update_walk_anim", delta, 0.0, false)
-
 	if is_instance_valid(_mosquito_swarm):
 		_mosquito_swarm.rotation.y += delta * 3.4
 		for idx in _mosquito_swarm.get_child_count():
@@ -945,6 +932,22 @@ func _tick_ambient_animations(delta: float) -> void:
 
 
 func _tick_stage_logic(delta: float) -> void:
+	# Cozy camp-bed rebound physics (authentic Episode 4 bounce without Mario springs)
+	if is_instance_valid(_player) and _bed_bounce_cooldown <= 0.0 and _player.velocity.y <= 0.5:
+		var pp := _player.global_position
+		for bed_key in ["bed_a", "bed_b"]:
+			var bed_pos: Vector3 = _markers.get(bed_key, Vector3(-9.4, 0.56, 0.0 if bed_key == "bed_a" else -2.0))
+			if absf(pp.x - bed_pos.x) < 1.15 and absf(pp.z - bed_pos.z) < 0.85 and pp.y >= bed_pos.y - 0.15 and pp.y <= bed_pos.y + 0.55:
+				_bed_bounce_cooldown = 0.30
+				_player.global_position.y = maxf(pp.y + 0.12, bed_pos.y + 0.20)
+				_player.velocity.y = 14.8
+				_player.move_and_slide()
+				var pvis := _player.get_node_or_null("CharacterVisual")
+				if pvis != null and pvis.has_method("trigger_jump_squash"):
+					pvis.call("trigger_jump_squash")
+				AudioManager.play_sfx("jump")
+				break
+
 	if is_instance_valid(_player) and _player.global_position.y < -0.22:
 		var px := _player.global_position.x
 		if px > -6.5 and px < 7.2:
@@ -988,7 +991,6 @@ func _start_free_roam_mode() -> void:
 	if _water_material != null:
 		_water_material.albedo_color = _water_target_color
 
-	_spawn_wonder_course_toys()
 	_spawn_granddad_mort(_markers.get("mort_porch_pos", Vector3(-18.6, 0.2, -1.45)))
 	if is_instance_valid(_mort_node):
 		_mort_node.set("wander_radius", 1.6)
@@ -1028,6 +1030,7 @@ func _spawn_free_roam_collectibles() -> void:
 
 func _on_free_roam_collectible_picked(_loc: String, ctype: String, _idx: int) -> void:
 	_free_roam_remaining = maxi(0, _free_roam_remaining - 1)
+	_set_player_carried_item("flower" if ctype == "nature" else "generic", 2.8)
 	var lines_map: Dictionary = _dialogues.get("episode_4", {}).get("collectible_lines", {})
 	if lines_map.has(ctype):
 		_play_dialogue_sequence([lines_map[ctype]])

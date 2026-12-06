@@ -10,9 +10,6 @@ const INTERACTABLE_SCRIPT := preload("res://scripts/core/interactable.gd")
 const CHARACTER_VISUAL_SCRIPT := preload("res://scripts/core/character_visual.gd")
 const BACKDROP_SCRIPT := preload("res://scripts/core/backdrop_diorama.gd")
 const FAMILY_NPC_SCRIPT := preload("res://scripts/core/family_npc.gd")
-const WONDER_BLOCK_SCRIPT := preload("res://scripts/core/wonder_block.gd")
-const WONDER_STAR_SCRIPT := preload("res://scripts/core/wonder_star.gd")
-const SPRING_PAD_SCRIPT := preload("res://scripts/core/spring_pad_3d.gd")
 
 var _dialogues: Dictionary = {}
 var _player: CharacterBody3D
@@ -27,6 +24,8 @@ var _remaining_collectibles: int = 0
 var _wave_sparkles: CPUParticles3D
 var _bandit_vis: Node3D
 var _chilli_vis: Node3D
+var _sibling_npc: Node3D
+var _carry_clear_timer: float = -1.0
 
 var _dialogue_queue: Array = []
 var _dialogue_timer: float = 0.0
@@ -36,6 +35,8 @@ func _ready() -> void:
 	# Clear any pending navigation params cleanly
 	SceneRouter.pending_location_params.clear()
 	SceneRouter.pending_title_card.clear()
+	if GameState.has_signal("active_character_changed") and not GameState.active_character_changed.is_connected(_on_active_character_changed):
+		GameState.active_character_changed.connect(_on_active_character_changed)
 
 	_load_dialogues()
 	_ensure_scene_nodes()
@@ -44,7 +45,6 @@ func _ready() -> void:
 	BACKDROP_SCRIPT.attach(self, "res://assets/art/bg_beach.png", "beach", -6.4)
 	_build_beach_diorama()
 	_configure_player_and_camera()
-	_spawn_beach_wonder_toys()
 	_spawn_beach_npcs_and_castle_trigger()
 	_spawn_beach_collectibles()
 	_update_beach_objective()
@@ -58,6 +58,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_tick_dialogue_queue(delta)
 	_tick_beach_animations(delta)
+	if _carry_clear_timer > 0.0:
+		_carry_clear_timer -= delta
+		if _carry_clear_timer <= 0.0 and is_instance_valid(_player) and _player.has_method("set_carried_item"):
+			_player.call("set_carried_item", "")
 
 
 func _load_dialogues() -> void:
@@ -141,36 +145,34 @@ func _build_beach_diorama() -> void:
 	_wave_layers.clear()
 	_palm_crowns.clear()
 
-	# Main golden sand shore (x = -24 .. 24, z = -3.8 .. 4.4)
-	var shore := _add_box(_world_root, "SandShore", Vector3(0.0, -0.25, 0.4), Vector3(50.0, 0.5, 8.4), Color(0.95, 0.81, 0.54), true)
+	# Main golden sand shore extending seamlessly from z = -4.2 all the way to z = +13.5 (no empty bottom edge!)
+	var shore := _add_box(_world_root, "SandShore", Vector3(0.0, -0.25, 4.65), Vector3(68.0, 0.5, 17.7), Color(0.95, 0.81, 0.54), true)
 	shore.material_override = BACKDROP_SCRIPT.make_textured_floor_material("sand")
-	var sand_apron := _add_box(_world_root, "SandFrontApron", Vector3(0.0, -0.82, 4.4), Vector3(54.0, 1.15, 0.5), Color(0.86, 0.72, 0.48), false)
-	sand_apron.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.86, 0.72, 0.48), "soft")
 	# Wet darker sand strip along shoreline
-	var wet_sand := _add_box(_world_root, "WetSandStrip", Vector3(0.0, -0.22, -3.55), Vector3(50.0, 0.44, 1.3), Color(0.82, 0.66, 0.40), false)
+	var wet_sand := _add_box(_world_root, "WetSandStrip", Vector3(0.0, -0.22, -3.55), Vector3(68.0, 0.44, 1.3), Color(0.82, 0.66, 0.40), false)
 	var wet_mat := BACKDROP_SCRIPT.make_textured_floor_material("sand")
 	wet_mat.albedo_color = Color(0.84, 0.78, 0.70)
 	wet_sand.material_override = wet_mat
 
-	# Gentle sunset sand dune on the right side (on z=0 Mario lane!)
+	# Gentle sunset sand dune on the right side
 	var dune := _add_cylinder(_world_root, "SandDune", Vector3(17.5, 0.32, 0.0), 4.2, 0.75, Color(0.96, 0.84, 0.58), true)
 	dune.material_override = BACKDROP_SCRIPT.make_textured_floor_material("sand")
 
-	# Wooden boardwalk entrance on the left (x = -22 .. -15, z=0)
+	# Wooden boardwalk entrance on the left (x = -22 .. -15)
 	var boardwalk := _add_box(_world_root, "BoardwalkDeck", Vector3(-18.5, 0.06, 0.0), Vector3(6.8, 0.16, 3.2), Color(0.72, 0.52, 0.34), true)
 	boardwalk.material_override = BACKDROP_SCRIPT.make_textured_floor_material("wood")
 	for p_i in 6:
 		_add_box(_world_root, "BoardwalkPost_%d" % p_i, Vector3(-21.2 + float(p_i) * 1.1, 0.38, -1.6), Vector3(0.14, 0.65, 0.14), Color(0.58, 0.40, 0.24), false)
 
 	# Animated Ocean Waves along the back (z = -3.8 .. -6.2 in front of bg_beach backdrop)
-	var deep_ocean := _add_box(_world_root, "DeepOcean", Vector3(0.0, -0.42, -5.05), Vector3(68.0, 0.3, 2.7), Color(0.14, 0.48, 0.74), false)
+	var deep_ocean := _add_box(_world_root, "DeepOcean", Vector3(0.0, -0.42, -5.05), Vector3(78.0, 0.3, 2.7), Color(0.14, 0.48, 0.74), false)
 	deep_ocean.material_override = BACKDROP_SCRIPT.make_textured_floor_material("water")
 
 	for w_i in 3:
 		var wave := MeshInstance3D.new()
 		wave.name = "OceanWave_%d" % w_i
 		var wbox := BoxMesh.new()
-		wbox.size = Vector3(64.0, 0.14, 1.1)
+		wbox.size = Vector3(74.0, 0.14, 1.1)
 		wave.mesh = wbox
 		var wmat := BACKDROP_SCRIPT.make_textured_floor_material("water")
 		wmat.albedo_color = Color(0.78 + float(w_i) * 0.06, 0.92 + float(w_i) * 0.02, 1.0, 0.82)
@@ -206,7 +208,7 @@ func _build_beach_diorama() -> void:
 	_foam_strip = MeshInstance3D.new()
 	_foam_strip.name = "SeaFoamStrip"
 	var fbox := BoxMesh.new()
-	fbox.size = Vector3(54.0, 0.06, 0.55)
+	fbox.size = Vector3(68.0, 0.06, 0.55)
 	_foam_strip.mesh = fbox
 	var fmat := StandardMaterial3D.new()
 	fmat.albedo_color = Color(0.99, 0.98, 0.96, 0.85)
@@ -231,12 +233,32 @@ func _build_beach_diorama() -> void:
 	# Cozy beach umbrella, picnic blanket, and surfboard in background
 	_build_beach_camp(Vector3(-8.5, 0.0, -1.9))
 
+	# Cozy non-colliding foreground framing props (z = +3.4 .. +6.0)
+	var fg := Node3D.new()
+	fg.name = "BeachForegroundProps"
+	_world_root.add_child(fg)
+	for s in [
+		{"kind": "grass_tuft", "pos": Vector3(-21.0, 0.0, 3.7)},
+		{"kind": "beach_shell", "pos": Vector3(-16.8, 0.0, 4.3)},
+		{"kind": "floor_cushion", "pos": Vector3(-12.5, 0.0, 3.8)},
+		{"kind": "pebbles", "pos": Vector3(-8.2, 0.0, 4.9)},
+		{"kind": "beach_shell", "pos": Vector3(-4.0, 0.0, 3.6)},
+		{"kind": "picnic_basket", "pos": Vector3(-0.6, 0.0, 4.4)},
+		{"kind": "beach_shell", "pos": Vector3(3.4, 0.0, 3.9)},
+		{"kind": "grass_tuft", "pos": Vector3(7.5, 0.0, 4.8)},
+		{"kind": "pebbles", "pos": Vector3(11.4, 0.0, 3.7)},
+		{"kind": "floor_cushion", "pos": Vector3(15.2, 0.0, 4.4)},
+		{"kind": "beach_shell", "pos": Vector3(19.0, 0.0, 3.8)},
+		{"kind": "grass_tuft", "pos": Vector3(22.5, 0.0, 4.6)},
+	]:
+		BACKDROP_SCRIPT.build_cozy_foreground_prop(fg, str(s["kind"]), s["pos"])
+
 	# Invisible perimeter bounds
 	var bounds := Node3D.new()
 	bounds.name = "StageBounds"
 	_world_root.add_child(bounds)
-	_add_invisible_wall(bounds, "FrontZWall", Vector3(0.0, 3.0, 4.4), Vector3(52.0, 8.0, 0.5))
-	_add_invisible_wall(bounds, "BackZWall", Vector3(0.0, 3.0, -3.95), Vector3(52.0, 8.0, 0.5))
+	_add_invisible_wall(bounds, "FrontZWall", Vector3(0.0, 3.0, 3.1), Vector3(68.0, 8.0, 0.5))
+	_add_invisible_wall(bounds, "BackZWall", Vector3(0.0, 3.0, -3.1), Vector3(68.0, 8.0, 0.5))
 	_add_invisible_wall(bounds, "LeftXWall", Vector3(-24.2, 3.0, 0.0), Vector3(0.5, 8.0, 10.0))
 	_add_invisible_wall(bounds, "RightXWall", Vector3(24.2, 3.0, 0.0), Vector3(0.5, 8.0, 10.0))
 
@@ -329,44 +351,15 @@ func _build_beach_camp(pos: Vector3) -> void:
 
 func _configure_player_and_camera() -> void:
 	_player.global_position = Vector3(-16.5, 0.2, 0.0)
-	_player.set("side_scroll_2d", true)
-	_player.set("bounds_min", Vector3(-23.5, -1.5, -0.5))
-	_player.set("bounds_max", Vector3(23.5, 10.0, 0.5))
+	_player.set("side_scroll_2d", false)
+	_player.set("bounds_min", Vector3(-23.5, -1.5, -2.35))
+	_player.set("bounds_max", Vector3(23.5, 10.0, 2.55))
 
 	_camera.set("target_path", _camera.get_path_to(_player))
 	if _camera.has_method("set_room_bounds"):
-		_camera.call("set_room_bounds", Vector3(-18.5, 1.8, 8.6), Vector3(18.5, 9.5, 11.2))
+		_camera.call("set_room_bounds", Vector3(-18.5, 2.2, 7.6), Vector3(18.5, 10.5, 12.0))
 	if _camera.has_method("snap_to_target"):
 		_camera.call("snap_to_target")
-
-
-func _spawn_beach_wonder_toys() -> void:
-	for wb_pos in [
-		Vector3(-12.0, 2.9, 0.0),
-		Vector3(2.0, 3.1, 0.0),
-		Vector3(16.5, 3.6, 0.0),
-	]:
-		var wb: StaticBody3D = WONDER_BLOCK_SCRIPT.new()
-		wb.position = wb_pos
-		_dynamic_props.add_child(wb)
-
-	for sp_pos in [Vector3(-6.0, 0.02, 0.0), Vector3(11.0, 0.02, 0.0)]:
-		var pad: Area3D = SPRING_PAD_SCRIPT.new()
-		pad.position = sp_pos
-		pad.set("launch_power", 14.5)
-		pad.set("pad_color", Color(0.98, 0.56, 0.24))
-		_dynamic_props.add_child(pad)
-
-	for star_pos in [
-		Vector3(-14.5, 1.3, 0.0), Vector3(-13.2, 2.1, 0.0),
-		Vector3(-6.0, 1.8, 0.0), Vector3(-6.0, 3.2, 0.0),
-		Vector3(0.8, 1.5, 0.0), Vector3(3.2, 1.5, 0.0),
-		Vector3(11.0, 1.8, 0.0), Vector3(11.0, 3.2, 0.0),
-		Vector3(15.2, 1.9, 0.0), Vector3(17.8, 2.1, 0.0),
-	]:
-		var st: Area3D = WONDER_STAR_SCRIPT.new()
-		st.position = star_pos
-		_dynamic_props.add_child(st)
 
 
 func _spawn_beach_npcs_and_castle_trigger() -> void:
@@ -410,10 +403,11 @@ func _spawn_beach_npcs_and_castle_trigger() -> void:
 	sib.set("display_name_en", "Bingo" if sib_id == "bingo" else "Bluey")
 	sib.set("wander_radius", 1.2)
 	var s_lines: Array[Dictionary] = [
-		{"speaker": sib.get("display_name_pt"), "pt": "Vamos saltar pelas ondas douradas da praia!", "en": "Let's leap along the golden sunset beach!"},
+		{"speaker": sib.get("display_name_pt"), "pt": "Olha quantas conchinhas brilhando na areia dourada!", "en": "Look at all the seashells sparkling in the golden sand!"},
 	]
 	sib.set("dialogue_lines", s_lines)
 	_dynamic_props.add_child(sib)
+	_sibling_npc = sib
 
 	# Sandcastle admire trigger on z=0 (also unlocks sand_castle sticker!)
 	var castle_trigger := INTERACTABLE_SCRIPT.new()
@@ -456,10 +450,10 @@ func _get_beach_hint() -> Dictionary:
 func _spawn_beach_collectibles() -> void:
 	_remaining_collectibles = 0
 	var spots := {
-		"books": [Vector3(-18.5, 0.25, 0.0), Vector3(-2.5, 0.2, 0.0), Vector3(14.5, 0.2, 0.0)],
-		"toys": [Vector3(-11.8, 0.2, 0.0), Vector3(4.2, 0.2, 0.0), Vector3(18.5, 0.8, 0.0)],
-		"nature": [Vector3(-14.2, 0.2, 0.0), Vector3(0.4, 0.2, 0.0), Vector3(11.6, 0.2, 0.0)],
-		"popsicles": [Vector3(-6.0, 2.5, 0.0), Vector3(7.4, 0.2, 0.0), Vector3(21.2, 0.2, 0.0)],
+		"books": [Vector3(-18.5, 0.25, 0.4), Vector3(-2.5, 0.2, 1.1), Vector3(14.5, 0.2, -0.6)],
+		"toys": [Vector3(-11.8, 0.2, -0.8), Vector3(4.2, 0.2, 1.0), Vector3(18.5, 0.8, 0.0)],
+		"nature": [Vector3(-14.2, 0.2, 1.2), Vector3(0.4, 0.2, -0.8), Vector3(11.6, 0.2, 0.8)],
+		"popsicles": [Vector3(-6.0, 0.25, 0.6), Vector3(7.4, 0.2, -0.9), Vector3(21.2, 0.2, 0.5)],
 	}
 
 	for ctype in spots.keys():
@@ -479,11 +473,23 @@ func _spawn_beach_collectibles() -> void:
 
 func _on_beach_collectible_picked(_loc: String, ctype: String, _idx: int) -> void:
 	_remaining_collectibles = maxi(0, _remaining_collectibles - 1)
+	if is_instance_valid(_player) and _player.has_method("set_carried_item"):
+		_player.call("set_carried_item", "flower" if ctype == "nature" else "generic")
+		_carry_clear_timer = 2.8
 	var lines_map: Dictionary = _dialogues.get("beach", {}).get("collectible_lines", {})
 	if lines_map.has(ctype):
 		_play_dialogue_sequence([lines_map[ctype]])
 	SaveSync.sync_with_cloud()
 	_update_beach_objective()
+
+
+func _on_active_character_changed(new_char_id: String) -> void:
+	if not is_instance_valid(_sibling_npc):
+		return
+	var other_id := "bingo" if new_char_id != "bingo" else "bluey"
+	var other_name := "Bingo" if other_id == "bingo" else "Bluey"
+	if _sibling_npc.has_method("set_character_identity"):
+		_sibling_npc.call("set_character_identity", other_id, other_name, other_name)
 
 
 func _update_beach_objective() -> void:

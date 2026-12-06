@@ -4,10 +4,10 @@ extends Node3D
 signal touched_ground
 signal bopped(by_who: String)
 
-@export var bounds_min: Vector3 = Vector3(-5.8, 0.48, 0.0)
-@export var bounds_max: Vector3 = Vector3(5.8, 6.2, 0.0)
-@export var gravity_accel: float = 4.4
-@export var terminal_fall_speed: float = 3.1
+@export var bounds_min: Vector3 = Vector3(-5.8, 0.48, -2.1)
+@export var bounds_max: Vector3 = Vector3(5.8, 5.4, 2.2)
+@export var gravity_accel: float = 4.2
+@export var terminal_fall_speed: float = 2.9
 @export var air_drag: float = 1.1
 @export var bop_cooldown: float = 0.2
 
@@ -231,7 +231,7 @@ func set_streak_difficulty(streak: int) -> void:
 
 
 func reset_balloon(start_pos: Vector3, start_active: bool = false) -> void:
-	global_position = Vector3(start_pos.x, start_pos.y, 0.0)
+	global_position = Vector3(start_pos.x, start_pos.y, clampf(start_pos.z, bounds_min.z, bounds_max.z))
 	_hover_base_y = start_pos.y
 	velocity = Vector3.ZERO
 	active = start_active
@@ -258,21 +258,20 @@ func bop(impulse_dir: Vector3, power: float = 6.2, by_who: String = "player") ->
 	_bop_timer = bop_cooldown
 	active = true
 
-	var dir := Vector3(impulse_dir.x, impulse_dir.y, 0.0)
+	var dir := impulse_dir
 	if dir.length_squared() < 0.001:
 		dir = Vector3.UP
 	else:
 		dir = dir.normalized()
 
-	# Always guarantee a satisfying upward pop on the pure z = 0.0 Mario lane
-	dir.y = maxf(dir.y, 0.72)
+	# Always guarantee a satisfying floaty upward pop in 2.5D
+	dir.y = maxf(dir.y, 0.74)
 	dir = dir.normalized()
 
-	var horiz_scale := 0.74
-	velocity.x = clampf(dir.x * power * horiz_scale + _rng.randf_range(-0.45, 0.45), -5.6, 5.6)
-	velocity.y = clampf(dir.y * power, 4.8, 8.4)
-	velocity.z = 0.0
-	global_position.z = 0.0
+	var horiz_scale := 0.72
+	velocity.x = clampf(dir.x * power * horiz_scale + _rng.randf_range(-0.42, 0.42), -5.4, 5.4)
+	velocity.z = clampf(dir.z * power * horiz_scale + _rng.randf_range(-0.32, 0.32), -3.8, 3.8)
+	velocity.y = clampf(dir.y * power, 4.7, 8.0)
 
 	_squash_timer = 0.34
 	if _sparkles != null:
@@ -307,45 +306,52 @@ func _physics_process(delta: float) -> void:
 
 	if not active:
 		global_position.y = _hover_base_y + sin(_bob_time * 2.4) * 0.14
-		global_position.z = 0.0
 		if _visual_root != null:
 			_visual_root.rotation.z = sin(_bob_time * 1.6) * 0.06
 		_update_shadow_and_arrow()
 		return
 
-	# Gentle random horizontal breeze drift that scales smoothly above streak 5
+	# Gentle random 2.5D breeze drift that scales smoothly above streak 5
 	_breeze_timer -= delta
 	if _breeze_timer <= 0.0:
 		_breeze_timer = _rng.randf_range(1.6, 2.8)
-		var breeze_strength := 0.25
+		var breeze_strength := 0.22
 		if streak_level > 5:
-			breeze_strength = minf(0.45 + float(streak_level - 5) * 0.18, 2.15)
+			breeze_strength = minf(0.42 + float(streak_level - 5) * 0.16, 1.95)
 		_breeze_target = Vector3(
 			_rng.randf_range(-breeze_strength, breeze_strength),
 			0.0,
-			0.0
+			_rng.randf_range(-breeze_strength * 0.60, breeze_strength * 0.60)
 		)
 
 	_breeze_current = _breeze_current.lerp(_breeze_target, clampf(delta * 1.4, 0.0, 1.0))
 
-	# Soft balloon gravity + terminal fall speed + air drag toward breeze on z = 0 lane
+	# Soft balloon gravity + terminal fall speed + air drag toward breeze
 	velocity.y = maxf(velocity.y - gravity_accel * delta, -terminal_fall_speed)
 	var drag_t := clampf(air_drag * delta, 0.0, 1.0)
 	velocity.x = lerpf(velocity.x, _breeze_current.x, drag_t)
-	velocity.z = 0.0
+	velocity.z = lerpf(velocity.z, _breeze_current.z, drag_t)
 
 	global_position += velocity * delta
-	global_position.z = 0.0
 
-	# Left/right/ceiling boundary bounces
+	# Wall / ceiling / boundary bounces
 	var bounced := false
 	if global_position.x < bounds_min.x:
 		global_position.x = bounds_min.x
-		velocity.x = absf(velocity.x) * 0.82 + 0.65
+		velocity.x = absf(velocity.x) * 0.8 + 0.55
 		bounced = true
 	elif global_position.x > bounds_max.x:
 		global_position.x = bounds_max.x
-		velocity.x = -absf(velocity.x) * 0.82 - 0.65
+		velocity.x = -absf(velocity.x) * 0.8 - 0.55
+		bounced = true
+
+	if global_position.z < bounds_min.z:
+		global_position.z = bounds_min.z
+		velocity.z = absf(velocity.z) * 0.8 + 0.4
+		bounced = true
+	elif global_position.z > bounds_max.z:
+		global_position.z = bounds_max.z
+		velocity.z = -absf(velocity.z) * 0.8 - 0.4
 		bounced = true
 
 	if global_position.y > bounds_max.y:
@@ -378,7 +384,7 @@ func _physics_process(delta: float) -> void:
 func _update_shadow_and_arrow() -> void:
 	if _shadow_mesh != null:
 		var height := maxf(global_position.y - 0.48, 0.0)
-		_shadow_mesh.global_position = Vector3(global_position.x, 0.018, 0.0)
+		_shadow_mesh.global_position = Vector3(global_position.x, 0.018, global_position.z)
 		var scale_factor := clampf(1.15 - height * 0.11, 0.36, 1.15)
 		_shadow_mesh.scale = Vector3(scale_factor, 1.0, scale_factor)
 		if _shadow_mat != null:

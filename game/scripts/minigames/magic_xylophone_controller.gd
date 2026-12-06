@@ -3,18 +3,14 @@ extends Node3D
 const DIALOGUE_JSON_PATH := "res://data/dialogues_ep4.json"
 const HUD_OVERLAY_SCENE_PATH := "res://scenes/ui/hud_overlay.tscn"
 
-const CREEK_BUILDER_SCRIPT := preload("res://scripts/episodes/creek_builder.gd")
 const PLAYER_SCRIPT := preload("res://scripts/core/player_controller.gd")
 const CAMERA_SCRIPT := preload("res://scripts/core/camera_diorama.gd")
 const INTERACTABLE_SCRIPT := preload("res://scripts/core/interactable.gd")
 const CHARACTER_VISUAL_SCRIPT := preload("res://scripts/core/character_visual.gd")
 const BACKDROP_SCRIPT := preload("res://scripts/core/backdrop_diorama.gd")
-const WONDER_BLOCK_SCRIPT := preload("res://scripts/core/wonder_block.gd")
-const WONDER_STAR_SCRIPT := preload("res://scripts/core/wonder_star.gd")
-const SPRING_PAD_SCRIPT := preload("res://scripts/core/spring_pad_3d.gd")
 
-const ARENA_MIN := Vector2(-5.8, -2.8)
-const ARENA_MAX := Vector2(5.8, 2.8)
+const ARENA_MIN := Vector2(-5.8, -2.2)
+const ARENA_MAX := Vector2(5.8, 2.4)
 const ROUND_DURATION := 60.0
 const FREEZE_RADIUS := 6.5
 const FREEZE_DURATION := 8.0
@@ -50,11 +46,10 @@ var _hint_label: Label
 func _ready() -> void:
 	_load_dialogues()
 	_setup_environment_and_camera()
-	BACKDROP_SCRIPT.attach(self, "res://assets/art/bg_heeler_playroom.png", "house", -4.3)
+	BACKDROP_SCRIPT.attach(self, "res://assets/art/bg_backyard.png", "house", -5.8)
 	_build_arena()
 	_spawn_player()
 	_spawn_xylophone()
-	_spawn_arena_wonder_toys()
 	_spawn_family_targets()
 	_mount_shared_hud()
 	_build_minigame_hud()
@@ -63,6 +58,7 @@ func _ready() -> void:
 
 	best_score = int(GameState.minigame_high_scores.get("magic_xylophone", 0))
 	GameState.language_changed.connect(_on_language_changed)
+	GameState.active_character_changed.connect(_on_active_character_changed)
 
 	_refresh_objective()
 	_refresh_hud()
@@ -76,6 +72,12 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if GameState.language_changed.is_connected(_on_language_changed):
 		GameState.language_changed.disconnect(_on_language_changed)
+	if GameState.active_character_changed.is_connected(_on_active_character_changed):
+		GameState.active_character_changed.disconnect(_on_active_character_changed)
+	if has_node("/root/AudioManager"):
+		var am := get_node("/root/AudioManager")
+		if am.has_method("play_music"):
+			am.call("play_music", "stop")
 
 
 func _process(delta: float) -> void:
@@ -168,11 +170,11 @@ func _setup_environment_and_camera() -> void:
 		_camera.set_script(CAMERA_SCRIPT)
 		add_child(_camera)
 	_camera.current = true
-	_camera.position = Vector3(0.0, 3.0, 9.2)
+	_camera.position = Vector3(0.0, 3.8, 9.0)
 	if _camera.has_method("set_room_bounds"):
-		_camera.set("offset", Vector3(0.0, 3.0, 9.2))
-		_camera.set("pitch_degrees", -13.0)
-		_camera.call("set_room_bounds", Vector3(-1.5, 2.4, 7.8), Vector3(1.5, 5.2, 10.2))
+		_camera.set("offset", Vector3(0.0, 3.8, 9.0))
+		_camera.set("pitch_degrees", -16.0)
+		_camera.call("set_room_bounds", Vector3(-1.5, 2.6, 8.2), Vector3(1.5, 5.2, 10.2))
 
 
 func _build_arena() -> void:
@@ -180,30 +182,39 @@ func _build_arena() -> void:
 	arena.name = "Arena"
 	add_child(arena)
 
-	# Warm timber floor + open-stage low timber baseboards (so painted backdrop fills background)
-	var floor_mesh := _add_box(arena, "Floor", Vector3(0.0, -0.25, 0.0), Vector3(15.0, 0.5, 9.0), Color(0.86, 0.70, 0.49), true)
+	# Full-depth honey-oak floor extending z = -4.2 .. +13.0 with wide X wings (zero empty bottom strip!)
+	var floor_mesh := _add_box(arena, "Floor", Vector3(0.0, -0.25, 4.4), Vector3(28.0, 0.5, 17.2), Color(0.86, 0.68, 0.44), true)
 	floor_mesh.material_override = BACKDROP_SCRIPT.make_textured_floor_material("wood")
-	var apron := _add_box(arena, "FloorFrontApron", Vector3(0.0, -0.82, 4.1), Vector3(16.0, 1.15, 0.6), Color(0.68, 0.50, 0.32), false)
-	apron.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.68, 0.50, 0.32), "soft")
-	var back_trim := _add_box(arena, "BackBaseboard", Vector3(0.0, 0.22, -3.7), Vector3(15.0, 0.45, 0.28), Color(0.92, 0.84, 0.68), true)
-	back_trim.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.92, 0.84, 0.68), "soft")
-	var left_trim := _add_box(arena, "LeftBaseboard", Vector3(-6.7, 0.22, 0.0), Vector3(0.28, 0.45, 9.0), Color(0.88, 0.80, 0.64), true)
-	left_trim.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.88, 0.80, 0.64), "soft")
-	var right_trim := _add_box(arena, "RightBaseboard", Vector3(6.7, 0.22, 0.0), Vector3(0.28, 0.45, 9.0), Color(0.88, 0.80, 0.64), true)
-	right_trim.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.88, 0.80, 0.64), "soft")
 
-	# Center star rug
-	var rug := _add_cylinder(arena, "CenterRug", Vector3(0.0, 0.02, 0.0), 2.5, 0.04, Color(0.38, 0.72, 0.92), false)
-	rug.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.38, 0.72, 0.92), "dots")
-	var rug_in := _add_cylinder(arena, "CenterRugInner", Vector3(0.0, 0.03, 0.0), 1.9, 0.04, Color(0.98, 0.88, 0.42), false)
-	rug_in.material_override = BACKDROP_SCRIPT.make_painted_prop_material(Color(0.98, 0.88, 0.42), "soft")
+	# Cohesive Queenslander VJ-paneled Playroom wall (height 5.4) with sunny French windows looking out to backyard
+	BACKDROP_SCRIPT.build_queenslander_wall(
+		arena, "PlayroomWall", 0.0, 24.0, 5.4, 0.0, -3.8,
+		Color(0.98, 0.94, 0.76), [-4.2, 0.0, 4.2], "vj_panel"
+	)
 
-	# Invisible front/back boundaries
+	# Cozy center rug + foreground runner
+	var rug := _add_cylinder(arena, "CenterRug", Vector3(0.0, 0.02, 0.15), 2.55, 0.04, Color(0.38, 0.72, 0.92), false)
+	rug.material_override = BACKDROP_SCRIPT.make_cozy_rug_material("polka")
+	var fg_rug := _add_box(arena, "ForegroundRunner", Vector3(0.0, 0.015, 4.5), Vector3(5.6, 0.03, 2.2), Color(0.98, 0.80, 0.54), false)
+	fg_rug.material_override = BACKDROP_SCRIPT.make_cozy_rug_material("pastel_stripes")
+
+	# Cozy non-colliding foreground props at z = +3.3 .. +6.0
+	for spec in [
+		{"kind": "potted_plant", "pos": Vector3(-5.6, 0.0, 3.6)},
+		{"kind": "floor_cushion", "pos": Vector3(-3.0, 0.0, 4.2)},
+		{"kind": "toy_blocks", "pos": Vector3(-0.6, 0.0, 5.1)},
+		{"kind": "book_stack", "pos": Vector3(2.3, 0.0, 4.5)},
+		{"kind": "floor_cushion", "pos": Vector3(4.5, 0.0, 3.8)},
+		{"kind": "potted_plant", "pos": Vector3(6.0, 0.0, 4.8)},
+	]:
+		BACKDROP_SCRIPT.build_cozy_foreground_prop(arena, str(spec["kind"]), spec["pos"])
+
+	# Invisible perimeter boundaries
 	var bounds := StaticBody3D.new()
 	bounds.name = "Bounds"
 	arena.add_child(bounds)
-	_add_col_box(bounds, Vector3(0.0, 2.0, 3.45), Vector3(15.0, 5.0, 0.5))
-	_add_col_box(bounds, Vector3(0.0, 2.0, -3.45), Vector3(15.0, 5.0, 0.5))
+	_add_col_box(bounds, Vector3(0.0, 2.0, 2.85), Vector3(16.0, 5.0, 0.5))
+	_add_col_box(bounds, Vector3(0.0, 2.0, -2.75), Vector3(16.0, 5.0, 0.5))
 	_add_col_box(bounds, Vector3(-6.4, 2.0, 0.0), Vector3(0.5, 5.0, 9.0))
 	_add_col_box(bounds, Vector3(6.4, 2.0, 0.0), Vector3(0.5, 5.0, 9.0))
 
@@ -215,15 +226,22 @@ func _spawn_player() -> void:
 		_player.name = "Player"
 		_player.set_script(PLAYER_SCRIPT)
 		add_child(_player)
-	_player.position = Vector3(-1.8, 0.15, 0.0)
-	_player.set("side_scroll_2d", true)
-	_player.set("bounds_min", Vector3(ARENA_MIN.x, -1.0, -0.5))
-	_player.set("bounds_max", Vector3(ARENA_MAX.x, 8.0, 0.5))
+	_player.position = Vector3(-1.8, 0.15, 0.35)
+	_player.set("side_scroll_2d", false)
+	_player.set("bounds_min", Vector3(ARENA_MIN.x, -1.0, ARENA_MIN.y))
+	_player.set("bounds_max", Vector3(ARENA_MAX.x, 8.0, ARENA_MAX.y))
+	if _player.has_method("set_carried_item"):
+		_player.call("set_carried_item", "xylophone")
 
 	if is_instance_valid(_camera):
 		_camera.set("target_path", _camera.get_path_to(_player))
 		if _camera.has_method("snap_to_target"):
 			_camera.call("snap_to_target")
+
+
+func _on_active_character_changed(_new_id: String) -> void:
+	if is_instance_valid(_player) and _player.has_method("set_carried_item"):
+		_player.call_deferred("set_carried_item", "xylophone")
 
 
 func _spawn_xylophone() -> void:
@@ -304,35 +322,13 @@ func _spawn_xylophone() -> void:
 	add_child(_burst_particles)
 
 
-func _spawn_arena_wonder_toys() -> void:
-	for wb_pos in [Vector3(-4.0, 3.0, 0.0), Vector3(4.0, 3.0, 0.0)]:
-		var wb: StaticBody3D = WONDER_BLOCK_SCRIPT.new()
-		wb.position = wb_pos
-		add_child(wb)
-
-	for sp_pos in [Vector3(-5.2, 0.02, 0.0), Vector3(5.2, 0.02, 0.0)]:
-		var pad: Area3D = SPRING_PAD_SCRIPT.new()
-		pad.position = sp_pos
-		pad.set("launch_power", 14.5)
-		pad.set("pad_color", Color(0.28, 0.72, 0.94))
-		add_child(pad)
-
-	for star_pos in [
-		Vector3(-5.2, 1.8, 0.0), Vector3(-2.6, 2.5, 0.0),
-		Vector3(2.6, 2.5, 0.0), Vector3(5.2, 1.8, 0.0),
-	]:
-		var st: Area3D = WONDER_STAR_SCRIPT.new()
-		st.position = star_pos
-		add_child(st)
-
-
 func _spawn_family_targets() -> void:
 	_targets.clear()
 	var specs := [
-		{"id": "bandit", "pos": Vector3(-3.6, 0.1, -1.35)},
-		{"id": "chilli", "pos": Vector3(3.6, 0.1, -1.35)},
-		{"id": "bingo", "pos": Vector3(-1.8, 0.1, -1.55)},
-		{"id": "mort", "pos": Vector3(1.8, 0.1, -1.55)},
+		{"id": "bandit", "pos": Vector3(-3.6, 0.1, -1.2)},
+		{"id": "chilli", "pos": Vector3(3.6, 0.1, -1.2)},
+		{"id": "bingo", "pos": Vector3(-2.1, 0.1, 1.35)},
+		{"id": "granddad", "pos": Vector3(2.1, 0.1, 1.35)},
 	]
 
 	for i in specs.size():
@@ -343,35 +339,26 @@ func _spawn_family_targets() -> void:
 		node.position = spec["pos"]
 		add_child(node)
 
-		var visual: Node3D
-		var ice_overlay: MeshInstance3D
-		if cid == "mort":
-			var rig: Dictionary = CREEK_BUILDER_SCRIPT.create_granddad_mort_rig()
-			var rig_root: Node3D = rig["root"]
-			visual = rig["visual"]
-			ice_overlay = rig["ice_overlay"]
-			node.add_child(rig_root)
-		else:
-			visual = CHARACTER_VISUAL_SCRIPT.new()
-			visual.set("character_id", cid)
-			node.add_child(visual)
+		var visual: Node3D = CHARACTER_VISUAL_SCRIPT.new()
+		visual.set("character_id", cid)
+		node.add_child(visual)
 
-			ice_overlay = MeshInstance3D.new()
-			var ice_box := BoxMesh.new()
-			ice_box.size = Vector3(0.95, 1.75, 0.85)
-			ice_overlay.mesh = ice_box
-			ice_overlay.position = Vector3(0.0, 0.88, 0.0)
-			var imat := StandardMaterial3D.new()
-			imat.albedo_color = Color(0.58, 0.88, 1.0, 0.48)
-			imat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			imat.roughness = 0.12
-			ice_overlay.material_override = imat
-			ice_overlay.visible = false
-			node.add_child(ice_overlay)
+		var ice_overlay := MeshInstance3D.new()
+		var ice_box := BoxMesh.new()
+		ice_box.size = Vector3(0.95, 1.75, 0.85)
+		ice_overlay.mesh = ice_box
+		ice_overlay.position = Vector3(0.0, 0.88, 0.0)
+		var imat := StandardMaterial3D.new()
+		imat.albedo_color = Color(0.58, 0.88, 1.0, 0.48)
+		imat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		imat.roughness = 0.12
+		ice_overlay.material_override = imat
+		ice_overlay.visible = false
+		node.add_child(ice_overlay)
 
 		var tail_area := INTERACTABLE_SCRIPT.new()
 		tail_area.name = "TailInteractable_" + cid
-		tail_area.position = Vector3(0.0, 0.45, 1.2)
+		tail_area.position = Vector3(0.0, 0.45, 0.0)
 		tail_area.set("interact_id", "tail_" + cid)
 		tail_area.set("action_kind", "play")
 		tail_area.set("prompt_pt", "Descongelar Rabo!")
@@ -566,10 +553,10 @@ func _tick_targets(delta: float) -> void:
 
 func _pick_wander_point() -> Vector3:
 	for _attempt in 6:
-		var pt := Vector3(randf_range(-4.8, 4.8), 0.1, randf_range(-1.65, -1.05))
-		if absf(pt.x) >= 1.2:
+		var pt := Vector3(randf_range(-4.8, 4.8), 0.1, randf_range(-1.95, 1.75))
+		if absf(pt.x) >= 1.3 or absf(pt.z) >= 1.0:
 			return pt
-	return Vector3(3.2, 0.1, -1.35)
+	return Vector3(3.2, 0.1, -1.2)
 
 
 func _finish_round() -> void:
@@ -635,17 +622,18 @@ func _mount_shared_hud() -> void:
 func _build_minigame_hud() -> void:
 	_hud_layer = CanvasLayer.new()
 	_hud_layer.name = "MagicXylophoneHUD"
-	_hud_layer.layer = 15
+	_hud_layer.layer = 22
 	add_child(_hud_layer)
 
 	var top_bar := HBoxContainer.new()
 	top_bar.anchor_left = 0.5
 	top_bar.anchor_right = 0.5
 	top_bar.anchor_top = 0.0
-	top_bar.offset_left = -240.0
-	top_bar.offset_right = 240.0
+	top_bar.offset_left = -310.0
+	top_bar.offset_right = 175.0
 	top_bar.offset_top = 18.0
-	top_bar.offset_bottom = 78.0
+	top_bar.offset_bottom = 74.0
+	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	top_bar.add_theme_constant_override("separation", 12)
 	_hud_layer.add_child(top_bar)

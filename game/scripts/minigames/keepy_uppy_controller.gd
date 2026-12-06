@@ -3,11 +3,9 @@ extends Node3D
 const BalloonActorScript := preload("res://scripts/minigames/balloon_actor.gd")
 const BackdropDioramaScript := preload("res://scripts/core/backdrop_diorama.gd")
 const FamilyNPCScript := preload("res://scripts/core/family_npc.gd")
-const SpringPad3DScript := preload("res://scripts/core/spring_pad_3d.gd")
-const WonderStarScript := preload("res://scripts/core/wonder_star.gd")
 
-const ARENA_MIN := Vector3(-5.8, 0.48, 0.0)
-const ARENA_MAX := Vector3(5.8, 6.2, 0.0)
+const ARENA_MIN := Vector3(-5.8, 0.48, -2.1)
+const ARENA_MAX := Vector3(5.8, 5.4, 2.2)
 const BACKYARD_STREAK_THRESHOLD := 5
 const RESET_DELAY := 1.55
 
@@ -24,7 +22,6 @@ var _milestone_ten_done: bool = false
 var _balloon: BalloonActorScript
 var _player: Node3D
 var _cheer_npcs: Array[Node3D] = []
-var _bonus_stars: Array[Node3D] = []
 var _camera: Camera3D
 var _env: WorldEnvironment
 var _sun_light: DirectionalLight3D
@@ -46,7 +43,6 @@ func _ready() -> void:
 	_setup_lighting_and_camera()
 	_build_arenas()
 	_build_arena_walls()
-	_build_spring_pads()
 	_spawn_characters()
 	_spawn_balloon()
 	_load_shared_hud()
@@ -105,19 +101,21 @@ func _setup_lighting_and_camera() -> void:
 		_camera = Camera3D.new()
 
 	_camera.name = "DioramaCamera"
-	_camera.fov = 39.0
-	_camera.position = Vector3(0.0, 2.8, 10.2)
+	_camera.fov = 40.0
+	_camera.position = Vector3(0.0, 3.8, 9.0)
 	_camera.current = true
 	if _camera.has_method("set_room_bounds"):
-		_camera.set("offset", Vector3(0.0, 2.8, 10.2))
-		_camera.set("pitch_degrees", -10.5)
-		_camera.call("set_room_bounds", Vector3(-1.4, 2.4, 9.4), Vector3(1.4, 4.4, 10.8))
+		_camera.set("offset", Vector3(0.0, 3.8, 9.0))
+		_camera.set("pitch_degrees", -16.0)
+		_camera.call("set_room_bounds", Vector3(-1.8, 3.2, 8.2), Vector3(1.8, 5.2, 10.0))
 	add_child(_camera)
 	if _camera.has_method("snap_to_target"):
 		_camera.call("snap_to_target")
 
 
 func _build_arenas() -> void:
+	BackdropDioramaScript.attach(self, "res://assets/art/bg_backyard.png", "house", -5.8)
+
 	_playroom_root = Node3D.new()
 	_playroom_root.name = "PlayroomArena"
 	add_child(_playroom_root)
@@ -131,32 +129,24 @@ func _build_arenas() -> void:
 
 
 func _populate_playroom(root: Node3D) -> void:
-	_attach_arena_backdrop(root, "res://assets/art/bg_heeler_playroom.png", "house")
-
-	# Painterly timber playroom floor
-	var floor_mesh := _add_box(root, "Floor", Vector3(14.5, 0.4, 8.5), Vector3(0.0, -0.2, 0.0), Color(0.86, 0.72, 0.52), 0.72)
+	# Full-depth honey-oak Queenslander floor extending z = -4.2 .. +13.0 with wide X wings (zero bottom void!)
+	var floor_mesh := _add_box(root, "Floor", Vector3(28.0, 0.4, 17.2), Vector3(0.0, -0.2, 4.4), Color(0.86, 0.68, 0.44), 0.72)
 	floor_mesh.material_override = BackdropDioramaScript.make_textured_floor_material("wood")
 
-	# Low cozy wainscoting baseboard & subtle side framing pillars (leaves painted backdrop visible!)
-	_add_box(root, "Baseboard", Vector3(14.5, 0.65, 0.28), Vector3(0.0, 0.32, -3.65), Color(0.95, 0.93, 0.84), 0.85)
-	_add_box(root, "LeftTrim", Vector3(0.32, 4.4, 0.45), Vector3(-6.7, 2.2, -3.6), Color(0.94, 0.91, 0.82), 0.85)
-	_add_box(root, "RightTrim", Vector3(0.32, 4.4, 0.45), Vector3(6.7, 2.2, -3.6), Color(0.94, 0.91, 0.82), 0.85)
+	# Cohesive Queenslander VJ-paneled Playroom wall (height 5.4) with sunny French windows looking out to backyard
+	BackdropDioramaScript.build_queenslander_wall(
+		root, "PlayroomWall", 0.0, 24.0, 5.4, 0.0, -3.8,
+		Color(0.98, 0.94, 0.76), [-4.2, 0.2, 4.4], "vj_panel"
+	)
 
-	# Signature circular Watermelon Rug in center of playroom
-	_add_cylinder(root, "RugRind", 2.35, 0.03, Vector3(0.0, 0.015, 0.25), Color(0.24, 0.67, 0.34), 0.9)
-	_add_cylinder(root, "RugCream", 2.08, 0.035, Vector3(0.0, 0.018, 0.25), Color(0.96, 0.95, 0.86), 0.9)
-	_add_cylinder(root, "RugPink", 1.88, 0.04, Vector3(0.0, 0.022, 0.25), Color(0.96, 0.45, 0.54), 0.9)
-	var seed_offsets := [
-		Vector3(-0.75, 0.045, -0.3),
-		Vector3(0.75, 0.045, -0.35),
-		Vector3(-0.4, 0.045, 0.85),
-		Vector3(0.55, 0.045, 0.78),
-		Vector3(0.0, 0.045, -0.75),
-	]
-	for i in seed_offsets.size():
-		_add_cylinder(root, "Seed_%d" % i, 0.08, 0.012, seed_offsets[i] + Vector3(0.0, 0.0, 0.25), Color(0.18, 0.18, 0.22), 0.7)
+	# Iconic Watermelon Circular Rug in center of playroom + pastel foreground runner
+	var melon_mat := BackdropDioramaScript.make_cozy_rug_material("watermelon")
+	var rug := _add_cylinder(root, "WatermelonRug", 2.45, 0.036, Vector3(0.0, 0.018, 0.35), Color(0.96, 0.45, 0.54), 0.9)
+	rug.material_override = melon_mat
+	var fg_rug := _add_box(root, "ForegroundRunner", Vector3(5.6, 0.028, 2.2), Vector3(0.0, 0.014, 4.5), Color(0.98, 0.80, 0.54), 0.9)
+	fg_rug.material_override = BackdropDioramaScript.make_cozy_rug_material("pastel_stripes")
 
-	# Cozy blue play-tent in back-left
+	# Cozy blue striped teepee tent in back-left
 	var tent_mat := BackdropDioramaScript.make_painted_prop_material(Color(0.26, 0.56, 0.88), "stripes")
 	var tent_mesh := CylinderMesh.new()
 	tent_mesh.top_radius = 0.05
@@ -167,21 +157,30 @@ func _populate_playroom(root: Node3D) -> void:
 	tent.name = "BlueTent"
 	tent.mesh = tent_mesh
 	tent.material_override = tent_mat
-	tent.position = Vector3(-4.5, 1.05, -2.0)
+	tent.position = Vector3(-4.8, 1.05, -2.55)
 	root.add_child(tent)
 
 	# Low wooden toy shelf + colorful blocks in back-right
-	_add_box(root, "ToyShelf", Vector3(2.4, 1.05, 0.75), Vector3(4.2, 0.52, -2.85), Color(0.84, 0.64, 0.40), 0.75)
-	_add_box(root, "BlockRed", Vector3(0.35, 0.35, 0.35), Vector3(3.6, 1.22, -2.85), Color(0.92, 0.28, 0.28), 0.55)
-	_add_box(root, "BlockYellow", Vector3(0.35, 0.35, 0.35), Vector3(4.1, 1.22, -2.85), Color(0.98, 0.82, 0.20), 0.55)
-	_add_box(root, "BlockBlue", Vector3(0.35, 0.35, 0.35), Vector3(4.6, 1.22, -2.85), Color(0.26, 0.62, 0.94), 0.55)
+	_add_box(root, "ToyShelf", Vector3(2.4, 1.05, 0.75), Vector3(4.5, 0.52, -3.05), Color(0.84, 0.64, 0.40), 0.75)
+	_add_box(root, "BlockRed", Vector3(0.35, 0.35, 0.35), Vector3(3.9, 1.22, -3.05), Color(0.92, 0.28, 0.28), 0.55)
+	_add_box(root, "BlockYellow", Vector3(0.35, 0.35, 0.35), Vector3(4.4, 1.22, -3.05), Color(0.98, 0.82, 0.20), 0.55)
+	_add_box(root, "BlockBlue", Vector3(0.35, 0.35, 0.35), Vector3(4.9, 1.22, -3.05), Color(0.26, 0.62, 0.94), 0.55)
+
+	# Cozy non-colliding foreground props filling z = +3.3 .. +6.0
+	for spec in [
+		{"kind": "potted_plant", "pos": Vector3(-5.8, 0.0, 3.6)},
+		{"kind": "floor_cushion", "pos": Vector3(-3.2, 0.0, 4.2)},
+		{"kind": "toy_blocks", "pos": Vector3(-0.8, 0.0, 5.2)},
+		{"kind": "book_stack", "pos": Vector3(2.1, 0.0, 4.6)},
+		{"kind": "floor_cushion", "pos": Vector3(4.4, 0.0, 3.8)},
+		{"kind": "potted_plant", "pos": Vector3(6.2, 0.0, 4.8)},
+	]:
+		BackdropDioramaScript.build_cozy_foreground_prop(root, str(spec["kind"]), spec["pos"])
 
 
 func _populate_backyard(root: Node3D) -> void:
-	_attach_arena_backdrop(root, "res://assets/art/bg_backyard.png", "backyard")
-
-	# Lush painterly grass lawn
-	var lawn := _add_box(root, "GrassLawn", Vector3(16.5, 0.4, 10.5), Vector3(0.0, -0.2, 0.0), Color(0.36, 0.74, 0.34), 0.92)
+	# Full-depth lush meadow lawn extending z = -4.2 .. +13.0 with wide X wings
+	var lawn := _add_box(root, "GrassLawn", Vector3(30.0, 0.4, 17.2), Vector3(0.0, -0.2, 4.4), Color(0.36, 0.74, 0.34), 0.92)
 	lawn.material_override = BackdropDioramaScript.make_textured_floor_material("grass")
 
 	# Warm timber veranda deck & steps on back-left
@@ -190,44 +189,44 @@ func _populate_backyard(root: Node3D) -> void:
 	var step := _add_box(root, "VerandaStep", Vector3(2.4, 0.22, 0.65), Vector3(-3.6, 0.11, -2.1), Color(0.78, 0.56, 0.36), 0.78)
 	step.material_override = BackdropDioramaScript.make_textured_floor_material("wood")
 
-	# Low backyard picket fence along back so painted backyard backdrop shines
-	for i in range(-6, 7):
+	# Low backyard picket fence along back
+	for i in range(-8, 9):
 		_add_box(root, "FencePost_%d" % i, Vector3(0.20, 0.82, 0.12), Vector3(float(i) * 1.05, 0.41, -3.75), Color(0.96, 0.95, 0.90), 0.75)
-	_add_box(root, "FenceRail", Vector3(13.6, 0.14, 0.10), Vector3(0.0, 0.58, -3.75), Color(0.94, 0.93, 0.88), 0.75)
+	_add_box(root, "FenceRail", Vector3(17.6, 0.14, 0.10), Vector3(0.0, 0.58, -3.75), Color(0.94, 0.93, 0.88), 0.75)
 
-	# Iconic Poinciana Tree in back-right corner with pink-red blossoms!
-	_add_cylinder(root, "TreeTrunk", 0.34, 2.7, Vector3(5.1, 1.35, -2.5), Color(0.52, 0.34, 0.20), 0.88)
-	_add_sphere(root, "CanopyMain", 1.65, Vector3(5.0, 3.1, -2.5), Color(0.24, 0.62, 0.26), 0.85)
-	_add_sphere(root, "CanopyLeft", 1.15, Vector3(3.9, 2.85, -2.3), Color(0.28, 0.66, 0.28), 0.85)
-	_add_sphere(root, "CanopyRight", 1.1, Vector3(6.0, 2.75, -2.4), Color(0.22, 0.58, 0.25), 0.85)
+	# Iconic Poinciana Tree in back-right corner with pink-red blossoms
+	_add_cylinder(root, "TreeTrunk", 0.34, 2.7, Vector3(5.2, 1.35, -2.65), Color(0.52, 0.34, 0.20), 0.88)
+	_add_sphere(root, "CanopyMain", 1.65, Vector3(5.1, 3.1, -2.65), Color(0.24, 0.62, 0.26), 0.85)
+	_add_sphere(root, "CanopyLeft", 1.15, Vector3(4.0, 2.85, -2.45), Color(0.28, 0.66, 0.28), 0.85)
+	_add_sphere(root, "CanopyRight", 1.1, Vector3(6.1, 2.75, -2.55), Color(0.22, 0.58, 0.25), 0.85)
 
 	var blossom_positions := [
-		Vector3(4.2, 3.5, -1.7),
-		Vector3(4.9, 3.8, -1.6),
-		Vector3(5.7, 3.4, -1.8),
-		Vector3(4.5, 3.2, -1.4),
-		Vector3(5.4, 3.1, -1.5),
+		Vector3(4.3, 3.5, -1.85),
+		Vector3(5.0, 3.8, -1.75),
+		Vector3(5.8, 3.4, -1.95),
+		Vector3(4.6, 3.2, -1.55),
+		Vector3(5.5, 3.1, -1.65),
 	]
 	for i in blossom_positions.size():
 		_add_sphere(root, "Blossom_%d" % i, 0.40, blossom_positions[i], Color(0.95, 0.26, 0.40), 0.6)
 
-	# Cozy sandbox in front-left corner
-	var sb_frame := _add_box(root, "SandboxFrame", Vector3(2.4, 0.24, 1.8), Vector3(-4.4, 0.12, 1.6), Color(0.76, 0.52, 0.30), 0.82)
+	# Cozy sandbox + woven picnic blanket in foreground
+	var sb_frame := _add_box(root, "SandboxFrame", Vector3(2.4, 0.24, 1.8), Vector3(-4.8, 0.12, 2.2), Color(0.76, 0.52, 0.30), 0.82)
 	sb_frame.material_override = BackdropDioramaScript.make_textured_floor_material("wood")
-	var sb_sand := _add_box(root, "SandboxSand", Vector3(2.1, 0.26, 1.5), Vector3(-4.4, 0.13, 1.6), Color(0.95, 0.86, 0.60), 0.95)
+	var sb_sand := _add_box(root, "SandboxSand", Vector3(2.1, 0.26, 1.5), Vector3(-4.8, 0.13, 2.2), Color(0.95, 0.86, 0.60), 0.95)
 	sb_sand.material_override = BackdropDioramaScript.make_textured_floor_material("sand")
 
+	var blanket := _add_box(root, "PicnicBlanket", Vector3(3.4, 0.025, 2.2), Vector3(1.6, 0.015, 4.4), Color(0.95, 0.86, 0.64), 0.92)
+	blanket.material_override = BackdropDioramaScript.make_cozy_rug_material("chevron")
 
-func _attach_arena_backdrop(root: Node3D, bg_path: String, theme: String) -> void:
-	var diorama: Node3D = BackdropDioramaScript.attach(root, bg_path, theme, -4.3)
-	if diorama == null:
-		return
-	var dup_env := diorama.get_node_or_null("DioramaWorldEnvironment")
-	if dup_env != null:
-		dup_env.queue_free()
-	var dup_sun := diorama.get_node_or_null("DioramaSunLight")
-	if dup_sun != null:
-		dup_sun.queue_free()
+	for spec in [
+		{"kind": "wildflowers", "pos": Vector3(-6.0, 0.0, 4.2)},
+		{"kind": "grass_tuft", "pos": Vector3(-2.6, 0.0, 4.9)},
+		{"kind": "picnic_basket", "pos": Vector3(1.8, 0.0, 4.6)},
+		{"kind": "pebbles", "pos": Vector3(4.2, 0.0, 4.1)},
+		{"kind": "wildflowers", "pos": Vector3(5.9, 0.0, 5.1)},
+	]:
+		BackdropDioramaScript.build_cozy_foreground_prop(root, str(spec["kind"]), spec["pos"])
 
 
 func _build_arena_walls() -> void:
@@ -235,23 +234,13 @@ func _build_arena_walls() -> void:
 	static_body.name = "ArenaCollider"
 	add_child(static_body)
 
-	# Solid ground plane
-	_add_collision_box(static_body, Vector3(18.0, 1.0, 12.0), Vector3(0.0, -0.5, 0.0))
-	# Perimeter walls keeping players inside the camera diorama
-	_add_collision_box(static_body, Vector3(18.0, 5.0, 0.6), Vector3(0.0, 2.5, -3.55))
-	_add_collision_box(static_body, Vector3(18.0, 5.0, 0.6), Vector3(0.0, 2.5, 3.55))
+	# Solid ground plane extending under full stage
+	_add_collision_box(static_body, Vector3(30.0, 1.0, 18.0), Vector3(0.0, -0.5, 4.0))
+	# Perimeter walls keeping players inside the cozy 2.5D room
+	_add_collision_box(static_body, Vector3(20.0, 5.0, 0.6), Vector3(0.0, 2.5, -2.75))
+	_add_collision_box(static_body, Vector3(20.0, 5.0, 0.6), Vector3(0.0, 2.5, 2.85))
 	_add_collision_box(static_body, Vector3(0.6, 5.0, 12.0), Vector3(-6.45, 2.5, 0.0))
 	_add_collision_box(static_body, Vector3(0.6, 5.0, 12.0), Vector3(6.45, 2.5, 0.0))
-
-
-func _build_spring_pads() -> void:
-	for x_pos in [-4.75, 4.75]:
-		var pad := SpringPad3DScript.new()
-		pad.name = "SpringPad_%s" % ("Left" if x_pos < 0.0 else "Right")
-		pad.position = Vector3(x_pos, 0.0, 0.0)
-		pad.launch_power = 15.2
-		pad.pad_color = Color(0.96, 0.30, 0.28) if x_pos < 0.0 else Color(0.24, 0.66, 0.94)
-		add_child(pad)
 
 
 func _spawn_characters() -> void:
@@ -269,11 +258,11 @@ func _spawn_characters() -> void:
 		_player = CharacterBody3D.new()
 
 	_player.name = "Player"
-	_player.position = Vector3(-1.2, 0.1, 0.0)
+	_player.position = Vector3(-1.2, 0.1, 0.4)
 	_player.set("character_id", active_id)
-	_player.set("side_scroll_2d", true)
-	_player.set("bounds_min", Vector3(-6.0, -1.0, 0.0))
-	_player.set("bounds_max", Vector3(6.0, 14.0, 0.0))
+	_player.set("side_scroll_2d", false)
+	_player.set("bounds_min", Vector3(-6.1, -1.0, -2.2))
+	_player.set("bounds_max", Vector3(6.1, 12.0, 2.4))
 	add_child(_player)
 
 	if _camera != null and _camera.has_method("snap_to_target"):
@@ -331,7 +320,7 @@ func _rebuild_cheering_family(active_id: String) -> void:
 		npc.character_id = cid
 		npc.display_name_pt = String(meta["pt"])
 		npc.display_name_en = String(meta["en"])
-		var pos := Vector3(slots[slot_idx], 0.05, -1.55)
+		var pos := Vector3(slots[slot_idx], 0.05, -2.15)
 		npc.position = pos
 		npc.home_position = pos
 		npc.wander_radius = 0.45
@@ -350,7 +339,7 @@ func _spawn_balloon() -> void:
 	_balloon.name = "RedBalloon"
 	add_child(_balloon)
 	_balloon.set_arena_bounds(ARENA_MIN, ARENA_MAX)
-	_balloon.reset_balloon(Vector3(0.0, 2.2, 0.0), false)
+	_balloon.reset_balloon(Vector3(0.0, 2.15, 0.25), false)
 
 
 func _load_shared_hud() -> void:
@@ -496,7 +485,7 @@ func _check_player_bop() -> void:
 
 	var p_pos := _player.global_position
 	var b_pos := _balloon.global_position
-	var horiz_dist := absf(b_pos.x - p_pos.x)
+	var horiz_dist := Vector2(b_pos.x - p_pos.x, b_pos.z - p_pos.z).length()
 	var vert_diff := b_pos.y - p_pos.y
 
 	var body_overlap := false
@@ -510,16 +499,17 @@ func _check_player_bop() -> void:
 		player_airborne = player_airborne or (_player as CharacterBody3D).velocity.y > 0.25
 
 	var interact_pressed := Input.is_action_just_pressed("interact")
-	var close_jump_hit := (body_overlap or (horiz_dist < 1.18 and vert_diff > -0.15 and vert_diff < 1.75)) and player_airborne
-	var close_interact_hit := interact_pressed and horiz_dist < 2.05 and vert_diff > -0.25 and vert_diff < 2.65
-	var first_serve_bump := (not _balloon.active) and horiz_dist < 1.18 and vert_diff < 2.35 and (player_airborne or interact_pressed)
+	var close_jump_hit := (body_overlap or (horiz_dist < 1.25 and vert_diff > -0.15 and vert_diff < 1.80)) and player_airborne
+	var close_interact_hit := interact_pressed and horiz_dist < 2.15 and vert_diff > -0.25 and vert_diff < 2.65
+	var first_serve_bump := (not _balloon.active) and horiz_dist < 1.25 and vert_diff < 2.35 and (player_airborne or interact_pressed)
 
 	if close_jump_hit or close_interact_hit or first_serve_bump:
-		var dir := Vector3(b_pos.x - p_pos.x, 1.38, 0.0)
+		var dir := Vector3(b_pos.x - p_pos.x, 1.38, b_pos.z - p_pos.z)
 		if _player is CharacterBody3D:
 			var p_vel := (_player as CharacterBody3D).velocity
 			dir.x += p_vel.x * 0.18
-		var power := 6.4 if close_interact_hit else 6.15
+			dir.z += p_vel.z * 0.18
+		var power := 6.35 if close_interact_hit else 6.10
 		_balloon.bop(dir, power, "player")
 
 
@@ -537,9 +527,6 @@ func _on_balloon_bopped(_by_who: String) -> void:
 
 	if streak % 3 == 0:
 		_cheer_family("heart")
-
-	if streak == 3 or streak == 5 or streak == 8 or (streak >= 10 and streak % 5 == 0):
-		_spawn_bonus_star(streak)
 
 	if streak == BACKYARD_STREAK_THRESHOLD:
 		if not _milestone_backyard_done:
@@ -574,26 +561,6 @@ func _cheer_family(emote_name: String) -> void:
 		var vis := npc.get_node_or_null("CharacterVisual")
 		if vis != null and vis.has_method("trigger_happy_hop"):
 			vis.call("trigger_happy_hop", emote_name)
-
-
-func _spawn_bonus_star(combo: int) -> void:
-	var alive: Array[Node3D] = []
-	for s in _bonus_stars:
-		if is_instance_valid(s):
-			alive.append(s)
-	_bonus_stars = alive
-	if _bonus_stars.size() >= 3:
-		return
-
-	var x_choices := [-2.8, 0.0, 2.8]
-	var x_pos: float = x_choices[combo % x_choices.size()]
-	var y_pos := 1.95 if (combo % 2 == 0) else 2.45
-	var star := WonderStarScript.new()
-	star.name = "BonusStar_%d" % combo
-	star.position = Vector3(x_pos, y_pos, 0.0)
-	star.value = 1
-	add_child(star)
-	_bonus_stars.append(star)
 
 
 func _on_balloon_touched_ground() -> void:
@@ -645,7 +612,7 @@ func _reset_round() -> void:
 	if not manual_arena_locked and current_arena != "playroom":
 		_set_arena("playroom", false)
 	if _balloon != null:
-		_balloon.reset_balloon(Vector3(0.0, 2.2, 0.0), false)
+		_balloon.reset_balloon(Vector3(0.0, 2.15, 0.25), false)
 	_refresh_hud_texts()
 
 
@@ -732,8 +699,8 @@ func _refresh_hud_texts() -> void:
 	if _hint_label != null:
 		if streak == 0 and not _round_ending:
 			_hint_label.text = GameState.tr_text(
-				"Pule (ou gire no ar!) perto do balão para não deixar cair!",
-				"Jump (or twirl in mid-air!) near the balloon to keep it up!"
+				"Pule ou aperte Interagir (E) perto do balão para mantê-lo no ar!",
+				"Jump or press Interact (E) near the balloon to keep it up!"
 			)
 		else:
 			_hint_label.text = ""
