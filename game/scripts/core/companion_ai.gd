@@ -3,16 +3,20 @@ extends CharacterBody3D
 
 @export var character_id: String = "bingo"
 @export var target_player_path: NodePath
-@export var follow_distance: float = 1.9
-@export var move_speed: float = 6.4
-@export var gravity: float = 22.0
-@export var assist_radius: float = 5.0
+@export var follow_distance: float = 2.6
+@export var move_speed: float = 4.2
+@export var gravity: float = 24.0
+@export var assist_radius: float = 5.5
 
 var _visual: CharacterVisual
 var _interactable: Interactable
 var _base_character_id: String = "bingo"
 var _facing_right: bool = true
 var _connected_player: Node = null
+var _rng := RandomNumberGenerator.new()
+var _wander_goal: Vector3 = Vector3.ZERO
+var _pause_timer: float = 0.0
+var _retarget_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -21,6 +25,9 @@ func _ready() -> void:
 	collision_mask = 1
 	floor_snap_length = 0.25
 	_base_character_id = character_id
+	_rng.seed = 9001 + character_id.hash()
+	_wander_goal = global_position
+	_pause_timer = _rng.randf_range(1.2, 2.5)
 	_ensure_collider()
 	_ensure_visual()
 	_ensure_interactable()
@@ -39,8 +46,8 @@ func _physics_process(delta: float) -> void:
 
 	var player := _get_target_player()
 	if player == null:
-		velocity.x = move_toward(velocity.x, 0.0, 24.0 * delta)
-		velocity.z = move_toward(velocity.z, 0.0, 24.0 * delta)
+		velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
 		move_and_slide()
 		return
 
@@ -49,40 +56,65 @@ func _physics_process(delta: float) -> void:
 		if player.has_signal("interacted_with") and not player.interacted_with.is_connected(_on_player_interacted):
 			player.interacted_with.connect(_on_player_interacted)
 
-	var goal := _compute_goal_position(player)
+	var assist_pushable := _find_assist_pushable(player)
+	var is_pushing_now := false
+	var goal := global_position
+	var desired_speed := 3.2
+
+	if assist_pushable != null:
+		var pdir := Vector3.RIGHT
+		if "current_push_dir" in player and player.current_push_dir.length_squared() > 0.01:
+			pdir = player.current_push_dir
+		goal = assist_pushable.get_assist_position(pdir)
+		desired_speed = 4.6
+		if Vector2(goal.x - global_position.x, goal.z - global_position.z).length() < 0.75:
+			is_pushing_now = true
+			_facing_right = assist_pushable.global_position.x >= global_position.x
+	else:
+		var h_dist := Vector2(player.global_position.x - global_position.x, player.global_position.z - global_position.z).length()
+		if h_dist > 8.0:
+			# Calmly catch up to the player's room without synced jumping
+			goal = Vector3(player.global_position.x - follow_distance, global_position.y, clampf(player.global_position.z + 0.5, -2.0, 2.0))
+			_wander_goal = goal
+			desired_speed = move_speed
+			if h_dist > 18.0:
+				global_position = Vector3(player.global_position.x - follow_distance, player.global_position.y + 0.15, clampf(player.global_position.z, -2.0, 2.0))
+				velocity = Vector3.ZERO
+		else:
+			# Curious independent room exploration
+			if _pause_timer > 0.0:
+				_pause_timer -= delta
+				goal = global_position
+				if _pause_timer <= 0.0:
+					_wander_goal = _pick_explore_point(player.global_position)
+					_retarget_timer = _rng.randf_range(3.0, 5.2)
+			else:
+				_retarget_timer -= delta
+				goal = _wander_goal
+				desired_speed = 2.8
+				var d := Vector2(goal.x - global_position.x, goal.z - global_position.z).length()
+				if d < 0.45 or _retarget_timer <= 0.0:
+					_pause_timer = _rng.randf_range(1.8, 3.8)
+
 	var diff := Vector3(goal.x - global_position.x, 0.0, goal.z - global_position.z)
 	var dist := diff.length()
-
 	if dist > 0.35:
 		var dir := diff / dist
-		var speed_scale := clampf(dist / 1.35, 0.35, 1.05)
-		velocity.x = move_toward(velocity.x, dir.x * move_speed * speed_scale, 36.0 * delta)
-		velocity.z = move_toward(velocity.z, dir.z * move_speed * speed_scale, 36.0 * delta)
+		var speed_scale := clampf(dist / 1.1, 0.50, 1.0)
+		velocity.x = move_toward(velocity.x, dir.x * desired_speed * speed_scale, 22.0 * delta)
+		velocity.z = move_toward(velocity.z, dir.z * desired_speed * speed_scale, 22.0 * delta)
 		if absf(dir.x) > 0.05:
 			_facing_right = dir.x >= 0.0
 	else:
-		velocity.x = move_toward(velocity.x, 0.0, 32.0 * delta)
-		velocity.z = move_toward(velocity.z, 0.0, 32.0 * delta)
-		var dx := player.global_position.x - global_position.x
-		if absf(dx) > 0.18:
-			_facing_right = dx >= 0.0
-
-	# Hop up playfully if player climbed to a higher platform
-	if is_on_floor() and player.global_position.y - global_position.y > 0.65 and dist < 4.5:
-		velocity.y = 8.4
-		if _visual != null:
-			_visual.trigger_jump_squash()
-
-	# Snap gently if separated across rooms/floors
-	if global_position.distance_to(player.global_position) > 14.0:
-		global_position = player.global_position + Vector3(-follow_distance, 0.2, 0.0)
-		velocity = Vector3.ZERO
+		velocity.x = move_toward(velocity.x, 0.0, 24.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 24.0 * delta)
 
 	move_and_slide()
 
 	if _visual != null:
+		_visual.set_pushing(is_pushing_now)
 		var flat_spd := Vector2(velocity.x, velocity.z).length()
-		_visual.update_motion(clampf(flat_spd / maxf(move_speed, 0.1), 0.0, 1.0), _facing_right, is_on_floor(), delta)
+		_visual.update_motion(clampf(flat_spd / maxf(desired_speed, 0.1), 0.0, 1.2), _facing_right, is_on_floor(), delta)
 
 
 func is_assisting_push(pushable: PushableObject) -> bool:
@@ -91,9 +123,29 @@ func is_assisting_push(pushable: PushableObject) -> bool:
 	return global_position.distance_to(pushable.global_position) <= 3.0
 
 
+func _pick_explore_point(anchor: Vector3) -> Vector3:
+	var ang := _rng.randf_range(0.0, TAU)
+	var rad := _rng.randf_range(2.2, 4.8)
+	return Vector3(anchor.x + cos(ang) * rad, anchor.y, clampf(sin(ang) * 2.1, -2.2, 2.2))
+
+
+func _find_assist_pushable(player: Node3D) -> PushableObject:
+	if "current_push_target" in player and player.current_push_target is PushableObject:
+		var pushable := player.current_push_target as PushableObject
+		if pushable.requires_teamwork:
+			return pushable
+	for node in get_tree().get_nodes_in_group("pushables"):
+		if node is PushableObject:
+			var p: PushableObject = node
+			if p.requires_teamwork and not p.locked:
+				if p.global_position.distance_to(player.global_position) <= assist_radius:
+					return p
+	return null
+
+
 func _on_player_interacted(_target: Node) -> void:
 	if _visual != null:
-		_visual.trigger_happy_hop("star")
+		_visual.show_emote("star", 1.3)
 
 
 func _on_high_five(by_player: Node) -> void:
@@ -113,24 +165,6 @@ func _on_high_five(by_player: Node) -> void:
 			"High five! We've got this together!",
 			2.4
 		)
-
-
-func _compute_goal_position(player: Node3D) -> Vector3:
-	if "current_push_target" in player and player.current_push_target is PushableObject:
-		var pushable := player.current_push_target as PushableObject
-		if pushable.requires_teamwork:
-			return pushable.get_assist_position(player.current_push_dir)
-
-	for node in get_tree().get_nodes_in_group("pushables"):
-		if node is PushableObject:
-			var p: PushableObject = node
-			if p.requires_teamwork and not p.locked:
-				if p.global_position.distance_to(player.global_position) <= assist_radius:
-					var dir: Vector3 = p.global_position - player.global_position
-					return p.get_assist_position(dir)
-
-	var offset := Vector3(-follow_distance, 0.0, 0.65)
-	return player.global_position + offset
 
 
 func _get_target_player() -> Node3D:
@@ -190,6 +224,7 @@ func _ensure_interactable() -> void:
 	_interactable.name = "CompanionPlayInteractable"
 	_interactable.interact_id = "play_companion"
 	_interactable.action_kind = "play"
+	_interactable.show_prompt_badge = false
 	var label_name := character_id.capitalize()
 	_interactable.prompt_pt = "Brincar com " + label_name
 	_interactable.prompt_en = "Play with " + label_name

@@ -14,7 +14,7 @@ signal player_exited(player: Node)
 		show_objective_arrow = value
 		if _arrow_root != null:
 			_arrow_root.visible = value
-@export var show_prompt_badge: bool = true
+@export var show_prompt_badge: bool = false
 @export var auto_pickup: bool = false
 @export var one_shot: bool = false
 @export var indicator_height: float = 1.45

@@ -167,7 +167,7 @@ func _physics_process(delta: float) -> void:
 		_visual.set_skidding(_skid_timer > 0.0 and floored)
 		_visual.set_pushing(is_pushing)
 		var flat_speed := Vector2(velocity.x, velocity.z).length()
-		_visual.update_motion(clampf(flat_speed / maxf(move_speed, 0.1), 0.0, 1.35), _facing_right, is_on_floor(), delta)
+		_visual.update_motion(clampf(flat_speed / maxf(move_speed, 0.1), 0.0, 1.35), _facing_right, floored, delta)
 
 
 func reset_air_actions() -> void:

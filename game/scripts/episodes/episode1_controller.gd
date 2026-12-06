@@ -238,7 +238,7 @@ func _spawn_bedroom_parents() -> void:
 	_bandit_npc.character_id = "bandit"
 	_bandit_npc.display_name_pt = "Papai"
 	_bandit_npc.display_name_en = "Dad"
-	_bandit_npc.wander_radius = 1.8
+	_bandit_npc.wander_radius = 3.2
 	_bandit_npc.position = _markers.get("bandit_bedroom", Vector3(-18.8, 0.2, -0.4))
 	_bandit_npc.dialogue_lines = bandit_banter
 	_bandit_npc.hint_provider = Callable(self, "_get_bandit_stage_hint")
@@ -249,11 +249,16 @@ func _spawn_bedroom_parents() -> void:
 	_chilli_npc.character_id = "chilli"
 	_chilli_npc.display_name_pt = "Mamãe"
 	_chilli_npc.display_name_en = "Mum"
-	_chilli_npc.wander_radius = 1.8
+	_chilli_npc.wander_radius = 3.2
 	_chilli_npc.position = _markers.get("chilli_bedroom", Vector3(-16.0, 0.2, -1.2))
 	_chilli_npc.dialogue_lines = chilli_banter
 	_chilli_npc.hint_provider = Callable(self, "_get_chilli_stage_hint")
 	_dynamic_props.add_child(_chilli_npc)
+
+	# Beat 0: Cozy bedroom patrol routes
+	_assign_family_patrol(_bandit_npc, [Vector3(-18.8, 0.2, -0.4), Vector3(-16.2, 0.2, 0.6), Vector3(-17.4, 0.2, -1.3)])
+	_assign_family_patrol(_chilli_npc, [Vector3(-16.0, 0.2, -1.2), Vector3(-19.5, 0.2, -0.2), Vector3(-14.2, 0.2, 0.4)])
+	_assign_family_patrol(_sister_npc, [Vector3(-14.8, 0.2, -0.7), Vector3(-16.8, 0.2, 0.7), Vector3(-11.2, 0.2, -0.4)])
 
 
 func _on_active_character_changed(new_char_id: String) -> void:
@@ -339,10 +344,10 @@ func _on_critter_collected(_by_player: Node, critter_id: String, node: Area3D) -
 		_play_dialogue_sequence(lines)
 
 	if _collected_critters.size() == 1:
-		# Family strolls behind the z = 0.0 lane into Playroom & Living Room
-		_set_family_room_anchor(_sister_npc, Vector3(-6.8, 0.2, -1.35))
-		_set_family_room_anchor(_chilli_npc, Vector3(-3.8, 0.2, -1.45))
-		_set_family_room_anchor(_bandit_npc, Vector3(4.2, 0.2, -1.5))
+		# Beat 1: Family explores Playroom & Living Room around cozy furniture spots
+		_assign_family_patrol(_sister_npc, [Vector3(-5.2, 0.2, 0.7), Vector3(-8.8, 0.2, -0.8), Vector3(-5.8, 0.2, -1.7), Vector3(-2.4, 0.2, -1.2)])
+		_assign_family_patrol(_chilli_npc, [Vector3(-3.4, 0.2, -1.1), Vector3(-0.8, 0.2, 0.9), Vector3(3.8, 0.2, -0.8)])
+		_assign_family_patrol(_bandit_npc, [Vector3(4.8, 0.2, -0.9), Vector3(6.4, 0.2, 1.1), Vector3(8.8, 0.2, -0.8)])
 
 	if _collected_critters.size() >= 5:
 		_enter_stage_3_keepy_playroom()
@@ -353,10 +358,10 @@ func _enter_stage_3_keepy_playroom() -> void:
 	_keepy_hits = 0
 	if is_instance_valid(_player) and _player.has_method("set_carried_item"):
 		_player.call("set_carried_item", "")
-	if is_instance_valid(_bandit_npc):
-		_bandit_npc.set_follow_target(_player, Vector3(-2.8, 0.0, -1.0))
-	_set_family_room_anchor(_sister_npc, Vector3(-6.4, 0.2, -0.9))
-	_set_family_room_anchor(_chilli_npc, Vector3(-2.6, 0.2, -1.1))
+	# Beat 2: Playroom Keepy Uppy patrol around watermelon rug, teepee, shelf & window
+	_assign_family_patrol(_sister_npc, [Vector3(-6.4, 0.2, -0.8), Vector3(-4.2, 0.2, 1.0), Vector3(-8.2, 0.2, -0.6), Vector3(-2.6, 0.2, 0.5)])
+	_assign_family_patrol(_chilli_npc, [Vector3(-2.6, 0.2, -1.1), Vector3(-5.6, 0.2, -1.6), Vector3(1.2, 0.2, 0.6)])
+	_assign_family_patrol(_bandit_npc, [Vector3(-4.8, 0.2, 0.2), Vector3(-7.6, 0.2, 0.7), Vector3(-1.8, 0.2, -1.0)], true, Vector3(-4.5, 0.0, -1.0))
 
 	var lines: Array = []
 	lines.append_array(_get_ep1_dialogue("critters_complete"))
@@ -482,12 +487,10 @@ func _enter_stage_3_keepy_backyard() -> void:
 	_keepy_hits = 0
 	AudioManager.play_sfx("sparkle")
 	_show_actor_emote(_sister_npc, "star", 1.8)
-	if is_instance_valid(_sister_npc):
-		_sister_npc.set_follow_target(_player, Vector3(-2.0, 0.0, -0.9))
-	if is_instance_valid(_bandit_npc):
-		_bandit_npc.set_follow_target(_player, Vector3(-3.0, 0.0, -1.1))
-	if is_instance_valid(_chilli_npc):
-		_chilli_npc.set_follow_target(_player, Vector3(2.6, 0.0, -1.0))
+	# Beat 3: Backyard patrol across lawn, Poinciana tree, sandbox & picnic table (wide room catch-up only)
+	_assign_family_patrol(_sister_npc, [Vector3(22.5, 0.2, 0.6), Vector3(25.8, 0.2, -1.1), Vector3(28.5, 0.2, -0.4), Vector3(24.2, 0.2, 1.5)], true, Vector3(-3.8, 0.0, -0.9))
+	_assign_family_patrol(_bandit_npc, [Vector3(24.0, 0.2, -0.8), Vector3(27.5, 0.2, 0.8), Vector3(31.2, 0.2, -0.4), Vector3(21.4, 0.2, 0.5)], true, Vector3(-4.6, 0.0, -1.1))
+	_assign_family_patrol(_chilli_npc, [Vector3(26.5, 0.2, -1.2), Vector3(29.8, 0.2, 0.4), Vector3(22.8, 0.2, 1.2), Vector3(18.0, 0.2, -0.4)], true, Vector3(4.2, 0.0, -1.0))
 	_play_dialogue_sequence(_get_ep1_dialogue("keepy_uppy_backyard"))
 
 	GameState.set_objective(
@@ -528,14 +531,12 @@ func _enter_stage_4_nursery_puzzle() -> void:
 	if is_instance_valid(_balloon_shadow):
 		_balloon_shadow.queue_free()
 
+	# Beat 4: Sister patrols Upstairs Nursery (& assists BabyPram via ASSIST_PUSH); parents patrol Living Room / Backyard
 	if is_instance_valid(_sister_npc):
-		_sister_npc.set_follow_target(null)
 		_sister_npc.move_to_anchor(Vector3(7.4, 3.45, -0.4))
-	if is_instance_valid(_bandit_npc):
-		_bandit_npc.set_follow_target(_player, Vector3(-1.4, 0.0, -0.75))
-	if is_instance_valid(_chilli_npc):
-		_chilli_npc.set_follow_target(null)
-		_set_family_room_anchor(_chilli_npc, Vector3(6.2, 0.2, 0.6))
+	_assign_family_patrol(_sister_npc, [Vector3(7.4, 3.45, -0.4), Vector3(9.6, 3.45, 0.9), Vector3(5.2, 3.45, 1.1)])
+	_assign_family_patrol(_bandit_npc, [Vector3(5.2, 0.2, -0.8), Vector3(7.6, 0.2, -1.0), Vector3(11.0, 0.2, 0.7)])
+	_assign_family_patrol(_chilli_npc, [Vector3(6.2, 0.2, 0.6), Vector3(13.0, 0.2, -0.5), Vector3(17.2, 0.2, 0.3)])
 
 	_play_dialogue_sequence(_get_ep1_dialogue("nursery_intro"))
 	GameState.set_objective(
@@ -635,8 +636,6 @@ func _spawn_nursery_puzzle_props() -> void:
 func _on_pram_teamwork_needed(_by_player: Node) -> void:
 	AudioManager.play_sfx("oops")
 	_show_actor_emote(_player, "alert", 1.8)
-	if is_instance_valid(_sister_npc):
-		_sister_npc.set_follow_target(_player, Vector3(1.15, 0.0, -0.75))
 	_play_dialogue_sequence(_get_ep1_dialogue("nursery_pram_too_heavy"))
 
 
@@ -646,8 +645,6 @@ func _on_pram_teamwork_pushed(_by_player: Node, _dir: Vector3) -> void:
 		_show_actor_emote(_player, "heart", 1.8)
 		_show_actor_emote(_sister_npc, "heart", 1.8)
 		_show_actor_emote(_bandit_npc, "heart", 1.8)
-		if is_instance_valid(_sister_npc):
-			_sister_npc.set_follow_target(_player, Vector3(1.15, 0.0, -0.75))
 		_play_dialogue_sequence(_get_ep1_dialogue("nursery_teamwork_push"))
 
 
@@ -772,6 +769,10 @@ func _start_free_roam_mode() -> void:
 		_bandit_npc.move_to_anchor(Vector3(4.5, 0.2, -0.7))
 	if is_instance_valid(_chilli_npc):
 		_chilli_npc.move_to_anchor(Vector3(24.5, 0.2, -0.8))
+
+	_assign_family_patrol(_sister_npc, [Vector3(-5.2, 0.2, 0.6), Vector3(-8.8, 0.2, -0.8), Vector3(-5.8, 0.2, -1.7), Vector3(-2.0, 0.2, 0.8)])
+	_assign_family_patrol(_bandit_npc, [Vector3(4.8, 0.2, -0.8), Vector3(6.2, 0.2, 1.0), Vector3(10.8, 0.2, -0.5), Vector3(17.2, 0.2, 0.2)])
+	_assign_family_patrol(_chilli_npc, [Vector3(22.8, 0.2, 0.5), Vector3(28.2, 0.2, -0.5), Vector3(31.6, 0.2, -0.2), Vector3(25.2, 0.2, 1.4)])
 
 	_spawn_free_roam_collectibles()
 	_play_dialogue_sequence(_get_ep1_dialogue("free_roam_intro"))
@@ -898,12 +899,21 @@ func _get_typed_dialogue_array(key: String) -> Array[Dictionary]:
 	return out
 
 
-func _set_family_room_anchor(npc: FamilyNPC, pos: Vector3) -> void:
-	if not is_instance_valid(npc):
+func _assign_family_patrol(npc: FamilyNPC, raw_points: Array, wide_follow: bool = false, follow_off: Vector3 = Vector3(-4.2, 0.0, -1.0)) -> void:
+	if not is_instance_valid(npc) or raw_points.is_empty():
 		return
-	npc.set_follow_target(null)
-	npc.home_position = pos
-	npc._wander_goal = pos
+	var typed_pts: Array[Vector3] = []
+	for p in raw_points:
+		if p is Vector3:
+			typed_pts.append(p)
+	if typed_pts.is_empty():
+		return
+	npc.home_position = typed_pts[0]
+	npc.set_patrol_points(typed_pts)
+	if wide_follow and is_instance_valid(_player):
+		npc.set_follow_target(_player, follow_off)
+	else:
+		npc.set_follow_target(null)
 
 
 func _get_bandit_stage_hint() -> Dictionary:

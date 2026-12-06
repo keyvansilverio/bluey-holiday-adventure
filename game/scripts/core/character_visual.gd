@@ -60,8 +60,9 @@ var _hat_tex_cache: Dictionary = {}
 var _emote_tex_cache: Dictionary = {}
 
 var _sprite_pivot: Node3D
-var _sprite: Sprite3D
+var _sprite: MeshInstance3D
 var _shader_mat: ShaderMaterial
+var _tint_color: Color = Color.WHITE
 var _hat_sprite: Sprite3D
 var _carried_mount: Node3D
 var _carried_kind: String = ""
@@ -153,8 +154,7 @@ func sync_hat_from_state() -> void:
 
 
 func set_tint(color: Color) -> void:
-	if _sprite != null:
-		_sprite.modulate = color
+	_tint_color = color
 	_update_shader_params()
 
 
@@ -184,7 +184,7 @@ func set_facing_dir(dir: Vector3) -> void:
 
 
 func update_walk_anim(delta: float, horizontal_speed: float, is_airborne: bool) -> void:
-	update_motion(clampf(horizontal_speed / 6.2, 0.0, 1.25), _moving_right, not is_airborne, delta)
+	update_motion(clampf(horizontal_speed / 6.2, 0.0, 1.35), _moving_right, not is_airborne, delta)
 
 
 func update_motion(speed_ratio: float, moving_right: bool, is_on_floor: bool, delta: float) -> void:
@@ -199,12 +199,17 @@ func update_motion(speed_ratio: float, moving_right: bool, is_on_floor: bool, de
 
 	_squash_scale = _squash_scale.lerp(Vector2.ONE, clampf(delta * 12.0, 0.0, 1.0))
 
+	if _shadow_mesh != null:
+		var shadow_s := 0.78 if not is_on_floor else 1.0
+		_shadow_mesh.scale = _shadow_mesh.scale.lerp(Vector3(shadow_s, 1.0, 0.65 * shadow_s), clampf(delta * 10.0, 0.0, 1.0))
+
 	if _sprite_pivot == null:
 		return
 
 	var bob_y := 0.0
 	var tilt_z := 0.0
 	var breath := 1.0 + sin(_idle_phase) * 0.016
+	var step_sq := 0.0
 
 	if not is_on_floor:
 		bob_y = 0.04
@@ -212,22 +217,24 @@ func update_motion(speed_ratio: float, moving_right: bool, is_on_floor: bool, de
 		if _dust_particles != null:
 			_dust_particles.emitting = false
 	elif _pushing:
-		_walk_phase += delta * 9.0
+		_walk_phase += delta * 9.5
 		bob_y = absf(sin(_walk_phase * 2.0)) * 0.055
 		var lean_push := -1.0 if _moving_right else 1.0
 		tilt_z = deg_to_rad(9.0) * lean_push
+		step_sq = sin(_walk_phase * 2.0) * 0.03
 		if _dust_particles != null:
 			_dust_particles.emitting = true
 	elif _skidding:
 		tilt_z = deg_to_rad(10.0) * (1.0 if _moving_right else -1.0)
 	elif _last_speed_ratio > 0.06:
-		_walk_phase += delta * lerpf(8.0, 14.5, clampf(_last_speed_ratio, 0.0, 1.0))
+		_walk_phase += delta * lerpf(8.5, 15.0, clampf(_last_speed_ratio, 0.0, 1.0))
 		bob_y = absf(sin(_walk_phase * 2.0)) * 0.14 * clampf(_last_speed_ratio, 0.25, 1.0)
 		var lean_dir := -1.0 if _moving_right else 1.0
 		tilt_z = lean_dir * 0.12 * clampf(_last_speed_ratio, 0.25, 1.0) + sin(_walk_phase) * 0.04
+		step_sq = sin(_walk_phase * 2.0) * 0.04 * clampf(_last_speed_ratio, 0.0, 1.0)
 		breath = 1.0
 		if _dust_particles != null:
-			_dust_particles.emitting = _last_speed_ratio > 0.45
+			_dust_particles.emitting = _last_speed_ratio > 0.25 and is_on_floor
 	else:
 		_walk_phase = 0.0
 		if _dust_particles != null:
@@ -243,8 +250,8 @@ func update_motion(speed_ratio: float, moving_right: bool, is_on_floor: bool, de
 	var cfg: Dictionary = CHAR_CONFIG.get(character_id, CHAR_CONFIG["bluey"])
 	var base_sign := 1.0 if bool(cfg["faces_right"]) else -1.0
 	_sprite_pivot.scale = Vector3(
-		_squash_scale.x * _facing_scale_x * base_sign,
-		_squash_scale.y * breath,
+		(_squash_scale.x - step_sq * 0.5) * _facing_scale_x * base_sign,
+		(_squash_scale.y + step_sq) * breath,
 		1.0
 	)
 	_update_shader_params()
@@ -308,14 +315,17 @@ func _on_game_state_changed() -> void:
 func _update_shader_params() -> void:
 	if _shader_mat == null:
 		return
+	var cfg: Dictionary = CHAR_CONFIG.get(character_id, CHAR_CONFIG["bluey"])
+	var tail_side := -1.0 if bool(cfg["faces_right"]) else 1.0
 	_shader_mat.set_shader_parameter("u_walk_phase", _walk_phase)
 	_shader_mat.set_shader_parameter("u_speed", _last_speed_ratio)
 	_shader_mat.set_shader_parameter("u_airborne", 0.0 if _last_on_floor else 1.0)
 	_shader_mat.set_shader_parameter("u_talk_amount", 1.0 if _talk_timer > 0.0 else 0.0)
 	_shader_mat.set_shader_parameter("u_idle_phase", _idle_phase)
 	_shader_mat.set_shader_parameter("u_facing", 1.0 if _moving_right else -1.0)
-	if _sprite != null:
-		_shader_mat.set_shader_parameter("tint_color", _sprite.modulate)
+	_shader_mat.set_shader_parameter("u_tail_side", tail_side)
+	_shader_mat.set_shader_parameter("u_pushing", 1.0 if _pushing else 0.0)
+	_shader_mat.set_shader_parameter("tint_color", _tint_color)
 
 
 func _rebuild_character() -> void:
@@ -356,16 +366,6 @@ func _rebuild_character() -> void:
 	_sprite_pivot = Node3D.new()
 	add_child(_sprite_pivot)
 
-	_sprite = Sprite3D.new()
-	_sprite.billboard = BaseMaterial3D.BILLBOARD_DISABLED
-	_sprite.shaded = false
-	_sprite.transparent = true
-	_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
-	_sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	_sprite.centered = true
-	_sprite.pixel_size = target_h / 440.0
-	_sprite.offset = Vector2(0.0, 224.0)
-
 	var sprite_path := "res://assets/sprites/char_%s.png" % character_id
 	var tex: Texture2D = null
 	if ResourceLoader.exists(sprite_path):
@@ -378,12 +378,24 @@ func _rebuild_character() -> void:
 				tex = ImageTexture.create_from_image(im)
 	if tex == null:
 		tex = _make_fallback_sprite_texture(cfg["color"])
-	_sprite.texture = tex
+
+	# Subdivided QuadMesh so vertex shader deforms legs, tail, arms & head smoothly
+	var pixel_size := target_h / 440.0
+	var quad_w := float(tex.get_width()) * pixel_size
+	var quad_h := float(tex.get_height()) * pixel_size
+	var quad := QuadMesh.new()
+	quad.size = Vector2(quad_w, quad_h)
+	quad.subdivide_width = 18
+	quad.subdivide_depth = 22
+
+	_sprite = MeshInstance3D.new()
+	_sprite.mesh = quad
+	_sprite.position = Vector3(0.0, 224.0 * pixel_size, 0.0)
 
 	_shader_mat = ShaderMaterial.new()
 	_shader_mat.shader = CARTOON_CHAR_SHADER
 	_shader_mat.set_shader_parameter("albedo_tex", tex)
-	_shader_mat.set_shader_parameter("tint_color", Color.WHITE)
+	_shader_mat.set_shader_parameter("tint_color", _tint_color)
 	_sprite.material_override = _shader_mat
 	_sprite_pivot.add_child(_sprite)
 
@@ -527,10 +539,10 @@ func _make_ring(scale_factor: float) -> MeshInstance3D:
 func _make_dust_particles() -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.emitting = false
-	p.amount = 12
-	p.lifetime = 0.45
+	p.amount = 14
+	p.lifetime = 0.48
 	p.one_shot = false
-	p.explosiveness = 0.35
+	p.explosiveness = 0.30
 	p.position = Vector3(0.0, 0.06, 0.0)
 	var quad := SphereMesh.new()
 	quad.radius = 0.085
